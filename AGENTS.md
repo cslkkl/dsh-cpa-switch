@@ -186,6 +186,12 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
 - **`lib/` 不入库，但它是宿主读的东西** —— clone 后 `pnpm install && pnpm build`；
   改完源码必须重建。⚠️ profile 里那个包必须是**符号链接**指回本仓，否则改源码不生效。
 - **DSH 从 profile 的 node_modules 装载插件** —— 与上一条同源；根治是 `link:` 装法 + **重启 DSH**。
+- **`dsh --version` 报的是运行时，不是全局包的版本** —— 它来自
+  `dsh-app-boot` 的 `getDshRuntimeVersion()`。2026-11-27 实测：全局
+  `@deepseek-ai/dsh/package.json` 已是 `0.2.2-rc.5`，但其 `node_modules/@deepseek-ai/dsh-*`
+  全树仍是 `0.2.2-rc.3`，于是 `--version` 打印 rc.3。**升级后必须对一下两处版本**：
+  不一致就是全局安装没落地（重装 `npm i -g @deepseek-ai/dsh@<版本>`），
+  只看 `npm ls -g` 的版本号会得出相反结论 → [工具链评估](.agents/notes/2026-11-20-toolchain-major-evaluation.md)。
 - **路径不许自己拼 `homedir()/.dsh`** —— 走 [src/paths.ts](src/paths.ts)；
   `DSH_HOME` 被忽略时零报错，状态与 40MB 运行时会落到另一个目录。
 - **两级读缓存都「坏了也不报错」** —— 写操作没有失效就等于用户看到旧值：宿主侧

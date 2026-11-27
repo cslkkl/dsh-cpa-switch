@@ -15,8 +15,14 @@
 - **TypeScript 暂留 `5.9.3`。** tsdown `0.23.7` 已声明支持 5 / 6 / 7，但
   typescript-eslint `8.73.0` 与 `@typescript-eslint/parser` 的 peer 都仍是
   `>=4.8.4 <6.1.0`。直接升 7 或覆盖 peer 会把未验证的组合伪装成受支持组合。
-- **DSH 依赖暂留 `0.2.2-rc.3`。** 本机实际宿主就是 rc.3；rc.5 应与宿主一起评估，
-  不能只把开发依赖推前，造成类型与真实运行环境不一致。
+- **DSH 依赖：2026-11-27 已对代码侧升到 `0.2.2-rc.5`。** 四个 `@deepseek-ai/dsh-*`
+  开发依赖升到 rc.5，`pnpm check` 全绿（1280 条测试、53 条产物断言），说明插件的槽位、
+  credentials、locale 与 provider 注册在这些类型面上都没变。
+  ⚠️ **但本机运行时仍是 rc.3**：全局包 `@deepseek-ai/dsh` 的 `package.json` 是 rc.5，
+  而它 `node_modules/@deepseek-ai/dsh-*` 全树与 profile 里的宿主包都是 rc.3 ——
+  于是 `dsh --version` 打印 rc.3（版本号来自 `dsh-app-boot` 的 `getDshRuntimeVersion()`）。
+  **这是不完整的全局安装，不是插件问题**；判据是「`--version` 与外层 `package.json`
+  不一致」，见根 `AGENTS.md` 活跃坑。
 
 ## 支撑的决策
 
@@ -26,5 +32,6 @@ Vitest 与 TypeScript 的当前版本以 [package.json](../../package.json) 为�
 ## 影响
 
 - typescript-eslint 的 peer 范围接入 TypeScript 7 后，再单独升级并跑完整门禁。
-- DSH 宿主升级时按版本迁移流程核对七个接触面，并做目标版本冷启动与真实用户轮次。
+- DSH 宿主替换到 rc.5 后必须重启，并做一次冷启动 + 真实用户轮次；
+  在那之前 rc.5 只经类型与产物断言验证，没有真机证据。
 - 本次只改开发 / 测试工具链，插件运行行为不变，不因此另发版本。
