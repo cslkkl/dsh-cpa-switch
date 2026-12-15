@@ -48,7 +48,7 @@ export interface BootDeps {
 
 /** 跑一次启动流程。卸载后不再继续，也不抛（各步各自兜错）。 */
 export async function runBoot(deps: BootDeps): Promise<void> {
-  const { readConfig, runtime, ops, setup, ensureRoutesFresh } = deps
+  const { readConfig, runtime } = deps
   const cancelled = (): boolean => deps.isCancelled()
 
   /**
@@ -166,7 +166,33 @@ export async function runBoot(deps: BootDeps): Promise<void> {
       deps.logger?.warn?.('cpa-panel: overrides 目录预建失败（不影响启动）: %o', error)
     }
   }
-  if (!portBusy && preflight.manageLifecycle && missing.length > 0) {
+  /**
+   * **boot 整体兜底（2026-12-15 实机 hjd13 批次）**：`ensure()` 内部已接住
+   * spawn 的同步 throw，但 boot 的其余步骤（补装、恢复选择、补签、推路由）
+   * 任何一处抛异常都会穿过 `void runBoot(...)` 变成 unhandled rejection，
+   * 把 DSH 宿主拖死（弹窗「应用无法启动」）。
+   *
+   * 「插件启动流程失败」的正确语义是**面板报错 + 日志留痕**，宿主必须照常起来。
+   * 所以整个流程包一层：失败只记 error，然后返回 —— 模型路由推不上去时
+   * 界面退回空骨架，下一次设置写入会重推。
+   */
+  try {
+    await bootSequence(deps, portBusy, missing)
+  } catch (error) {
+    deps.logger?.error?.('cpa-panel: 启动流程失败（宿主不受影响，可在面板重试）: %o', error)
+  }
+}
+
+/** 上述兜底之前的完整启动序列（见 {@link runBoot} 注释）。 */
+async function bootSequence(
+  deps: BootDeps,
+  portBusy: boolean,
+  missing: readonly string[],
+): Promise<void> {
+  const { readConfig, runtime, ops, setup, ensureRoutesFresh } = deps
+  const cancelled = (): boolean => deps.isCancelled()
+
+  if (!portBusy && readConfig().manageLifecycle && missing.length > 0) {
     deps.logger?.info?.('cpa-panel: environment incomplete (%o), preparing before start', missing)
     await setup.autoInstall()
     if (cancelled()) return

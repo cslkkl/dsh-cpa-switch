@@ -256,6 +256,15 @@ export interface ProcessDeps {
   /** 等端口的轮询间隔（毫秒）。默认 400。 */
   readonly pollIntervalMs?: number | undefined
   /**
+   * **spawn 同步失败时的日志出口**（2026-12-15 实机 hjd13 批次）。
+   *
+   * `spawn` 在 Windows 上部分失败模式会**同步抛**（errno -4094 UNKNOWN），
+   * `ensure()` 接住后转为 `spawn-failed` 返回值；这条 logger 把失败留在日志里
+   * （注入为可选，测试里不传也不炸）。
+   */
+  readonly logger?:
+    { readonly warn?: (msg: string, ...args: readonly unknown[]) => void } | undefined
+  /**
    * 探活记忆的时长（毫秒）。默认 `ProbeCache` 的 1500。
    *
    * 注入它是为了让「归属必须反映**此刻**」那条判据可确定地测：探活记忆会把
@@ -483,7 +492,28 @@ export class CpaProcess {
 
     this.#starting = true
     try {
-      this.#child = this.#spawnCpa(exe, options)
+      /**
+       * ⚠️ **spawn 的同步 throw 必须在这里接住**（2026-12-15 实机，用户 hjd13）：
+       * Windows 上 `spawn` 在部分失败模式下**同步抛**（errno -4094 UNKNOWN，
+       * 典型诱因是杀软拦截 exe / 工作目录异常），而此前这里没有 catch ——
+       * 异常穿过 `ensure()` 冒到 boot，再穿过 `void runBoot(...)` 变成
+       * unhandled rejection，**把 DSH 宿主整个拖死**（弹窗「应用无法启动」）。
+       *
+       * 「CPA 起不来」的正确语义是**面板报错**（`reason: 'spawn-failed'`），
+       * 不是宿主崩溃。catch 后走与 `start-timeout` 相同的返回形状。
+       */
+      try {
+        const child = this.#spawnCpa(exe, options)
+        this.#child = child
+      } catch (error) {
+        this.#starting = false
+        this.#probe.remember(false)
+        this.#deps.logger?.warn?.(
+          'cpa-panel: spawn CPA 失败（%s）—— 账号页可用，CPA 需手动启动',
+          (error as Error).message,
+        )
+        return { running: false, owned: false, reason: 'spawn-failed' }
+      }
       this.#owned = true
       const ok = await this.#waitFor(options)
       // 走的是轮询，所以这里的结论要重新记进记忆层

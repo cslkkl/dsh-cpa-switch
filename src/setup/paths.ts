@@ -30,17 +30,27 @@ export interface SourceMirror {
  *
  * `assetPattern` 里的 `{version}` 语义由 `findAsset` 处理。
  *
- * **CPA 本体从自家 Release 下载**，为的是**不受上游发版节奏牵制** ——
- * 上游若改了产物命名或撤了 Release，用户会当场卡在下载这一步，而那是我们修不了的。
+ * **CPA 本体从官方 Release 下载**（`router-for-me/CLIProxyAPI`）。
  *
- * 自家 Release 由 `cslkkl/CLIProxyAPI` 的 `release-windows` 工作流产出：
- * 手工触发、只编 Windows/amd64，源码始终取上游发布 tag（不夹带本地改动），
- * 所以用户拿到的东西与上游官方产物一致，只是存放位置换成我们自己控制的仓库。
+ * ## 为什么 2026-12-09 从「自家仓」改回官方仓
+ *
+ * 原先打的是 `cslkkl/CLIProxyAPI`（`release-windows` 工作流手工产出），理由是
+ * 「不受上游发版节奏牵制」。但那个工作流**只手工触发**，于是它天然会落后：
+ *
+ * - 2026-12-09 实测：自家仓最新 `v8.0.13-lp`（10-03），官方已是 `v8.1.18`（12-07）；
+ * - 后果不是「拿不到新版」这么温和 —— 面板点「更新**渠道插件**」走的是
+ *   `SetupSession.update(key)`，而用户在环境页点「重新准备环境」会走**两个来源**，
+ *   那时 `installSource('cpa', { force: true })` 会把用户**已经升上去的官方 8.1.18
+ *   降级回 8.0.13**。一个「更新」按钮把运行时变旧，是比装不上更坏的事。
+ *
+ * 判据：两个来源的 `tag` 一旦分叉，落后的一侧就会成为**降级源**。所以这里只留
+ * 一个权威源。`assetPattern` 两种仓库通用（`CLIProxyAPI_<ver>_windows_amd64.zip`），
+ * 切回来不需要改别处。
  *
  * ⚠️ 该常量**绝不能指向一个还没有 Release 的仓库** —— 没有兜底，
  * 就是又一次「启不动 CPA」（见 `.agents/notes/incident-exe-discovery-2026-10-03.md`）。
  */
-const CPA_OWNER = 'cslkkl'
+const CPA_OWNER = 'router-for-me'
 
 /** 空镜像表 —— 两处 `mirrors` 共用这一个常量，让「都是空的」成为**显式事实**。 */
 const NO_MIRRORS: readonly SourceMirror[] = []
@@ -89,6 +99,36 @@ export const SOURCES = {
      * 填进来的判据是「它返回 GitHub Release 形状且 assets 里真有
      * `cpa-multi-plugins-windows-amd64.zip`」—— 只给 tag 的不算。
      * 有存活镜像时加一项即可，无需改流程。
+     *
+     * ## 2026-12-09 复检：仍然没有可用继任者
+     *
+     * 全网能找到的候选只有三个，**没有一个能直接换成这里的 `repo`**：
+     *
+     * 1. **`collegeming/cpa-jethub-plugins`**（v0.11.0，13 个渠道 id，Windows 产物齐全）
+     *    —— 覆盖四个渠道，但**实测不可用**，两条硬理由：
+     *
+     *    - **凭据格式不兼容**：它要求扁平字段（`access_token` / `refresh_token` /
+     *      `uid` / `machine_id`…），而 mmqz 的 auth 文件把凭据嵌在 `auth` 对象里
+     *      （`auth.accessToken`）。实测在 CPA 8.1.18 上：TRAE 三个账号全部
+     *      `TRAE 凭据缺少 access_token`，`auth-files/models` 返回 0 个模型；
+     *      WorkBuddy 能读出 23 个，但那是重登后的形态，**存量账号仍需逐个重登**。
+     *    - **模型供给反而更少**：同一台机器、同一批账号，mmqz v0.8.97 供给
+     *      **109** 个模型，jethub 只有 **52** 个（WorkBuddy 侧它不发
+     *      `model_cache` 快照，也少那 19 条 upstream promoted 模型）。
+     *
+     *    还有一条结构性的：它是**一个渠道一个 zip**，而本来源的模型是
+     *    「单包 → 一次解压出全部 dll」。接它要改成多包循环 + 每包各自校验，
+     *    属于 `setup/` 的模型改造，不是换一个 URL。
+     *
+     * 2. **官方插件商店**（`router-for-me/CLIProxyAPI-Plugins-Store`，213 条）
+     *    —— 只有 `workbuddy` / `zcode` 两个渠道命中，`trae` / `qoder` / `mimo`
+     *    **一条都没有**。用它等于丢三个渠道。
+     *
+     * 3. **`zqcccc/workbuddy-cliproxy`** —— 只有 linux `.so`，无 Windows 产物。
+     *
+     * 结论：**本来源维持现状（`repo` 已 404）+ 离线归档兜底**，不指向上述任何一个。
+     * 把 `repo` 改成一个够不着或不合用的地址，只会让「查版本」从「上游 404」
+     * 变成「装上去是坏的」，后者更糟。
      */
     mirrors: NO_MIRRORS,
     label: '渠道插件（workbuddy / trae / qoder / zcode / mimo）',

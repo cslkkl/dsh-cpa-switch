@@ -93,7 +93,7 @@ export async function apply(ctx: EffectContext, refs: ConfigRefs): Promise<void>
   })
   await adminKey.load()
 
-  const cpaProcess = new CpaProcess()
+  const cpaProcess = new CpaProcess({ logger: ctx.logger })
 
   const processOptions = () => {
     const config = readConfig()

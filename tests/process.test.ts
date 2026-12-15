@@ -151,6 +151,87 @@ function makeHarness(initialListening = false, harnessOptions: HarnessOptions = 
 
 describe('CpaProcess 的启动超时（超时不等于失败）', () => {
   /**
+   * spawn 同步 throw 的兜底（2026-12-15 实机 hjd13 批次）：
+   * Windows 上 `spawn` 部分失败模式**同步抛**（errno -4094 UNKNOWN，典型诱因
+   * 是杀软拦截 exe）。修复前这条异常穿过 `ensure()` → `void runBoot(...)`，
+   * 变成 unhandled rejection 把 DSH 宿主整个拖死（弹窗「应用无法启动」）。
+   *
+   * 修复后的正确形状：`ensure()` 把它接住，返回 `spawn-failed` ——
+   * 「CPA 起不来」是**面板报错**，宿主必须照常起来。
+   */
+  describe('spawn 同步失败时不许炸宿主', () => {
+    function makeThrowingHarness(warns: string[]): Harness {
+      let listening = false
+      const proc = new CpaProcess({
+        probe: async () => listening,
+        resolveExe: () => 'C:/fake/cpa/cli-proxy-api.exe',
+        // 模拟 libuv 的同步 throw（errno -4094 UNKNOWN）
+        spawn: () => {
+          throw Object.assign(new Error('spawn UNKNOWN'), { errno: -4094, code: 'UNKNOWN' })
+        },
+        pollIntervalMs: 1,
+        readStartupLog: () => '',
+        pidAlive: () => false,
+        logger: { warn: (msg: string) => warns.push(msg) },
+      })
+      return {
+        process: proc,
+        probeCalls: () => 0,
+        spawnCalls: () => 0,
+        setListening: (v: boolean) => {
+          listening = v
+        },
+        killChild: () => {},
+      }
+    }
+
+    it('spawn 同步 throw 时返回 spawn-failed，异常不冒泡', async () => {
+      const h = makeThrowingHarness([])
+      const result = await h.process.ensure(options)
+      expect(result).toMatchObject({ running: false, owned: false, reason: 'spawn-failed' })
+    })
+
+    it('失败原因留进日志（宿主日志里必须有痕迹可查）', async () => {
+      const warns: string[] = []
+      await makeThrowingHarness(warns).process.ensure(options)
+      expect(warns.some((msg) => msg.includes('spawn CPA 失败'))).toBe(true)
+    })
+
+    it('失败后允许再次尝试（记忆不许挂死）', async () => {
+      const warns: string[] = []
+      const proc = new CpaProcess({
+        probe: async () => false,
+        resolveExe: () => 'C:/fake/cpa/cli-proxy-api.exe',
+        // 第一轮 throw、第二轮正常返回
+        spawn: (() => {
+          let calls = 0
+          return () => {
+            calls += 1
+            if (calls === 1) {
+              throw Object.assign(new Error('spawn UNKNOWN'), { errno: -4094 })
+            }
+            return {
+              get exitCode() {
+                return null
+              },
+              kill: () => {},
+              unref: () => {},
+            }
+          }
+        })(),
+        pollIntervalMs: 1,
+        readStartupLog: () => '',
+        pidAlive: () => false,
+        logger: { warn: (msg: string) => warns.push(msg) },
+      })
+      const first = await proc.ensure(options)
+      expect(first.reason).toBe('spawn-failed')
+      const second = await proc.ensure(options)
+      expect(second.reason).toBe('start-timeout')
+    })
+  })
+
+  /**
    * 本源存在的理由：超时那一刻子进程**还在跑**，只是比我们的耐心慢。
    * 把「正在起」丢掉，下一个调用方就会再 spawn 一个 —— 而用户什么都没做错。
    */
