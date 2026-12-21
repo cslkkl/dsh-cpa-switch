@@ -44,6 +44,6 @@ jobs:
     timeout-minutes: 10
     steps:
       # 不需要 checkout：action 通过 GitHub API 读配置（`config-name` 相对 `.github`）。
-      - uses: release-drafter/release-drafter@v7
+      - uses: release-drafter/release-drafter@v8
         with:
           config-name: release-drafter.yml
