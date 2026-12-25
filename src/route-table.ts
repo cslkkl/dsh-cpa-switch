@@ -184,11 +184,18 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
        */
       path: '/api/v1/cpa/plugins',
       methods: ['GET'],
-      handle: async () =>
-        json({
+      handle: async () => {
+        /* 同上：DSH_CPA_SWITCH_DISABLED_CHANNELS 里的渠道不出现在面板页签里。 */
+        const disabled = new Set(
+          (process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS ?? '')
+            .split(',')
+            .map((id) => id.trim())
+            .filter((id) => id !== ''),
+        )
+        return json({
           ok: true,
-          order: CHANNEL_IDS,
-          plugins: CHANNELS.map((channel) => ({
+          order: CHANNEL_IDS.filter((id) => !disabled.has(id)),
+          plugins: CHANNELS.filter((channel) => !disabled.has(channel.id)).map((channel) => ({
             id: channel.id,
             label: channel.label,
             unit: channel.unit,
@@ -204,7 +211,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
              */
             loginVia: loginViaOf(channel.id),
           })),
-        }),
+        })
+      },
     },
     {
       /**
