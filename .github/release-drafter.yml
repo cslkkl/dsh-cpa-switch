@@ -21,8 +21,8 @@
 name-template: '草稿 · 建议 v$RESOLVED_VERSION'
 tag-template: 'next'
 
-# 逐条改动的样子。`$AUTHORS` 故意不带：本仓是单人维护，加了只是噪音。
-change-template: '- $TITLE (#$NUMBER)'
+# 逐条改动的样子（release-drafter v8 语法：$CHANGE_TITLE / $CHANGE_REFERENCE）。作者不带：本仓是单人维护，加了只是噪音。
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
 # 转义 Markdown 元字符，免得标题里的 `*` / `_` 把整行变成斜体、或 `@` 触发提及。
 change-title-escapes: '\<*_&'
 no-changes-template: '- （还没有已合并的改动）'
