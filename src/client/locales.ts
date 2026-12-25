@@ -497,7 +497,8 @@ export const en: Record<LocaleKey, string> = {
   enable: 'Enable',
   disable: 'Disable',
   enableThis: 'Enable this account',
-  enableHint: 'It only takes requests while enabled (enabled is not usable: a rate-limited account still fails)',
+  enableHint:
+    'It only takes requests while enabled (enabled is not usable: a rate-limited account still fails)',
   disableHint: 'A disabled account never takes requests',
   select: 'Use only this',
   selectHint: 'Use only this account and disable the rest of the channel',
