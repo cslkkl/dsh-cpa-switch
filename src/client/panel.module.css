@@ -1215,3 +1215,9 @@
   height: 75vh;
   border: 0;
 }
+
+.extTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
