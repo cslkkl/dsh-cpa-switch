@@ -9,16 +9,20 @@
  * 因此规则只钉**一个方向**：每个 peer 都必须在 dev 里出现。dev 多带工具（eslint 那批）
  * 不算缺陷 —— 那不是同一条规则。
  *
- * ⚠️ 判据**不是字符串相等**。`@deepseek-ai/cordis` 的 peer 是 `^4.0.4`、dev 是 `4.1.0`：
- * 两者指向同一批版本（`4.1.0` 本身就是 `^4.0.4` 里的一个点），只是写法不同 ——
- * 宿主那一侧只保证「4.0.4 及以上」，本机这一侧**锁具体一版**以便类型检查与宿主实际跑的
- * 那一版对齐（宿主 `0.2.2-rc.2` 带的是 cordis `4.1.0`），这个差异是**有意的**。
- * 拿字符串相等去判，这一条会被冤枉，而它偏偏是全仓唯一的这种键。
+ * ⚠️ 判据**不是字符串相等**。`@deepseek-ai/cordis` 的 peer 是
+ * `^4.1.0 || ~4.2.2-alpha.3`、dev 是 `~4.2.2-alpha.3`：两者指向同一批版本里的一段，
+ * 只是写法不同 —— 宿主那一侧只保证「两个版本线之一」，本机这一侧**锁具体一版**以便
+ * 类型检查与宿主实际跑的那一版对齐（宿主 `0.4.0-alpha.1` 带的是 cordis
+ * `4.2.2-alpha.3`），这个差异是**有意的**。`schemastery` 同理。
+ * 拿字符串相等去判，这两条会被冤枉，而它们偏偏是全仓唯一这种键。
  * 所以判据取正确的那句读法：「**dev 的范围必须整个落在 peer 的范围之内**」
  * （`satisfies(dev, peer)`），即「本机装的这一版，宿主也接受」。
  *
+ * 多条版本线（`||` 连接的备选段）按「每个 dev 备选段都要被 peer 的某一个备选段
+ * 完整覆盖」判：段内写法照旧只认单运算符；一段里带上下界或无法识别的写法整串判红。
+ *
  * 为了不引 semver 依赖，这里只实现本仓清单里真正出现过的范围写法
- * （`^x.y.z` / `~x.y.z` / `>=x.y.z` / 精确版本）。**解析不出来的写法一律判红**，
+ * （`^x.y.z` / `~x.y.z` / `>=x.y.z` / 精确版本，可用 `||` 连接）。**解析不出来的写法一律判红**，
  * 而不是放过 —— 宁可让人来补一条判据，也不要静默通过。
  *
  * ⚠️ 「整串」必须恰好是「一个运算符 + 一个版本」（2026-10-14 补）。早先那个正则只锚
@@ -118,13 +122,8 @@ function upperWithin(dev: Bound, peer: Bound): boolean {
   return compare(dev, peer) <= 0
 }
 
-/**
- * `dev` 的范围是否整个落在 `peer` 的范围之内。
- *
- * 字面完全相同直接成立 —— 本仓大多数 peer 就是这种写法（含 `>=0.1.7-rc.2` 那四条，
- * 预发布段也只在这条捷径里被接受）。
- */
-function within(dev: string, peer: string): boolean {
+/** 单段（无 `||`）的「dev 是否落在 peer 之内」，两侧字面完全相同直接成立。 */
+function withinClause(dev: string, peer: string): boolean {
   if (dev.trim() === peer.trim()) return true
   const devRange = parseRange(dev)
   const peerRange = parseRange(peer)
@@ -133,6 +132,26 @@ function within(dev: string, peer: string): boolean {
   // 下界：peer 要求的下界必须不高于 dev 承诺的下界。
   if (compare(devRange.version, peerRange.version) < 0) return false
   return upperWithin(upperBound(devRange), upperBound(peerRange))
+}
+
+/**
+ * `dev` 的范围是否整个落在 `peer` 的范围之内。
+ *
+ * 多条版本线（`||` 连接的备选段）：每个 dev 段都必须被 peer 的某一段完整覆盖。
+ * `~4.2.2-alpha.3` 落在 `^4.1.0 || ~4.2.2-alpha.3` 里，靠的是与第二个备选段字面相同
+ * （预发布段的逐段比较不支持，见文件头）。
+ */
+function within(dev: string, peer: string): boolean {
+  const devParts = dev
+    .split('||')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+  const peerParts = peer
+    .split('||')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+  if (devParts.length === 0 || peerParts.length === 0) return false
+  return devParts.every((devPart) => peerParts.some((peerPart) => withinClause(devPart, peerPart)))
 }
 
 /**
@@ -203,10 +222,25 @@ describe('范围判据本身有牙齿', () => {
   it('带上下界的复合范围一律判红（不许截断成前半段）', () => {
     expect(within('>=4.0.4', '>=4.0.4 <6')).toBe(false)
     expect(within('>=4.0.5', '>=4.0.4 <5')).toBe(false)
-    expect(within('^4.0.4', '^4.0.4 || ^6.0.0')).toBe(false)
     // 反向：这不是把 `>=` 一刀切禁掉 —— 单一运算符照旧能判出「落在里面」。
     expect(within('>=4.0.4', '>=4.0.4')).toBe(true)
     expect(within('4.0.4', '>=4.0.4')).toBe(true)
+  })
+
+  it('多条版本线按「每个 dev 段被 peer 某一段覆盖」判', () => {
+    // 字面相同的备选段直接成立（预发布段只走这条捷径）。
+    expect(within('~4.2.2-alpha.3', '^4.1.0 || ~4.2.2-alpha.3')).toBe(true)
+    expect(within('^0.4.0-alpha.1', '^0.2.2-rc.3 || ^0.4.0-alpha.1')).toBe(true)
+    // 普通段落在更宽的备选段里。
+    expect(within('^4.2.0', '^4.1.0 || ~4.2.2-alpha.3')).toBe(true)
+    // 反过来不成立：一段被覆盖，另一段没有。
+    expect(within('^4.0.4 || ^6.0.0', '^4.0.4')).toBe(false)
+    expect(within('^4.0.4', '^4.0.4 || ^6.0.0')).toBe(true)
+    // 没有任何一段覆盖 dev 的宽范围。
+    expect(within('>=4.0.4', '^4.0.4 || ^6.0.0')).toBe(false)
+    // 预发布段字面不同不靠猜，判红。
+    expect(within('~4.2.2-alpha.3', '^4.1.0')).toBe(false)
+    expect(within('^0.3.0', '^0.2.2-rc.3 || ^0.4.0-alpha.1')).toBe(false)
   })
 })
 
@@ -232,18 +266,19 @@ describe('清单的 peer / dev 对齐', () => {
             'peer 说的是「宿主会提供」，dev 说的是「本机装一份来编译 / 跑测试」；\n' +
             '只声明 peer 时，本机那份是 autoInstallPeers 隐式装上的，没有任何人声明过那个版本。\n' +
             '补 dev 时把 peer 的范围抄过去 —— 唯一允许写法不同但必须仍**落在 peer 之内**的是\n' +
-            '@deepseek-ai/cordis（peer ^4.0.4 / dev 4.1.0），理由见本文件头部。',
+            '@deepseek-ai/cordis（peer ^4.1.0 || ~4.2.2-alpha.3 / dev ~4.2.2-alpha.3）与\n' +
+            '@deepseek-ai/schemastery（peer ^3.19.0 || ~3.20.2-alpha.3 / dev ~3.20.2-alpha.3），理由见本文件头部。',
     ).toEqual([])
   })
 
   /**
-   * 本仓唯一一处「写法不同但正确」的键。
+   * 本仓仅有的两处「写法不同但正确」的键。
    *
-   * 钉住它有两个作用：一是证明上面那条判据**不是被放宽到全绿**才过的（差异确实存在，
-   * 而且确实只有一处）；二是将来有人真的把 cordis 的 dev 也改成 `^4.0.4`、
-   * 或者新增第二种差异写法时，这里会红一下，逼人回来确认那次差异是有意的。
+   * 钉住它们有两个作用：一是证明上面那条判据**不是被放宽到全绿**才过的（差异确实存在，
+   * 而且确实只有两处）；二是将来有人真的把 cordis / schemastery 的 dev 也改成多段写法、
+   * 或者新增第三种差异写法时，这里会红一下，逼人回来确认那次差异是有意的。
    */
-  it('唯一写法不同的键是 @deepseek-ai/cordis，且它靠判据通过而不是靠豁免', () => {
+  it('唯一写法不同的键是 cordis 与 schemastery，且它们靠判据通过而不是靠豁免', () => {
     const manifest = readManifest()
     const peers = manifest.peerDependencies ?? {}
     const dev = manifest.devDependencies ?? {}
@@ -251,10 +286,15 @@ describe('清单的 peer / dev 对齐', () => {
       .filter((name) => dev[name] !== peers[name])
       .sort()
 
-    expect(differing).toEqual(['@deepseek-ai/cordis'])
-    expect(peers['@deepseek-ai/cordis']).toBe('^4.0.4')
-    expect(dev['@deepseek-ai/cordis']).toBe('4.1.0')
-    expect(within('4.1.0', '^4.0.4')).toBe(true)
+    expect(differing).toEqual(['@deepseek-ai/cordis', '@deepseek-ai/schemastery'])
+    expect(peers['@deepseek-ai/cordis']).toBe('^4.1.0 || ~4.2.2-alpha.3')
+    expect(dev['@deepseek-ai/cordis']).toBe('~4.2.2-alpha.3')
+    expect(within(dev['@deepseek-ai/cordis'] ?? '', peers['@deepseek-ai/cordis'] ?? '')).toBe(true)
+    expect(peers['@deepseek-ai/schemastery']).toBe('^3.19.0 || ~3.20.2-alpha.3')
+    expect(dev['@deepseek-ai/schemastery']).toBe('~3.20.2-alpha.3')
+    expect(
+      within(dev['@deepseek-ai/schemastery'] ?? '', peers['@deepseek-ai/schemastery'] ?? ''),
+    ).toBe(true)
   })
 
   /** 反向控制一：dev 里整个缺一项时必须被抓到 —— 同时那一处正当的差异不许被误伤。 */
