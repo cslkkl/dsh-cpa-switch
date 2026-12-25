@@ -3,6 +3,31 @@
 packages:
   - '.'
 
+# minimumReleaseAgeExclude：pnpm 11 的供应链门禁默认拒收「发布不足 24 小时」的版本，
+# 而本仓跟的是宿主的预发布线 —— 刚发布的 rc / alpha 天然落在 24 小时内，不放行就装不上
+# （本机与 CI 同样停在 install，报 ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION）。
+#
+# 逐条列出被拒的那批包，而不是把整道门禁关掉：门禁对**其余每个包**继续生效。
+# 这份清单由 pnpm 自己报出来；抬宿主线时照抄一轮即可。
+# 2026-12-24 加入 0.4.0-alpha.1 这一批（dsh-* 与 cordis / cosmokit / schemastery 的 alpha 线）。
+#
+# 这一节是 **CI 的必需输入**，不是本机便利：CI 跑 `pnpm install --frozen-lockfile`，
+# 它同样逐条校验 lockfile 里的发布时间，缺一条就在这里红。
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/cordis@4.2.2-alpha.3'
+  - '@deepseek-ai/cosmokit@1.10.2-alpha.3'
+  - '@deepseek-ai/schemastery@3.20.2-alpha.3'
+  - '@deepseek-ai/dsh-brand@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-client-ui-plugin-manager@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-client-ui-primitives@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-client-ui-settings@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-credentials@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-error@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-launch-environment@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-timeout@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-typert-protocol@0.4.0-alpha.1'
+  - '@deepseek-ai/dsh-util-values@0.4.0-alpha.1'
+
 # pnpm 11 的工作区设置只从这里读，**不读 package.json 的 `pnpm` 字段**
 # （那个字段会被忽略，并打印一条点名本文件的警告）。写在这里是为了让新克隆与 CI
 # 拿到同一个答案，而不是各自回去答 `pnpm approve-builds` 的交互提问。
