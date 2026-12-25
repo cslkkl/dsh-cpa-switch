@@ -64,3 +64,16 @@ export function needsReloginOf(note: unknown): boolean {
   if (text === '') return false
   return RELOGIN_PATTERNS.some((pattern) => pattern.test(text))
 }
+
+/**
+ * 额度接口对某个账号回的 `error` 是不是「登录态掉了」。
+ *
+ * 实测（2026-12-26，workbuddy）：credits 的 accounts 里有 `error` 字段，
+ * 内容 `http 401: credential rejected by gateway ...`；而 auth-files 的 note 没被改成
+ * `Session dead / re-login required`（note 仍是「CN · 已签到」）。所以只看 note 不够，
+ * 额度那条 401 也是登录态掉了的信号 —— 看它给这个号显示「需重新登录」+「重新登录」按钮。
+ */
+export function needsReloginFromCreditError(error: unknown): boolean {
+  if (typeof error !== 'string') return false
+  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant/i.test(error)
+}

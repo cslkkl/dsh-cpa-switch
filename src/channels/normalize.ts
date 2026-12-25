@@ -11,6 +11,13 @@ import type { CreditEntry, NormalizedAccount } from '../contracts/domain.ts'
 import { CHANNEL_IDS, channelLabel, channelOf } from './registry.ts'
 import type { AccountPayload } from './spec.ts'
 
+/** 额度接口的 error 是否像「登录态掉了」（401 / credential rejected / invalid grant）。
+ *  ⚠️ 渠道层是纯数据层，不许 import ../relogin.ts（check:layering）。 */
+function looksLikeCreditAuthError(error: unknown): boolean {
+  if (typeof error !== 'string') return false
+  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant/i.test(error)
+}
+
 /**
  * 账号的显示名。
  *
@@ -76,6 +83,20 @@ export function normalizeAccounts(
       ? new Map<unknown, CreditEntry>()
       : channel.parseCredits(creditsPayload)
 
+  /* 额度接口对某个账号回的 error（如 401 credential rejected）→ 视作「需要重新登录」。
+     实测 workbuddy：auth-files 的 note 没写 session dead，但 credits 有 error；
+     只认 note 会漏掉它（界面上只有「额度读不到」而没有「重新登录」按钮）。 */
+  const creditErrorIndexes = new Set<unknown>()
+  if (creditsPayload !== undefined && creditsPayload !== null) {
+    const list = (creditsPayload as { accounts?: unknown[] }).accounts
+    if (Array.isArray(list)) {
+      for (const it of list) {
+        const row = it as { auth_index?: unknown; error?: unknown }
+        if (looksLikeCreditAuthError(row.error)) creditErrorIndexes.add(row.auth_index)
+      }
+    }
+  }
+
   const payload = accountsPayload as
     { accounts?: AccountPayload[]; results?: AccountPayload[] } | undefined
   /**
@@ -86,13 +107,23 @@ export function normalizeAccounts(
    * 「这个渠道没有号」同形 —— 所以形状知识必须留在 spec 那一侧，
    * 不许在这里靠「多猜几种」补。
    */
-  const rawList = Array.isArray(payload?.accounts)
+  const rawList0 = Array.isArray(payload?.accounts)
     ? payload.accounts
     : Array.isArray(payload?.results)
       ? payload.results
-      : []
+      : Array.isArray((payload as { files?: unknown[] } | undefined)?.files)
+        ? (payload as { files: AccountPayload[] }).files
+        : []
+  const rawList =
+    channel.accountFilter === undefined
+      ? rawList0
+      : rawList0.filter((a) => channel.accountFilter!(a as Record<string, unknown>))
 
-  return rawList.map((account) => {
+  const mappedList =
+    channel.mapAccount === undefined
+      ? rawList
+      : rawList.map((a) => channel.mapAccount!(a as Record<string, unknown>) as AccountPayload)
+  return mappedList.map((account) => {
     const credit = creditsMap.get(account.auth_index)
     /**
      * ⚠️ 键用 `authId`（凭据文件名）而不是 `authIndex`：`auth-files` 里
@@ -101,7 +132,9 @@ export function normalizeAccounts(
      * 见 `contracts/domain.ts` 的 `authId` 注释）。
      */
     const authId = typeof account.auth_id === 'string' ? account.auth_id : ''
-    const needsRelogin = reloginOf === undefined ? undefined : reloginOf(authId)
+    const fromNote = reloginOf === undefined ? undefined : reloginOf(authId)
+    const needsRelogin =
+      fromNote === true || creditErrorIndexes.has(account.auth_index) ? true : fromNote
     return {
       authIndex: account.auth_index,
       authId: account.auth_id,

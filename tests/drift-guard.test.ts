@@ -98,7 +98,19 @@ describe('driftGuardPass：一轮问所有渠道，只报改了几条', () => {
   it('不传渠道就用注册表里的托管渠道（没有第二份清单）', async () => {
     const calls: Call[] = []
     await driftGuardPass({ restore: fakeRestore({}, calls) })
-    expect(calls.map((call) => call.plugin)).toEqual(['workbuddy', 'trae', 'qoder', 'zcode'])
+    expect(calls.map((call) => call.plugin)).toEqual([
+      'workbuddy',
+      'trae',
+      'qoder',
+      'zcode',
+      'freetier',
+      'free-model-hub',
+      'omc-free-tier',
+      'loomy',
+      'minimax-oauth',
+      'freetier-plugin',
+      'cpa-workbuddy',
+    ])
   })
 
   /**
