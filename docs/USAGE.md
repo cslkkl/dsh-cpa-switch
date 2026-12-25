@@ -34,6 +34,8 @@
 | `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明   |
 | `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                  |
 
+**停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=qoder,zcode`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。这个开关只作用于「重新准备环境」的生成路径，不改已写好的 `config.yaml`。
+
 ⚠️ **输出上限**：插件把 `maxOutputTokens` 推给宿主的每个模型（宿主字段 `maxTokens`），
 让请求不再被 DSH 兜底的 32768 提前截断。实测它**目前只在 WorkBuddy 渠道真正生效** ——
 qoder 由服务端模板自带上限、客户端值不进请求，trae 会丢弃该字段并自行补大值；给这两家
