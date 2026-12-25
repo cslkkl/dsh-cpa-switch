@@ -189,7 +189,7 @@ export const zh = {
   enable: '启用',
   disable: '禁用',
   enableThis: '启用这个账号',
-  enableHint: '启用后它才会参与请求调度',
+  enableHint: '启用后它才会参与请求调度（启用不代表现在可用，被限流时照样会失败）',
   disableHint: '禁用后它完全不参与调度',
   select: '设为唯一',
   selectHint: '只用这个账号，同渠道其余自动禁用',
@@ -497,7 +497,8 @@ export const en: Record<LocaleKey, string> = {
   enable: 'Enable',
   disable: 'Disable',
   enableThis: 'Enable this account',
-  enableHint: 'It only takes requests while enabled',
+  enableHint:
+    'It only takes requests while enabled (enabled is not usable: a rate-limited account still fails)',
   disableHint: 'A disabled account never takes requests',
   select: 'Use only this',
   selectHint: 'Use only this account and disable the rest of the channel',
