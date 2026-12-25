@@ -60,12 +60,12 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 
 **按能力降级**：渠道不支持的功能不显示，不给「点了没反应」的按钮。
 
-## 3.1 其他渠道插件的控制台页签
+## 3.1 其他渠道插件（原生接入）
 
-除了上面 4 个托管渠道，面板下方还会多出 7 个「外部插件」页签（`/api/v1/cpa/plugins` 的 `externalPlugins`）：
-`FreeTier`、`MiniMax OAuth`、`CPA WorkBuddy`、`Free Tier Plugin`、`OMC Free Tier`、`Free Model Hub`、`Loomy`。
-它们各自接口不同（没有 dsh-cpa-switch 的 ChannelSpec），所以页签里**直接嵌它们自己的控制台**（`/v0/resource/plugins/<id>/.../`，
-`cpa-minimax-oauth` 指向 `/management.html` 的 OAuth 登录）—— 账号、签到、余额都在那个控制台里操作。
+在原 4 个托管渠道之后，又原生接入了全部 7 个：**免费额度**（freetier）、**免费模型中心**（free-model-hub）、
+**OMC 免费额度**（omc-free-tier）、**讯飞 Loomy**（loomy）、**MiniMax**（minimax-oauth）、
+**免费模型（Free Tier）**（freetier-plugin）、**WorkBuddy（CPA）**（cpa-workbuddy）。
+它们和原渠道同一套 `ChannelSpec` / 同一套账号卡。（cpa-workbuddy 的账号要 WorkBuddy 浏览器 auth，现有账号它全报不支持。）
 
 ## 4. 对话里的模型
 

@@ -3061,14 +3061,40 @@ describe('按渠道分组', () => {
     { name: 't1', provider: 'trae' },
     { name: 'q1', provider: 'qoder' },
     { name: 'z1', provider: 'zcode' },
+    { name: 'f1', provider: 'freetier' },
+    { name: 'm1', provider: 'free-model-hub' },
+    { name: 'o1', provider: 'omc-free-tier' },
+    { name: 'l1', provider: 'loomy' },
+    { name: 'n1', provider: 'minimax-oauth' },
+    { name: 'p1', provider: 'freetier-plugin' },
+    { name: 'c1', provider: 'cpa-workbuddy' },
   ]
   const MODELS = {
     w1: ['glm-5.3', 'hy3'],
     t1: ['glm-5.3', 'kimi-k3'],
     q1: ['dfmodel'],
     z1: ['glm-5.3'],
+    f1: ['ftmodel'],
+    m1: ['fhmodel'],
+    o1: ['omcmodel'],
+    l1: ['loomymodel'],
+    n1: ['mmodel'],
+    p1: ['pmodel'],
+    c1: ['cwmodel'],
   }
-  const CATALOG = ['glm-5.3', 'hy3', 'kimi-k3', 'dfmodel']
+  const CATALOG = [
+    'glm-5.3',
+    'hy3',
+    'kimi-k3',
+    'dfmodel',
+    'ftmodel',
+    'fhmodel',
+    'omcmodel',
+    'loomymodel',
+    'mmodel',
+    'pmodel',
+    'cwmodel',
+  ]
 
   /** 老版本留下的骨架：只有 `cpa`（升级上来的机器就是这个样子）。 */
   const LEGACY_SKELETON = {

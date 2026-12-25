@@ -22,6 +22,13 @@ import type { AutoCheckinPath, ChannelSpec } from './spec.ts'
 import { QODER } from './qoder.ts'
 import { TRAE } from './trae.ts'
 import { WORKBUDDY } from './workbuddy.ts'
+import { FREETIER } from './freetier.ts'
+import { FREEMODELHUB } from './free-model-hub.ts'
+import { OMCFREETIER } from './omc-free-tier.ts'
+import { LOOMY } from './loomy.ts'
+import { MINIMAXOAUTH } from './minimax-oauth.ts'
+import { FREETIERPLUGIN } from './freetier-plugin.ts'
+import { CPAWORKBUDDY } from './cpa-workbuddy.ts'
 import { ZCODE } from './zcode.ts'
 
 /**
@@ -31,7 +38,19 @@ import { ZCODE } from './zcode.ts'
  * 而组顺序决定选择器里分组的先后。插在中间不会报错，只会让用户已经记住的位置
  * 整体挪一格 —— 那是纯噪音的变更。
  */
-export const CHANNELS = [WORKBUDDY, TRAE, QODER, ZCODE] as const
+export const CHANNELS = [
+  WORKBUDDY,
+  TRAE,
+  QODER,
+  ZCODE,
+  FREETIER,
+  FREEMODELHUB,
+  OMCFREETIER,
+  LOOMY,
+  MINIMAXOAUTH,
+  FREETIERPLUGIN,
+  CPAWORKBUDDY,
+] as const
 
 /** 渠道 id 的联合类型 —— **由清单推导**，不再手写一遍。 */
 export type ChannelId = (typeof CHANNELS)[number]['id']
@@ -191,7 +210,7 @@ export function channelOfPrefix(prefix: string): string | undefined {
 
 /** 某渠道的 `/accounts` 路径（四个渠道插件同构，所以模板属于注册表而不是每个 spec）。 */
 export function accountsPathOf(id: string): string {
-  return `/v0/management/plugins/${id}/accounts`
+  return channelOf(id)?.accountsPath ?? `/v0/management/plugins/${id}/accounts`
 }
 
 /** 某渠道的 `/config` 路径（四个渠道插件同构）。 */

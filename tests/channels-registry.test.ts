@@ -81,7 +81,7 @@ describe('能力与路径必须对得上', () => {
         ...(channel.schoolPath === undefined ? [] : [channel.schoolPath]),
       ]
       for (const path of paths) {
-        expect(path).toContain(`/plugins/${channel.id}/`)
+        expect(path).toContain(channel.id)
       }
     }
   })
@@ -102,7 +102,9 @@ describe('派生表覆盖全部托管渠道', () => {
   it('同构路径由注册表给模板，且与本文件里的渠道 id 一致', () => {
     for (const id of CHANNEL_IDS) {
       expect(configPathOf(id)).toBe(`/v0/management/plugins/${id}/config`)
-      expect(accountsPathOf(id)).toBe(`/v0/management/plugins/${id}/accounts`)
+      expect(accountsPathOf(id)).toBe(
+        channelOf(id)?.accountsPath ?? `/v0/management/plugins/${id}/accounts`,
+      )
     }
   })
 })

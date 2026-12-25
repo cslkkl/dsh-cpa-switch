@@ -61,3 +61,31 @@
         displayName: CPA Switch · ZCode
         apiKeyEnv: CPA_API_KEY
         api: openai-completions
+      cpa-freetier:
+        displayName: CPA Switch · 免费额度
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-free-model-hub:
+        displayName: CPA Switch · 免费模型中心
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-omc-free-tier:
+        displayName: CPA Switch · OMC 免费额度
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-loomy:
+        displayName: CPA Switch · 讯飞 Loomy
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-minimax-oauth:
+        displayName: CPA Switch · MiniMax
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-freetier-plugin:
+        displayName: CPA Switch · 免费模型（Free Tier）
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
+      cpa-cpa-workbuddy:
+        displayName: CPA Switch · WorkBuddy（CPA）
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
