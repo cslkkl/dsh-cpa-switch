@@ -1204,3 +1204,14 @@
   border-left: 3px solid var(--dsw-alias-state-error-primary);
   border-radius: var(--dsw-radius-md);
 }
+
+.extConsole {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.extFrame {
+  width: 100%;
+  height: 75vh;
+  border: 0;
+}

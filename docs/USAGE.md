@@ -60,6 +60,13 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 
 **按能力降级**：渠道不支持的功能不显示，不给「点了没反应」的按钮。
 
+## 3.1 其他渠道插件的控制台页签
+
+除了上面 4 个托管渠道，面板下方还会多出 7 个「外部插件」页签（`/api/v1/cpa/plugins` 的 `externalPlugins`）：
+`FreeTier`、`MiniMax OAuth`、`CPA WorkBuddy`、`Free Tier Plugin`、`OMC Free Tier`、`Free Model Hub`、`Loomy`。
+它们各自接口不同（没有 dsh-cpa-switch 的 ChannelSpec），所以页签里**直接嵌它们自己的控制台**（`/v0/resource/plugins/<id>/.../`，
+`cpa-minimax-oauth` 指向 `/management.html` 的 OAuth 登录）—— 账号、签到、余额都在那个控制台里操作。
+
 ## 4. 对话里的模型
 
 装完插件、加完账号，四个渠道的模型会自动出现在 DSH 的模型选择器里：

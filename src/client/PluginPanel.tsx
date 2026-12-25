@@ -44,6 +44,10 @@ export interface PluginMeta {
   readonly label: string
   readonly unit: CreditUnit
   readonly capabilities: Capabilities
+  /** 外部插件：没有原生 ChannelSpec，只给一个控制台页签（见 Panel.tsx）。 */
+  readonly external?: boolean
+  /** 控制台路径（relative to CPA origin: http://127.0.0.1:<port>）。 */
+  readonly consolePath?: string
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */

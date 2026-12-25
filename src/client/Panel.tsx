@@ -223,7 +223,32 @@ export function Panel(props: PanelProps): ReactNode {
     path: paths.plugins,
     select: (result) => {
       const list = result.plugins
-      return Array.isArray(list) ? (list as PluginMeta[]) : []
+      const base = Array.isArray(list) ? (list as PluginMeta[]) : []
+      const external = (result as { externalPlugins?: unknown }).externalPlugins
+      if (!Array.isArray(external)) return base
+      const none = {
+        credits: false,
+        checkin: false,
+        tasks: false,
+        autoCheckin: false,
+        school: false,
+        import: false,
+        login: false,
+      }
+      return [
+        ...base,
+        ...external.map((e) => {
+          const x = e as { id: string; label: string; consolePath: string }
+          return {
+            id: x.id,
+            label: x.label,
+            unit: 'credits' as const,
+            capabilities: none,
+            external: true,
+            consolePath: x.consolePath,
+          }
+        }),
+      ]
     },
   })
 
@@ -245,6 +270,7 @@ export function Panel(props: PanelProps): ReactNode {
     const list = pluginsResource.data
     if (list === undefined) return
     for (const channel of list) {
+      if (channel.external === true) continue
       prefetch('accounts:' + channel.id, paths.accounts(channel.id))
     }
   }, [pluginsResource.data])
@@ -547,7 +573,27 @@ export function Panel(props: PanelProps): ReactNode {
        * 决策见
        * [`.agents/notes/2026-10-04-channel-switch-read-strategy.md`](../../.agents/notes/2026-10-04-channel-switch-read-strategy.md)。
        */}
-      {activeMeta !== undefined && (
+      {activeMeta !== undefined &&
+        activeMeta.external === true &&
+        activeMeta.consolePath !== undefined && (
+          <div className={css.extConsole}>
+            <p>下面是该插件的原生控制台（账号、签到、余额都在里面操作）。</p>
+            <iframe
+              title={activeMeta.label}
+              src={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
+              className={css.extFrame}
+            />
+            <a
+              href={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              在新窗口打开
+            </a>
+          </div>
+        )}
+
+      {activeMeta !== undefined && activeMeta.external !== true && (
         <PluginPanel
           plugin={activeMeta.id}
           meta={activeMeta}
@@ -562,7 +608,7 @@ export function Panel(props: PanelProps): ReactNode {
       )}
 
       {/* 路由区：跟随当前渠道（每个渠道有各自的账号池） */}
-      {activeMeta !== undefined && <RoutingSection t={t} />}
+      {activeMeta !== undefined && activeMeta.external !== true && <RoutingSection t={t} />}
 
       {/*
        * 最底部：显示偏好（侧栏入口开关，2026-10-20）。
