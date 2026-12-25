@@ -10,7 +10,13 @@
 import type { CreditEntry, NormalizedAccount } from '../contracts/domain.ts'
 import { CHANNEL_IDS, channelLabel, channelOf } from './registry.ts'
 import type { AccountPayload } from './spec.ts'
-import { needsReloginFromCreditError } from '../relogin.ts'
+
+/** 额度接口的 error 是否像「登录态掉了」（401 / credential rejected / invalid grant）。
+ *  ⚠️ 渠道层是纯数据层，不许 import ../relogin.ts（check:layering）。 */
+function looksLikeCreditAuthError(error: unknown): boolean {
+  if (typeof error !== 'string') return false
+  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant/i.test(error)
+}
 
 /**
  * 账号的显示名。
@@ -86,7 +92,7 @@ export function normalizeAccounts(
     if (Array.isArray(list)) {
       for (const it of list) {
         const row = it as { auth_index?: unknown; error?: unknown }
-        if (needsReloginFromCreditError(row.error)) creditErrorIndexes.add(row.auth_index)
+        if (looksLikeCreditAuthError(row.error)) creditErrorIndexes.add(row.auth_index)
       }
     }
   }
