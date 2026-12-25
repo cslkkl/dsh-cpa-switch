@@ -55,6 +55,16 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     input.onStep?.({ phase, ...detail })
   }
 
+  /* 单机可选的停用渠道：`DSH_CPA_SWITCH_DISABLED_CHANNELS=qoder,zcode`。
+     被停用的渠道即使 dll 还躺在 plugins/ 里，也**不会写进 config 的 enabled 清单** ——
+     否则每次「重新准备环境」的 renderConfig 都会把用户删掉的渠道又启用回来。 */
+  const disabledChannels = new Set(
+    (process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id !== ''),
+  )
+
   mkdirSync(managedCpaDir(), { recursive: true })
   const done: Record<string, unknown> = {}
 
@@ -95,7 +105,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
    */
   if (!existsSync(managedConfigPath())) {
     step('config', {})
-    const pluginIds = listPluginIds(managedPluginsDir())
+    const pluginIds = listPluginIds(managedPluginsDir()).filter((id) => !disabledChannels.has(id))
     writeConfig(
       renderConfig({
         port: input.port,
