@@ -211,6 +211,37 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
              */
             loginVia: loginViaOf(channel.id),
           })),
+          /* 另外 7 个渠道插件：没有 dsh-cpa-switch 的 ChannelSpec（各自接口不同），
+             先以「控制台页签」形式挂进面板：点开就是它们自己的 console。 */
+          externalPlugins: [
+            {
+              id: 'freetier',
+              label: 'FreeTier',
+              consolePath: '/v0/resource/plugins/freetier/console',
+            },
+            { id: 'cpa-minimax-oauth', label: 'MiniMax OAuth', consolePath: '/management.html' },
+            {
+              id: 'cpa-workbuddy',
+              label: 'CPA WorkBuddy',
+              consolePath: '/v0/resource/plugins/cpa-workbuddy/panel',
+            },
+            {
+              id: 'cpa-freetier-plugin',
+              label: 'Free Tier Plugin',
+              consolePath: '/v0/resource/plugins/cpa-freetier-plugin/dashboard',
+            },
+            {
+              id: 'omc-free-tier',
+              label: 'OMC Free Tier',
+              consolePath: '/v0/resource/plugins/omc-free-tier/automation',
+            },
+            {
+              id: 'free-model-hub',
+              label: 'Free Model Hub',
+              consolePath: '/v0/resource/plugins/free-model-hub/console',
+            },
+            { id: 'loomy', label: 'Loomy', consolePath: '/v0/resource/plugins/loomy/accounts' },
+          ],
         })
       },
     },
