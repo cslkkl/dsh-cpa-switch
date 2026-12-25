@@ -334,9 +334,12 @@ export function Panel(props: PanelProps): ReactNode {
    * 拿到一个每次都不同的 `list`。`useMemo` 把它钉在 `plugins` 上。
    */
   const channelOptions = useMemo(
-    () => plugins.map((p) => ({ value: p.id, label: p.label })),
+    () => plugins.filter((p) => p.external !== true).map((p) => ({ value: p.id, label: p.label })),
     [plugins],
   )
+
+  /** 「其他插件」：单独一行按钮，不塞进 segmented（9 个太长会把渠道页签框挤坏）。 */
+  const externalOptions = useMemo(() => plugins.filter((p) => p.external === true), [plugins])
 
   return (
     <div className={css.wrap}>
@@ -540,7 +543,7 @@ export function Panel(props: PanelProps): ReactNode {
        * 要有「tablist」语义、要跟随主题的选中态。自绘的 Pill 排只能点，
        * 键盘用户拿不到。
        */}
-      {plugins.length > 0 && (
+      {channelOptions.length > 0 && (
         <SegmentedControl
           id="cpa-panel-channel"
           value={active}
@@ -548,6 +551,21 @@ export function Panel(props: PanelProps): ReactNode {
           onChange={setActive}
           label={t('tab')}
         />
+      )}
+
+      {externalOptions.length > 0 && (
+        <div className={css.extTabs}>
+          {externalOptions.map((p) => (
+            <Button
+              key={p.id}
+              variant={active === p.id ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => setActive(p.id)}
+            >
+              {p.label}
+            </Button>
+          ))}
+        </div>
       )}
 
       {/*
