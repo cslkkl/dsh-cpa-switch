@@ -15,7 +15,9 @@ import type { AccountPayload } from './spec.ts'
  *  ⚠️ 渠道层是纯数据层，不许 import ../relogin.ts（check:layering）。 */
 function looksLikeCreditAuthError(error: unknown): boolean {
   if (typeof error !== 'string') return false
-  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant/i.test(error)
+  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant|session[_ ]dead|token[_ ]expired|20101|重新登录/i.test(
+    error,
+  )
 }
 
 /**
@@ -88,11 +90,24 @@ export function normalizeAccounts(
      只认 note 会漏掉它（界面上只有「额度读不到」而没有「重新登录」按钮）。 */
   const creditErrorIndexes = new Set<unknown>()
   if (creditsPayload !== undefined && creditsPayload !== null) {
-    const list = (creditsPayload as { accounts?: unknown[] }).accounts
-    if (Array.isArray(list)) {
+    const p = creditsPayload as { accounts?: unknown[]; results?: unknown[] }
+    /**
+     * workbuddy 的 credits 用 `accounts[]`，Trae 的 credits 用 `results[]`（都有 error）。
+     * 之前只看 accounts → Trae 的 `error: "upstream session_dead (http 401)"` / `token_expired: true`
+     * 全被漏掉，界面上就不会出「需重新登录」+「重新登录」按钮（2026-12-26 实测）。
+     */
+    for (const list of [p.accounts, p.results]) {
+      if (!Array.isArray(list)) continue
       for (const it of list) {
-        const row = it as { auth_index?: unknown; error?: unknown }
-        if (looksLikeCreditAuthError(row.error)) creditErrorIndexes.add(row.auth_index)
+        const row = it as {
+          auth_index?: unknown
+          auth_id?: unknown
+          error?: unknown
+          token_expired?: unknown
+        }
+        if (row.token_expired === true || looksLikeCreditAuthError(row.error)) {
+          creditErrorIndexes.add(row.auth_index ?? row.auth_id)
+        }
       }
     }
   }
