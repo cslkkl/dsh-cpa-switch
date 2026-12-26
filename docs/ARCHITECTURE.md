@@ -428,3 +428,25 @@ shell 那一族的契约是**两处同名**：侧栏按钮按自有 `id` 派发�
 - **P7 已完成（2026-10-05）** —— P7 的最终口径是**纯物理迁移**：只搬位置、不改行为。唯一的搬迁是把 `net.ts` 归入它唯一使用者的所在层 `setup/`（同批给该层立了守卫规则 `setup-no-outer`），见[决策记录](../.agents/notes/2026-10-05-p7-physical-relocation.md)。这套纪律留给**将来**的搬迁照用：一次移动 = 一个提交 = move-only、先给目标目录立守卫规则再搬、目标位置由 §3.1 的尺子推出（**不新开目录**）、分层 relocate 不加 shim、每步六条判据全绿、一个文件一批一 PR。
   ⚠️ 原 P7 里的另外两件**改行为**，不属纯物理迁移，已各自立项，并都在 2026-10-06 按「先补判据再动结构」收口：**状态文件写入单入口**（判据先证明旧写法会吞记录；读改写是一个同步块，不再有「快照跨越 `await`」，见[决策记录](../.agents/notes/2026-10-06-state-single-entry.md)）；**模型路由的等待**（退避 / loader 轮询 / 耗时计时都走注入的 `Clock`，默认真实计时器、生产行为不变，「等到上限就收场」随之可断言，见[决策记录](../.agents/notes/2026-10-06-route-clock-injection.md)）。见[下一步计划](PLAN.md) §2.9。
 - **`icon.svg`：几何配方是硬的，视觉由维护者拍板** —— 方向「人物 + 环绕切换箭头」（人物 = 账号，箭头 = 同渠道切号），画法是**实心圆盘 `r=11` + 反白人物 + 反白环绕箭头**。改图标时**几何判据不要动**：`viewBox="0 0 36 36"`、圆盘直径 = 官方墨迹窗口（实测 `7 / 7 / 29 / 29`，四周各留 7）。⚠️ **宿主行内只画 30px**（卡片 36px）—— 判断图标好不好只能看那一档。画法与量测方法见[决策记录](../.agents/notes/2026-10-13-plugin-icon-redesign.md)。
+
+## 8. 多渠道路由与新增接入面（2026-12-26）
+
+### 8.1 原生渠道与能力降级
+
+除原四个托管渠道外，免费额度（freetier）、免费模型中心（free-model-hub）、OMC 免费额度（omc-free-tier）、Loomy、MiniMax（minimax-oauth）、Free Tier（freetier-plugin）同用 `ChannelSpec` 与账号卡。**能力的唯一真源是[渠道注册表](../src/channels/registry.ts)与各 spec**；界面只按 `capabilities` 降级，文档不另抄能力矩阵。freetier 的额度是单独 `POST /quotas`（带请求体），不套 REST 的 `GET /credits` 假设。
+
+新渠道的添加/重登走各自原生控制台（`loginConsolePath`，宿主在 `/plugins` 里拼成 `loginConsoleUrl`）；没有该字段的渠道继续走 CPA OAuth。控制台里的登录不由 DSH 轮询，所以从控制台返回时（页面重新可见或窗口重新获焦）才强刷一次账号，避免空列表或过期重登提示一直挂着。
+
+免费池没有余额格时展示的是**机制说明**而非余额读数。宿主只下发稳定 id（`quotaNotice`），文案在浏览器侧中英字典里；文案只写通用规则，不写「本机未登录」「本机实测已用尽」这类会随账号、网络、时间失效的观察。
+
+### 8.2 掉登录态的信号来自用户可见的效果面
+
+「需重新登录」不只来自 `auth-files` 的 note。WorkBuddy 的 credits 看 `accounts[]`，Trae 的 credits 看 `results[]`；任一账号带 `token_expired: true` 或 `error` 命中认证失败（401、unauthorized、credential rejected、invalid grant、session dead、token expired、独立的 `20101`、或「重新登录」）就置 `needsRelogin`。`20101` 用词边界匹配，避免 `requestId 1201017` 这类数字串误报。上游接口的不同形状由 `channels/normalize.ts` 归一，界面只认归一结果。
+
+### 8.3 模型请求的可选路由前置
+
+默认把模型请求直连 `http://127.0.0.1:<port>/v1`。环境变量 `DSH_CPA_SWITCH_ROUTE_BASE_URL` 可改为完整 URL（例如本地账本代理 `http://127.0.0.1:8787/v1`），代理侧要接收 OpenAI 兼容请求并转发回 CPA `/v1`。**缓存只保存模型目录，不决定请求目的地**：无论是正常构建、启动/重载时的缓存快路径，还是读失败后的历史回推，`pushProfile` 都在推送前套用此刻生效的 base URL。故改值、启用或撤掉覆盖后，下一次推送就切到新值；缓存里的旧地址不生效。改回默认时，同一端口恢复直连。
+
+### 8.4 多行渠道页签
+
+宿主 `SegmentedControl` / `SegmentedTabs` 的单一滑块只适用于等宽单行。渠道增至十个后，渠道页签用宿主 `Pill` 原语按 4 列分行（4/4/2）：`Pill` 负责按钮外观、选中态、悬停与焦点环；`Panel` 只做网格布局与 roving tabindex / 方向键移动，并用实例级 `useId` 生成页签与 `tabpanel` 的关联 id。选中态由 primitive 的 `active` 承担，同时以 `data-selected` 暴露；不拼条件类名。该布局是上述规则的明确例外，详见[浏览器半边手册](../src/client/README.md)。

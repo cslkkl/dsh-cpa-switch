@@ -46,9 +46,9 @@ to GitHub Releases (configure a proxy where a direct connection does not work).
    the "Sidebar entry" switch at the bottom of the panel (off by default) — the entry then
    appears among the plugin icons in the left sidebar.
 
-3. **Add an account**: the "+ Add account" entry at the end of each channel's list opens the
-   OAuth page — finish the login in your browser. The four channels' models then appear in the
-   chat model picker on their own.
+3. **Add an account**: the "+ Add account" entry at the end of each channel's list. The four
+   managed channels use CPA's browser OAuth; natively integrated channels open their own console
+   for sign-in. Their models then appear in the chat model picker on their own.
 
 If it does not show up, or shows as "not running", see the active pitfalls in
 [AGENTS.md](AGENTS.md) (Chinese).
@@ -66,23 +66,39 @@ If it does not show up, or shows as "not running", see the active pitfalls in
 - **Remembers your choice**: after a restart the account you picked is still in use; if something
   changes it back, a host-side guard restores your choice within minutes and the panel says so
 - **Automatic check-in**: check-ins missed while DSH was not running are caught up at startup
+- **More than four channels**: in addition to the four managed channels (WorkBuddy, Trae, Qoder,
+  ZCode), the plugin natively exposes freetier, Free Model Hub, OMC Free Tier, Loomy, MiniMax
+  and Free Tier — same account cards, with unsupported buttons omitted
+- **Free-pool rules in plain sight**: channels without a balance meter show their quota and rate
+  limit rules in the panel, localized to the UI language; the notice explains general rules and
+  never treats one local probe as permanent state
+- **Expired sign-ins are called out**: when a balance or credential API explicitly reports 401,
+  session dead, token expired or an invalid refresh grant (20101), the account card shows
+  "Sign in again" with an action
+- **Optional routing hop**: set `DSH_CPA_SWITCH_ROUTE_BASE_URL` (for example
+  `http://127.0.0.1:8787/v1`) to send CPA-channel model requests through a local ledger proxy
+  first, which forwards them to CPA. The default is direct. A change or removal takes effect on
+  the next push, including startup-cache and degraded pushes
 - **Process hosting**: CPA starts with DSH (an already-running instance is reused) and stops with it
 - **Says why it will not start**: a taken port, a config-generation mismatch and a bad config each
   get their own message
-- **Models registered automatically**: the four channels' models appear in the picker on their own,
-  grouped by channel, and you can keep only the ones you use
+- **Models registered automatically**: models from each connected channel appear in the picker on
+  their own, grouped by channel, and you can keep only the ones you use
 - **Sidebar entry, off by default**: turn the switch on and the entry appears among the left
   sidebar's plugin icons
 
 Per-item detail (config fields, channel differences, thinking levels, failure notices) →
 [docs/USAGE.md](docs/USAGE.md) (Chinese).
 
-## The four channels
+## Supported channels
 
-WorkBuddy / Trae / Qoder / ZCode each get their own tab, and their models are grouped by channel
-in the picker. The four channels do not report the same balance fields, and they do not all
-support the same features (a feature a channel lacks is never rendered as a button that does
-nothing) — per-item differences → [docs/USAGE.md](docs/USAGE.md) (Chinese).
+The four managed channels WorkBuddy, Trae, Qoder and ZCode each get their own tab; natively
+integrated channels reuse the same account cards, and "Add account" either starts CPA OAuth or
+opens the channel's own console. Models are grouped by channel in the picker. Balance fields and
+capabilities differ by provider: fields are adapted per channel and features degrade by declared
+capability, so a missing feature is never shown as a dead button. The authoritative list is the
+[channel registry](src/channels/registry.ts) and each `ChannelSpec`; per-item usage detail →
+[docs/USAGE.md](docs/USAGE.md) (Chinese).
 
 ## Security
 
