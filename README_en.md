@@ -20,6 +20,10 @@
   </p>
 </div>
 
+<p align="center">
+  <img src="docs/brand/hero.webp" alt="dsh-cpa-switch — manage your AI channel accounts inside DeepSeek Harness" width="100%">
+</p>
+
 Check balances, check in, run tasks and switch accounts — manage CLIProxyAPI (CPA) accounts
 inside DSH, without opening its own web console.
 
