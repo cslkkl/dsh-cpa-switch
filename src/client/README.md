@@ -78,8 +78,8 @@
     「数据到达不新增行」那一节
   - 状态条的圆点、主句与提示块**全部由 [status-text.ts](status-text.ts) 判**，
     这里只画 —— 所以那些判据在 Node 侧测得到
-  - 三条挂载读取**并行**发；页签用官方 `SegmentedControl`（可键盘移动）
-  - 渠道清单到位后**预取全部四个渠道**的账号 —— 于是每个页签都秒开、零加载态
+  - 三条挂载读取**并行**发；单行用的页签默认用官方 `SegmentedControl`（可键盘移动）。**渠道页签是多行网格**：用宿主 `Pill` 原语（`active` 自带选中外观/焦点环）+ 外层 `role="tablist"`，`Panel` 只管 4 列分行与方向键/Home/End 的 roving tabindex，不自绘按钮样式、不拼条件类名；这是明确记录的例外，因为 `SegmentedControl` 的单一滑块只支持等宽单行
+  - 渠道清单到位后**预取全部渠道**的账号 —— 于是每个页签都秒开、零加载态
   - ⚠️ **刻意不给 `PluginPanel` 加 `key`**：加了会变成「卸载重挂」，缓存里明明有值
     也要等挂载后的 effect 才生效 → 切渠道必闪一帧。渠道间的局部状态由
     `PluginPanel` 在 `plugin` 变化时自己重置
@@ -504,6 +504,7 @@
   - 每个值要么是 `--dsw-*` token，要么抄自宿主 `settings-form/fields.module.css`
   - ⚠️ 不写颜色字面量；`--dsw-alias-bg-layer-N` **只到 3**
   - 按钮 / 开关 / 标签 / 状态点 / 页签 / 弹窗 / Toast 一律 primitives，不自绘
+    - 多行渠道页签用 `Pill`（选中态走 primitive 的 `active`，无自定义 hover/选中/焦点样式）；`Panel` 只保留网格布局与省略号截断的 CSS
   - ⚠️ **卡片等高靠「固定槽位」**，不是 `min-height`、也不是 `grid-auto-rows` ——
     见下面「卡片与状态规范」
 
@@ -514,6 +515,7 @@
 ⚠️ **状态用 `data-*`，不拼类名**：`data-selected` / `data-disabled`，条件写 `{cond || undefined}`
 （`data-x={false}` 会渲染成 `data-x="false"` 并照样命中 `[data-x]`）。TS 只声明**条件**，
 长什么样由 CSS 的属性选择器决定。
+宿主 primitive 自带的选中态用它的 `active` 等属性（如渠道 `Pill`）；自己画状态的元素仍走 `data-*`，条件类名（如 `channelTabActive`）不回加。
 
 **为什么 `numbers` 是 42px**：它装「标签 + 数字」两行，实测 `.label` 12px/18px +
 `.value` 16px/24px = 42。从前写 36，内容溢出 6px 被 `.card` 的 8px 间距吃掉，

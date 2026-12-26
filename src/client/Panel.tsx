@@ -5,8 +5,8 @@
  */
 
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { Button, Pill, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { cacheKeys } from './cache-keys.ts'
 import { paths, runPluginUpdate, runSetup, startCpa } from './endpoints.ts'
 import { prefetch } from './read-cache.ts'
@@ -100,6 +100,9 @@ export function Panel(props: PanelProps): ReactNode {
   const { t, showSidebarPref = false } = props
 
   const [active, setActive] = useState('workbuddy')
+  /** 页签 id 必须按 Panel 实例分开：侧栏页与插件页可能同时挂载。 */
+  const channelTabsId = useId()
+  const channelPanelId = `${channelTabsId}-panel`
 
   /**
    * 一键准备的**乐观状态**：点下去到宿主报回结果之间的那一段。
@@ -350,6 +353,7 @@ export function Panel(props: PanelProps): ReactNode {
     const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
     if (!keys.includes(event.key) || channelOptions.length === 0) return
     const current = channelOptions.findIndex((o) => o.value === active)
+    if (current < 0) return
     let next = current
     if (event.key === 'ArrowRight') next = (current + 1) % channelOptions.length
     else if (event.key === 'ArrowLeft')
@@ -360,11 +364,17 @@ export function Panel(props: PanelProps): ReactNode {
     const target = channelOptions[next]
     if (target === undefined) return
     setActive(target.value)
-    document.getElementById('cpa-channel-tab-' + target.value)?.focus()
+    document.getElementById(`${channelTabsId}-tab-${target.value}`)?.focus()
   }
 
   /** 「其他插件」：单独一行按钮，不塞进 segmented（9 个太长会把渠道页签框挤坏）。 */
   const externalOptions = useMemo(() => plugins.filter((p) => p.external === true), [plugins])
+  /** 当前页签的标签元素 —— 内部渠道与外部插件共用一个内容区，但只有前者是 tablist。 */
+  const activeTabElementId = channelOptions.some((o) => o.value === active)
+    ? `${channelTabsId}-tab-${active}`
+    : externalOptions.some((p) => p.id === active)
+      ? `${channelTabsId}-ext-${active}`
+      : undefined
 
   return (
     <div className={css.wrap}>
@@ -576,23 +586,25 @@ export function Panel(props: PanelProps): ReactNode {
           aria-label={t('tab')}
         >
           {channelRows.map((row, rowIndex) => (
-            <div className={css.channelRow} key={rowIndex}>
+            <div className={css.channelRow} role="presentation" key={rowIndex}>
               {row.map((option) => {
                 const selected = option.value === active
                 return (
-                  <button
+                  <Pill
                     key={option.value}
-                    id={'cpa-channel-tab-' + option.value}
-                    type="button"
+                    id={`${channelTabsId}-tab-${option.value}`}
+                    active={selected}
+                    data-selected={selected || undefined}
                     role="tab"
                     aria-selected={selected}
+                    aria-controls={channelPanelId}
                     tabIndex={selected ? 0 : -1}
-                    className={css.channelTab + (selected ? ' ' + css.channelTabActive : '')}
+                    className={css.channelTab}
                     onClick={() => setActive(option.value)}
                     onKeyDown={onChannelKeyDown}
                   >
-                    {option.label}
-                  </button>
+                    <span className={css.channelTabLabel}>{option.label}</span>
+                  </Pill>
                 )
               })}
             </div>
@@ -605,6 +617,7 @@ export function Panel(props: PanelProps): ReactNode {
           {externalOptions.map((p) => (
             <Button
               key={p.id}
+              id={`${channelTabsId}-ext-${p.id}`}
               variant={active === p.id ? 'primary' : 'outline'}
               size="sm"
               onClick={() => setActive(p.id)}
@@ -615,74 +628,81 @@ export function Panel(props: PanelProps): ReactNode {
         </div>
       )}
 
-      {/*
-       * 还没有渠道面板可渲染的那一段（渠道清单未到 / 页签尚未校正）—— 用骨架占位。
-       *
-       * ⚠️ 原来是**两条分支**各渲染同一句「读取中…」：`pluginsResource.loading`
-       * 一条、`activeMeta === undefined && !loading` 再一条。而 `plugins` 是
-       * `?? []`，清单没到时 `activeMeta` 必然是 `undefined`，所以两条的并集就是
-       * `activeMeta === undefined`。合成一条既少一处重复，也不会让同一句文案
-       * 分居两地、将来各改一半。
-       */}
-      {activeMeta === undefined && <SkeletonPanel plugin={active} label={t('loading')} />}
+      <div
+        id={channelPanelId}
+        role="tabpanel"
+        aria-labelledby={activeTabElementId}
+        className={css.tabPanel}
+      >
+        {/*
+         * 还没有渠道面板可渲染的那一段（渠道清单未到 / 页签尚未校正）—— 用骨架占位。
+         *
+         * ⚠️ 原来是**两条分支**各渲染同一句「读取中…」：`pluginsResource.loading`
+         * 一条、`activeMeta === undefined && !loading` 再一条。而 `plugins` 是
+         * `?? []`，清单没到时 `activeMeta` 必然是 `undefined`，所以两条的并集就是
+         * `activeMeta === undefined`。合成一条既少一处重复，也不会让同一句文案
+         * 分居两地、将来各改一半。
+         */}
+        {activeMeta === undefined && <SkeletonPanel plugin={active} label={t('loading')} />}
 
-      {/*
-       * ⚠️ **这里刻意没有 `key={activeMeta.id}`。**
-       *
-       * 加 key 会让切渠道变成「卸载重挂」，于是：所有 `useState` 归零，
-       * 缓存里明明有值却要等挂载后的 effect 才生效 —— 用户必然看到一帧
-       * 「读取中…」（2026-10-04 实机「一直刷」的原因之一）。
-       *
-       * 取消重挂载的代价：渠道间的局部状态会留下来。`PluginPanel` 在
-       * `plugin` 变化时自己重置那些状态（见该文件），比整屏闪一下划算。
-       * 决策见
-       * [`.agents/notes/2026-10-04-channel-switch-read-strategy.md`](../../.agents/notes/2026-10-04-channel-switch-read-strategy.md)。
-       */}
-      {activeMeta !== undefined &&
-        activeMeta.external === true &&
-        activeMeta.consolePath !== undefined && (
-          <div className={css.extConsole}>
-            <p>下面是该插件的原生控制台（账号、签到、余额都在里面操作）。</p>
-            <iframe
-              title={activeMeta.label}
-              src={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
-              className={css.extFrame}
-            />
-            <a
-              href={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              在新窗口打开
-            </a>
-          </div>
+        {/*
+         * ⚠️ **这里刻意没有 `key={activeMeta.id}`。**
+         *
+         * 加 key 会让切渠道变成「卸载重挂」，于是：所有 `useState` 归零，
+         * 缓存里明明有值却要等挂载后的 effect 才生效 —— 用户必然看到一帧
+         * 「读取中…」（2026-10-04 实机「一直刷」的原因之一）。
+         *
+         * 取消重挂载的代价：渠道间的局部状态会留下来。`PluginPanel` 在
+         * `plugin` 变化时自己重置那些状态（见该文件），比整屏闪一下划算。
+         * 决策见
+         * [`.agents/notes/2026-10-04-channel-switch-read-strategy.md`](../../.agents/notes/2026-10-04-channel-switch-read-strategy.md)。
+         */}
+        {activeMeta !== undefined &&
+          activeMeta.external === true &&
+          activeMeta.consolePath !== undefined && (
+            <div className={css.extConsole}>
+              <p>下面是该插件的原生控制台（账号、签到、余额都在里面操作）。</p>
+              <iframe
+                title={activeMeta.label}
+                src={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
+                className={css.extFrame}
+              />
+              <a
+                href={`http://127.0.0.1:${port}${activeMeta.consolePath}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                在新窗口打开
+              </a>
+            </div>
+          )}
+
+        {activeMeta !== undefined && activeMeta.external !== true && (
+          <PluginPanel
+            plugin={activeMeta.id}
+            meta={activeMeta}
+            t={t}
+            /*
+             * 即时反馈的出口。账号列表在 `PluginPanel` 里，所以覆盖层也在那里；
+             * 这一层目前没有别的订阅者，但**契约先立住**：谁拥有数据，谁负责通知，
+             * 卡片不直接改父级的 props。
+             */
+            onAccountDisabled={() => {}}
+          />
         )}
 
-      {activeMeta !== undefined && activeMeta.external !== true && (
-        <PluginPanel
-          plugin={activeMeta.id}
-          meta={activeMeta}
-          t={t}
-          /*
-           * 即时反馈的出口。账号列表在 `PluginPanel` 里，所以覆盖层也在那里；
-           * 这一层目前没有别的订阅者，但**契约先立住**：谁拥有数据，谁负责通知，
-           * 卡片不直接改父级的 props。
-           */
-          onAccountDisabled={() => {}}
-        />
-      )}
+        {/* 路由区：跟随当前渠道（每个渠道有各自的账号池） */}
+        {activeMeta !== undefined && activeMeta.external !== true && <RoutingSection t={t} />}
 
-      {/* 路由区：跟随当前渠道（每个渠道有各自的账号池） */}
-      {activeMeta !== undefined && activeMeta.external !== true && <RoutingSection t={t} />}
-
-      {/*
-       * 最底部：显示偏好（侧栏入口开关，2026-10-20）。
-       *
-       * ⚠️ **只在插件页那一份面板里出现**（`showSidebarPref`）。侧栏那一页
-       * 自己是同一个组件，但那一页把它关掉的后果是「你正站着的这一行消失了」——
-       * 开关要放在能看见结果的地方（插件页），而不是放在结果里。
-       */}
-      {showSidebarPref && <SidebarPref t={t} />}
+        {/*
+         * 最底部：显示偏好（侧栏入口开关，2026-10-20）。
+         *
+         * ⚠️ **只在插件页那一份面板里出现**（`showSidebarPref`）。侧栏那一页
+         * 自己是同一个组件，但那一页把它关掉的后果是「你正站着的这一行消失了」——
+         * 开关要放在能看见结果的地方（插件页），而不是放在结果里。
+         */}
+        {showSidebarPref && <SidebarPref t={t} />}
+      </div>
     </div>
   )
 }
