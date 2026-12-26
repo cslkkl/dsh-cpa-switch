@@ -15,7 +15,7 @@ import type { AccountPayload } from './spec.ts'
  *  ⚠️ 渠道层是纯数据层，不许 import ../relogin.ts（check:layering）。 */
 function looksLikeCreditAuthError(error: unknown): boolean {
   if (typeof error !== 'string') return false
-  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant|session[_ ]dead|token[_ ]expired|20101|重新登录/i.test(
+  return /\b401\b|unauthori[sz]ed|credential rejected|invalid[ _-]?grant|session[_ ]dead|token[_ ]expired|\b20101\b|重新登录/i.test(
     error,
   )
 }

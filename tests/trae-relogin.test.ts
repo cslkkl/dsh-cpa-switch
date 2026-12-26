@@ -40,4 +40,31 @@ describe('Trae 登录态失效 → 需重新登录', () => {
     )
     expect(out[0]?.needsRelogin).toBe(true)
   })
+
+  it('20101 只在独立词边界命中：requestId 1201017 不算登录态失效', () => {
+    const out = normalizeAccounts(
+      'trae',
+      { results: [{ auth_index: 'i1', auth_id: 't.json' }] },
+      {
+        results: [
+          {
+            auth_index: 'i1',
+            credits_pool_remain: 100,
+            error: 'HTTP 500; requestId 1201017; upstream busy',
+          },
+        ],
+      },
+    )
+    expect(out[0]?.needsRelogin).toBeUndefined()
+    expect(out[0]?.credits?.remain).toBe(100)
+  })
+
+  it('独立的 20101 仍判为需重新登录', () => {
+    const out = normalizeAccounts(
+      'trae',
+      { results: [{ auth_index: 'i1', auth_id: 't.json' }] },
+      { results: [{ auth_index: 'i1', error: 'refresh failed: code 20101' }] },
+    )
+    expect(out[0]?.needsRelogin).toBe(true)
+  })
 })
