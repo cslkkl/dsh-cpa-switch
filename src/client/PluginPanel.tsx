@@ -50,6 +50,8 @@ export interface PluginMeta {
   readonly consolePath?: string
   /** 新渠道「添加账号」要打开的完整控制台地址（宿主拼好）；没有它走原 CPA OAuth 流程。 */
   readonly loginConsoleUrl?: string
+  /** 渠道的额度/限流机制说明（免费池没有余额可显示时用）。 */
+  readonly quotaNote?: string
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */
@@ -624,6 +626,10 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
         {/* 重验提示：安静地在末尾加四个字，不动其它任何布局 */}
         {accountsResource.revalidating && <span className={css.hint}>{t('refreshing')}</span>}
       </div>
+
+      {meta.quotaNote !== undefined && meta.quotaNote !== '' && (
+        <div className={css.quotaNote}>{meta.quotaNote}</div>
+      )}
 
       {/*
        * 空渠道的说明。

@@ -1290,3 +1290,16 @@
   font-weight: 600;
   box-shadow: 0 0 0 1px var(--dsw-alias-border-l3);
 }
+
+/* 免费池渠道的额度/限流机制说明（没有余额可显示时，把机制写在面板上）。 */
+.quotaNote {
+  border-left: 3px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-line;
+}

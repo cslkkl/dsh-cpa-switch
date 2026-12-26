@@ -21,6 +21,7 @@ import {
   loginConsolePathOf,
   loginViaOf,
   providerIdOf,
+  quotaNoteOf,
 } from './channels/registry.ts'
 import { CONFIG_VERSION } from './setup/index.ts'
 import type { PluginConfig } from './config.ts'
@@ -216,6 +217,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
              * `provider_not_found`，打到网关会得到 `ECONNREFUSED`。
              */
             loginVia: loginViaOf(channel.id),
+            /** 免费池没有余额可显示：把额度/限流机制写清楚给面板展示。 */
+            quotaNote: quotaNoteOf(channel.id),
             /**
              * 有它 = 「添加账号」去这个插件自己的控制台页面（新渠道各有各的登录方式：
              * 开发商 OAuth、密码/SMS、人机验证……，通用的 CPA auth-url 流程不通用）。
