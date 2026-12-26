@@ -117,6 +117,8 @@ export interface ChannelSpec {
    * 那是「没给」与「读失败」同形的静默状态。
    */
   readonly creditsPath?: string
+  /** 余额接口要 POST 时（如 freetier 的 /quotas）给方法和请求体；省略默认 GET。 */
+  readonly creditsRequest?: { readonly method: 'POST'; readonly body: string }
   /**
    * 模型目录接口。
    *
@@ -126,6 +128,8 @@ export interface ChannelSpec {
   readonly modelsPath: string
   /** 写操作路径；缺哪个键就表示该渠道不支持那个动作。 */
   readonly actions: Readonly<Record<string, string>>
+  /** 动作的请求体构造器（有的插件要 `{account_ids:[...]}` 而不是 `{auth_index}`）；省略 = 默认。 */
+  readonly actionBody?: (kind: string, authIndex: string | undefined) => string
   /** 自动签到开关；没有这个能力的渠道省略。 */
   readonly autoCheckin?: AutoCheckinPath
   /**

@@ -80,7 +80,11 @@ export function createActionsOps(deps: ActionsDeps): ActionsOps {
     if (ready !== undefined) return ready
 
     const body =
-      authIndex === undefined || authIndex === '' ? '{}' : JSON.stringify({ auth_index: authIndex })
+      channel.actionBody !== undefined
+        ? channel.actionBody(kind, authIndex)
+        : authIndex === undefined || authIndex === ''
+          ? '{}'
+          : JSON.stringify({ auth_index: authIndex })
     try {
       const data = await deps.gateway.fetch(path, { method: 'POST', body })
       // 签到 / 任务会改余额与签到态：写完必须作废，否则紧接着的 `load()` 读到旧值

@@ -129,7 +129,14 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
       const [base, creditData, authFilesData] = await Promise.all([
         deps.gateway.fetch(accountsPath),
         hasCredits
-          ? deps.gateway.fetch(creditsPath).catch(() => undefined)
+          ? deps.gateway
+              .fetch(
+                creditsPath,
+                channel.creditsRequest === undefined
+                  ? undefined
+                  : { method: channel.creditsRequest.method, body: channel.creditsRequest.body },
+              )
+              .catch(() => undefined)
           : Promise.resolve(undefined),
         /**
          * ⚠️ **失败就当没读到**（`.catch`）：它只服务界面上一句
@@ -224,12 +231,12 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
        * ⚠️ `{groups:[…]}` 只是 `/models/groups?refresh=1` 那一套的形状 ——
        * 形状对不上时静默得到空列表，而面板上「一个模型都不列」与
        * 「这渠道确实没模型」完全同形。
+       *
+       * 新渠道（freetier / free-model-hub / omc-free-tier / loomy / freetier-plugin）各有
+       * 自己的模型清单形状：`{models:[]}`、`{providers:[{name,models}]}`、`{items:[]}`。
+       * 这里统一折成 `groups` —— 否则它们的「模型」按钮点开永远是空的。
        */
-      const groups: ModelGroup[] = Array.isArray(
-        (payload as { groups?: unknown } | undefined)?.groups,
-      )
-        ? ((payload as { groups: ModelGroup[] }).groups as ModelGroup[])
-        : []
+      const groups: ModelGroup[] = modelGroupsOf(payload)
       return {
         ok: true,
         groups: groups.map((group) => ({
@@ -271,4 +278,29 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
   }
 
   return { list, models, school }
+}
+
+/** 把各渠道的模型清单响应折成统一的 `groups` 形状（新渠道形状不同构）。 */
+function modelGroupsOf(payload: unknown): ModelGroup[] {
+  const p = (payload ?? {}) as {
+    groups?: unknown
+    models?: unknown
+    items?: unknown
+    count?: unknown
+    providers?: unknown
+  }
+  if (Array.isArray(p.groups)) return p.groups as ModelGroup[]
+  if (Array.isArray(p.models)) {
+    return [{ count: Number(p.count ?? p.models.length), models: p.models as ModelGroup['models'] }]
+  }
+  if (Array.isArray(p.items)) {
+    return [{ count: Number(p.count ?? p.items.length), models: p.items as ModelGroup['models'] }]
+  }
+  if (Array.isArray(p.providers)) {
+    return (p.providers as { id?: unknown; name?: unknown; models?: unknown }[]).map((pr) => {
+      const list = Array.isArray(pr.models) ? (pr.models as ModelGroup['models']) : []
+      return { label: pr.name ?? pr.id, count: list.length, models: list }
+    })
+  }
+  return []
 }
