@@ -649,6 +649,18 @@ interface BuiltProfile {
 }
 
 /**
+ * 当前生效的模型请求 base URL。
+ *
+ * 每次构建/推送都现读环境变量；缓存只存模型目录，不许把旧地址焊进快路径。
+ */
+function routeBaseUrl(port: number): string {
+  const override = process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL?.trim()
+  return override !== undefined && override !== ''
+    ? override
+    : `http://127.0.0.1:${String(port)}/v1`
+}
+
+/**
  * 从 CPA 实时目录构造 `providers.cpa` 的 profile。
  *
  * **同名模型按渠道拆行**：一个模型名被多个渠道供给时，每个渠道各注册一行，
@@ -954,13 +966,11 @@ function buildCpaRouteProfile(
   const shared: Omit<RouteProfile, 'displayName' | 'models'> = {
     api: 'openai-completions',
     /**
-     * 默认直连 CPA；设了 DSH_CPA_SWITCH_ROUTE_BASE_URL（如 http://127.0.0.1:8787/v1，
-     * Agent Ledger 的本地代理）就让 DSH 里所有 CPA 渠道的模型请求都先经过它记账，
-     * 由它转发回 CPA —— CPA 自己仍监听 gateway.port 不动。
+     * 默认直连 CPA；设了 DSH_CPA_SWITCH_ROUTE_BASE_URL（完整 URL，如
+     * http://127.0.0.1:8787/v1）就让 DSH 里所有 CPA 渠道的模型请求先经过本地
+     * 代理（需要它转发回 CPA `/v1`）—— CPA 自己仍监听 gateway.port 不动。
      */
-    baseURL:
-      process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL ||
-      `http://127.0.0.1:${String(deps.gateway.port)}/v1`,
+    baseURL: routeBaseUrl(deps.gateway.port),
     apiKeyEnv: CPA_API_KEY_REF,
   }
   return {
@@ -1597,7 +1607,13 @@ export function attachRouteRegistry(
     for (const key of Object.keys(providers)) {
       if (key === LEGACY_PROVIDER_ID || key.startsWith(`${PROVIDER_PREFIX}-`)) delete providers[key]
     }
-    for (const group of groups) providers[group.id] = group.profile
+    /**
+     * 缓存 / lastGood 里的 profile 可能是上次启动时写的：其 baseURL 焊着旧地址。
+     * 推给宿主前统一套用**此刻**生效的 baseURL —— 启动缓存、重载快路径与降级回推
+     * 都必须跟随当前环境变量（改值、撤掉都立即生效），模型目录仍取快照里的。
+     */
+    const baseURL = routeBaseUrl(deps.gateway.port)
+    for (const group of groups) providers[group.id] = { ...group.profile, baseURL }
     /**
      * ⚠️⚠️ **不许为「本轮没有模型」的渠道补一行空骨架**（2026-10-19 血泪）。
      *

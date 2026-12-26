@@ -1626,6 +1626,90 @@ describe('启动用持久缓存', () => {
     })
     expect(pushed[0]?.names).toContain('Qoder · dfmodel')
   })
+
+  it('⚠️ 启动缓存里的 profile 套用当前路由覆盖（旧 baseURL 不焊死）', async () => {
+    const previous = process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
+    const override = 'http://127.0.0.1:18787/v1'
+    process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = override
+    try {
+      seedCache([
+        { id: 'dfmodel', name: 'Qoder · dfmodel' },
+        { id: 'hy3', name: 'WorkBuddy · hy3' },
+      ])
+      const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
+      cpa.hangNext('', 99)
+      const { entry, pushed } = fakeEntry(BASELINE)
+      const { host } = fakeHost(entry)
+
+      attachRouteRegistry(host, depsFor(cpa))
+      await until(() => {
+        expect(pushed.length).toBeGreaterThan(0)
+      })
+      const providers = (
+        entry.options.config as {
+          providers: Record<string, { baseURL?: string }>
+        }
+      ).providers
+      expect(providers[String(providerIdOf('qoder'))]?.baseURL).toBe(override)
+      expect(providers[String(providerIdOf('workbuddy'))]?.baseURL).toBe(override)
+    } finally {
+      if (previous === undefined) delete process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
+      else process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = previous
+    }
+  })
+
+  it('⚠️ 改值或撤掉覆盖后，重载快路径立即用当前 baseURL', async () => {
+    const previous = process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
+    const first = 'http://127.0.0.1:18787/v1'
+    const second = 'http://127.0.0.1:28787/v1'
+    process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = first
+    try {
+      seedCache([
+        { id: 'dfmodel', name: 'Qoder · dfmodel' },
+        { id: 'hy3', name: 'WorkBuddy · hy3' },
+      ])
+      const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
+      cpa.hangNext('', 99)
+      const { entry, pushed } = fakeEntry(BASELINE)
+      const { host, emit } = fakeHost(entry)
+      const baseURLs = (): string[] => {
+        const providers = (
+          entry.options.config as {
+            providers: Record<string, { baseURL?: string }>
+          }
+        ).providers
+        return [
+          String(providers[String(providerIdOf('qoder'))]?.baseURL),
+          String(providers[String(providerIdOf('workbuddy'))]?.baseURL),
+        ]
+      }
+
+      attachRouteRegistry(host, depsFor(cpa))
+      await until(() => {
+        expect(pushed.length).toBeGreaterThan(0)
+      })
+      expect(baseURLs()).toEqual([first, first])
+
+      const beforeChange = pushed.length
+      process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = second
+      emit('app-boot/config-reload')
+      await until(() => {
+        expect(pushed.length).toBeGreaterThan(beforeChange)
+      })
+      expect(baseURLs()).toEqual([second, second])
+
+      const beforeRemoval = pushed.length
+      delete process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
+      emit('app-boot/config-reload')
+      await until(() => {
+        expect(pushed.length).toBeGreaterThan(beforeRemoval)
+      })
+      expect(baseURLs()).toEqual(['http://127.0.0.1:8317/v1', 'http://127.0.0.1:8317/v1'])
+    } finally {
+      if (previous === undefined) delete process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
+      else process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = previous
+    }
+  })
 })
 
 /**

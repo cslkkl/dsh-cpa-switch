@@ -204,12 +204,12 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
 - **上游一次报错 ≠ 模型常性，单次测量 ≠ 可分类** —— 判模型行为看多次请求的响应内容 →
   [决策记录](.agents/notes/2026-10-12-reasoning-effort-retriage.md)
 
-**模型路由的三条不变量（一条因果链，改任一条先读另两条）**
+**模型路由的四条不变量（一条因果链，改任一条先读其它）**
 
 1. **「就绪」是统一判据**，门不通过必须回退上一份 → [统一就绪判据](.agents/notes/2026-10-06-unified-readiness-gate.md)
 2. **启动不等读，用磁盘缓存**（不设硬过期；别试图判断「供给面好了没」）→ [启动不等读](.agents/notes/2026-10-06-startup-does-not-wait.md)
-3. **目录护栏**（单位是（渠道, 裸名）；凡是合法让清单变短的操作都要有豁免）→
-   [目录护栏](.agents/notes/2026-10-07-catalog-shrink-guard.md)
+3. **目录护栏**（单位是（渠道, 裸名）；凡是合法让清单变短的操作都要有豁免）→ [目录护栏](.agents/notes/2026-10-07-catalog-shrink-guard.md)
+4. **缓存只存模型目录，不存请求目的地** —— 每次推送都按当前 `DSH_CPA_SWITCH_ROUTE_BASE_URL` 重算 `baseURL`（启动缓存与降级回推同路）→ [路由目的地决策](.agents/notes/2026-12-26-route-base-url-not-baked-in-cache.md)
 
 判据在 `tests/route-registry.test.ts` 与 `tests/state.test.ts`；推理与实测数字在各自笔记里。
 
