@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, SegmentedControl, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { cacheKeys } from './cache-keys.ts'
 import { paths, runPluginUpdate, runSetup, startCpa } from './endpoints.ts'
 import { prefetch } from './read-cache.ts'
@@ -338,6 +338,31 @@ export function Panel(props: PanelProps): ReactNode {
     [plugins],
   )
 
+  /** 渠道页签按「一行 4 个」分行；多的排到下一行（10 个 → 4 / 4 / 2）。 */
+  const channelRows = useMemo(() => {
+    const rows: (typeof channelOptions)[] = []
+    for (let i = 0; i < channelOptions.length; i += 4) rows.push(channelOptions.slice(i, i + 4))
+    return rows
+  }, [channelOptions])
+
+  /** 渠道页签键盘：←/→/Home/End 在全部渠道间移动（跨行也算一条线性顺序）。 */
+  const onChannelKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (!keys.includes(event.key) || channelOptions.length === 0) return
+    const current = channelOptions.findIndex((o) => o.value === active)
+    let next = current
+    if (event.key === 'ArrowRight') next = (current + 1) % channelOptions.length
+    else if (event.key === 'ArrowLeft')
+      next = (current - 1 + channelOptions.length) % channelOptions.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = channelOptions.length - 1
+    event.preventDefault()
+    const target = channelOptions[next]
+    if (target === undefined) return
+    setActive(target.value)
+    document.getElementById('cpa-channel-tab-' + target.value)?.focus()
+  }
+
   /** 「其他插件」：单独一行按钮，不塞进 segmented（9 个太长会把渠道页签框挤坏）。 */
   const externalOptions = useMemo(() => plugins.filter((p) => p.external === true), [plugins])
 
@@ -544,13 +569,35 @@ export function Panel(props: PanelProps): ReactNode {
        * 键盘用户拿不到。
        */}
       {channelOptions.length > 0 && (
-        <SegmentedControl
+        <div
           id="cpa-panel-channel"
-          value={active}
-          options={channelOptions}
-          onChange={setActive}
-          label={t('tab')}
-        />
+          className={css.channelTabs}
+          role="tablist"
+          aria-label={t('tab')}
+        >
+          {channelRows.map((row, rowIndex) => (
+            <div className={css.channelRow} key={rowIndex}>
+              {row.map((option) => {
+                const selected = option.value === active
+                return (
+                  <button
+                    key={option.value}
+                    id={'cpa-channel-tab-' + option.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    className={css.channelTab + (selected ? ' ' + css.channelTabActive : '')}
+                    onClick={() => setActive(option.value)}
+                    onKeyDown={onChannelKeyDown}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
       )}
 
       {externalOptions.length > 0 && (

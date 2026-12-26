@@ -1243,3 +1243,50 @@
   background: var(--dsw-alias-state-error-primary);
   border-color: var(--dsw-alias-state-error-primary);
 }
+
+/* 渠道页签：一行 4 个，多的换行（10 个渠道 → 4/4/2）；选中态是按钮自己的圆角高亮，
+   不再用会把指示框算歪的单一 SegmentedControl。 */
+.channelTabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.channelRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+}
+.channelTab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.channelTab:hover {
+  color: var(--dsw-alias-label-primary);
+}
+.channelTab:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-border-l3));
+  outline-offset: 1px;
+}
+.channelTabActive,
+.channelTabActive:hover {
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l3);
+}
