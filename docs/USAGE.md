@@ -67,6 +67,18 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 **免费模型（Free Tier）**（freetier-plugin）、**WorkBuddy（CPA）**（cpa-workbuddy）。
 它们和原渠道同一套 `ChannelSpec` / 同一套账号卡。（cpa-workbuddy 的账号要 WorkBuddy 浏览器 auth，现有账号它全报不支持。）
 
+各新渠道已接的能力（没列的就是还没接，按钮不显示）：
+
+| 渠道                        | 账号                   | 额度                            | 签到                         | 任务                      | 模型目录     |
+| --------------------------- | ---------------------- | ------------------------------- | ---------------------------- | ------------------------- | ------------ |
+| 免费额度 freetier           | ✅ /status             | ✅ POST /quotas（只认 ok:true） | ✅（请求体 account_ids）     | ✅ autoall（account_ids） | ✅           |
+| 讯飞 Loomy                  | ✅ /overview           | ✅（available）                 | ✅（按钮；无「已签到」标签） | ✅ claim-tasks            | ✅           |
+| 免费模型中心 free-model-hub | ✅                     | —（匿名池无额度接口）           | —                            | —                         | ✅           |
+| OMC 免费额度                | ✅                     | —（无管理 HTTP 额度接口）       | —                            | —                         | ✅ providers |
+| 免费模型（Free Tier）       | ✅                     | —                               | —                            | —                         | ✅           |
+| MiniMax                     | ✅（auth-files 过滤）  | —                               | —                            | —                         | —            |
+| WorkBuddy（CPA）            | ✅（现有凭据不被接受） | —                               | —                            | —                         | —            |
+
 ## 4. 对话里的模型
 
 装完插件、加完账号，四个渠道的模型会自动出现在 DSH 的模型选择器里：
