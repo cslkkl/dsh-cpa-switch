@@ -163,6 +163,10 @@ export function loginConsolePathOf(id: string): string | undefined {
   return channelOf(id)?.loginConsolePath
 }
 
+export function quotaNoteOf(id: string): string | undefined {
+  return channelOf(id)?.quotaNote
+}
+
 export function loginViaOf(id: string): 'cpa' | 'none' {
   const spec = channelOf(id)
   if (spec === undefined) return 'none'
