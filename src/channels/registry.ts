@@ -28,7 +28,6 @@ import { OMCFREETIER } from './omc-free-tier.ts'
 import { LOOMY } from './loomy.ts'
 import { MINIMAXOAUTH } from './minimax-oauth.ts'
 import { FREETIERPLUGIN } from './freetier-plugin.ts'
-import { CPAWORKBUDDY } from './cpa-workbuddy.ts'
 import { ZCODE } from './zcode.ts'
 
 /**
@@ -49,7 +48,6 @@ export const CHANNELS = [
   LOOMY,
   MINIMAXOAUTH,
   FREETIERPLUGIN,
-  CPAWORKBUDDY,
 ] as const
 
 /** 渠道 id 的联合类型 —— **由清单推导**，不再手写一遍。 */

@@ -174,7 +174,6 @@ describe('runBoot', () => {
       'claim:loomy',
       'claim:minimax-oauth',
       'claim:freetier-plugin',
-      'claim:cpa-workbuddy',
       'restoreIntent',
       'startupCheckin',
       'push:boot',

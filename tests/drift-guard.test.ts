@@ -109,7 +109,6 @@ describe('driftGuardPass：一轮问所有渠道，只报改了几条', () => {
       'loomy',
       'minimax-oauth',
       'freetier-plugin',
-      'cpa-workbuddy',
     ])
   })
 
