@@ -41,6 +41,9 @@ import { diffModelCaps, type CapsAuditReport, type WindowSource } from './model-
 export interface CapsOverride {
   readonly contextWindow: number
   readonly supportsImages?: boolean
+  readonly maxOutputTokens?: number
+  /** false = 不给这个模型声明思考档位（宿主不显示 Effort 行）。 */
+  readonly reasoningEfforts?: false
 }
 
 /** 落盘形状。 */
@@ -73,9 +76,14 @@ export function readCapsOverrides(): Record<string, Record<string, CapsOverride>
       const window = Number((caps as CapsOverride | undefined)?.contextWindow)
       // 窗口必须是正整数：0 / 负数 / 小数会让**整个 provider 注册失败**。
       if (!Number.isInteger(window) || window <= 0) continue
+      const maxOut = Number((caps as CapsOverride).maxOutputTokens)
       kept[model] = {
         contextWindow: window,
         ...((caps as CapsOverride).supportsImages === true ? { supportsImages: true } : {}),
+        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...((caps as CapsOverride).reasoningEfforts === false
+          ? { reasoningEfforts: false as const }
+          : {}),
       }
     }
     if (Object.keys(kept).length > 0) out[channel] = kept
@@ -225,4 +233,55 @@ export function syncCapsFromCatalog(
   }
 
   return { report, applied, imagesToFill: report.imagesMissing }
+}
+
+/** 一个模型从渠道目录里读到的能力（上下文 / 输出上限 / 看图 / 是否真的支持思考档位）。 */
+export interface CatalogModelCaps {
+  readonly id: string
+  readonly contextWindow: number
+  readonly maxOutputTokens?: number
+  readonly supportsImages?: boolean
+  readonly reasoningEfforts?: false
+}
+
+/**
+ * 从插件自己的模型目录同步上下文窗口 / 输出上限 / 思考档位（运行时补丁）。
+ *
+ * 两个新渠道（free-model-hub、freetier-plugin）的目录里本来就写着
+ * context_length / max_output_tokens / reasoning，只是以前的运行时补丁只认
+ * WorkBuddy 的目录快照 → 它们一直没被写进 DSH 的模型路由（上下文落宿主兜底 262144，
+ * 不支持思考的模型还挂着 off/high 的 Effort 行）。
+ *
+ * 口径同 syncCapsFromCatalog：人工表里已有的条目不覆盖；目录变了就更新补丁。
+ * @returns 这次改动了几条。
+ */
+export function syncChannelCatalogCaps(
+  channel: string,
+  models: readonly CatalogModelCaps[],
+  options: { readonly persist?: boolean } = {},
+): number {
+  const table = calibratedTable()
+  const existing = readCapsOverrides()
+  const merged: Record<string, Record<string, CapsOverride>> = {}
+  for (const [ch, bucket] of Object.entries(existing)) merged[ch] = { ...bucket }
+  let changed = 0
+  for (const m of models) {
+    if (m.id === '' || !Number.isInteger(m.contextWindow) || m.contextWindow <= 0) continue
+    if (table[channel]?.[m.id] !== undefined) continue
+    const next: CapsOverride = {
+      contextWindow: m.contextWindow,
+      ...(m.supportsImages === true ? { supportsImages: true } : {}),
+      ...(Number.isInteger(m.maxOutputTokens) && (m.maxOutputTokens ?? 0) > 0
+        ? { maxOutputTokens: m.maxOutputTokens }
+        : {}),
+      ...(m.reasoningEfforts === false ? { reasoningEfforts: false as const } : {}),
+    }
+    const before = merged[channel]?.[m.id]
+    if (JSON.stringify(before) === JSON.stringify(next)) continue
+    const bucket = merged[channel] ?? (merged[channel] = {})
+    bucket[m.id] = next
+    changed += 1
+  }
+  if (changed > 0 && options.persist !== false) writeCapsOverrides(merged)
+  return changed
 }

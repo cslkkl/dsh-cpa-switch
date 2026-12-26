@@ -107,6 +107,8 @@ export interface ChannelSpec {
   readonly loginConsolePath?: string
   /** 给用户看的额度/限流机制说明（免费池没有余额可显示，就在面板上把机制写清楚）。 */
   readonly quotaNote?: string
+  /** auth-files 里这个渠道凭据的 provider 名和渠道 id 不一样时的别名（如 freehub / cpa-freetier-plugin）。 */
+  readonly providerAliases?: readonly string[]
   /** 覆盖默认的 `/v0/management/plugins/<id>/accounts`（新插件不一定同构）。 */
   readonly accountsPath?: string
   /** 有的渠道账号字段不同（如 loomy 用 file 而不是 auth_id）：可在这里先改名。 */

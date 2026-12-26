@@ -292,7 +292,11 @@ const HIGH_KEY = 'high' as const
  *
  * 理由与替代方案见[决策记录](../.agents/notes/2026-10-06-reasoning-off-spelling-per-channel.md)。
  */
-const OFF_SPELLING: Readonly<Record<string, string>> = { zcode: 'none' }
+/**
+ * 新渠道：free-model-hub 的 Zen 模型目录里写的「关」词是 none（不是 off）；
+ * 只给那些目录里同时有 none 与 high 的模型声明档位（见 caps-overrides 同步逻辑）。
+ */
+const OFF_SPELLING: Readonly<Record<string, string>> = { zcode: 'none', 'free-model-hub': 'none' }
 
 /** 「开」发出去的值 —— 四个渠道实测都认 `high`，暂无按渠道差异。 */
 const HIGH_SPELLING = REASONING_EFFORTS.high

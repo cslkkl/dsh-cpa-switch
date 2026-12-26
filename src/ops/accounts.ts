@@ -7,7 +7,7 @@
  * @module dsh-cpa-switch/ops/accounts
  */
 
-import { accountsPathOf, channelOf, loginViaOf } from '../channels/registry.ts'
+import { channelIdOfProvider, accountsPathOf, channelOf, loginViaOf } from '../channels/registry.ts'
 import { disabledDriftOf } from '../intent-drift.ts'
 import { bareModelNameOf } from '../model-alias.ts'
 import { normalizeAccounts } from '../channels/normalize.ts'
@@ -54,7 +54,7 @@ function reloginLookup(
   for (const raw of files as AuthFileRef[]) {
     if (typeof raw?.name !== 'string' || raw.name === '') continue
     // 只认本渠道的号：`auth-files` 一次给全部渠道
-    if (raw.provider !== plugin) continue
+    if (channelIdOfProvider(raw.provider) !== plugin) continue
     byName.set(raw.name, needsReloginOf(raw.note))
   }
 
