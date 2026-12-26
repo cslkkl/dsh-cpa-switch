@@ -932,7 +932,11 @@ function buildCpaRouteProfile(
      * 与其落进兜底组，不如让它在推之前就消失（少显示 ≠ 显示错）。
      */
     if (providerId === undefined || displayName === undefined) continue
-    const group = groups.get(providerId) ?? { id: providerId, displayName, models: [] }
+    const group = groups.get(providerId) ?? {
+      id: providerId,
+      displayName,
+      models: [],
+    }
     group.models.push(toModel(row))
     groups.set(providerId, group)
   }
@@ -946,7 +950,14 @@ function buildCpaRouteProfile(
    */
   const shared: Omit<RouteProfile, 'displayName' | 'models'> = {
     api: 'openai-completions',
-    baseURL: `http://127.0.0.1:${String(deps.gateway.port)}/v1`,
+    /**
+     * 默认直连 CPA；设了 DSH_CPA_SWITCH_ROUTE_BASE_URL（如 http://127.0.0.1:8787/v1，
+     * Agent Ledger 的本地代理）就让 DSH 里所有 CPA 渠道的模型请求都先经过它记账，
+     * 由它转发回 CPA —— CPA 自己仍监听 gateway.port 不动。
+     */
+    baseURL:
+      process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL ||
+      `http://127.0.0.1:${String(deps.gateway.port)}/v1`,
     apiKeyEnv: CPA_API_KEY_REF,
   }
   return {
@@ -1182,7 +1193,12 @@ export async function readReadySnapshot(
     if (agreeOnOwnership(catalog, read.byChannel)) {
       return {
         ok: true,
-        snapshot: { catalog, channels: read.byChannel, skipped, dropped: read.dropped },
+        snapshot: {
+          catalog,
+          channels: read.byChannel,
+          skipped,
+          dropped: read.dropped,
+        },
       }
     }
 
@@ -1250,7 +1266,10 @@ function guardKeyOf(id: string, channel: string): string {
  * @returns 被拦下的行 id；**空数组 = 放行**。
  */
 export function shrunkRows(
-  previous: { readonly ids: readonly string[]; readonly channelOf: ReadonlyMap<string, string> },
+  previous: {
+    readonly ids: readonly string[]
+    readonly channelOf: ReadonlyMap<string, string>
+  },
   next: readonly string[],
   nextChannelOf: ReadonlyMap<string, string>,
   allowedChannels: ReadonlySet<string>,
@@ -1556,7 +1575,9 @@ export function attachRouteRegistry(
       return { ok: false, reason: 'llm-pi-ai-not-loaded' }
     }
     const current = (entry.options.config ?? {}) as Record<string, unknown>
-    const providers = { ...((current.providers as Record<string, unknown>) ?? {}) }
+    const providers = {
+      ...((current.providers as Record<string, unknown>) ?? {}),
+    }
     /**
      * ⚠️ **先清掉「我们的」旧键，再写新的**（2026-10-12 拆分组）。
      *
@@ -1815,7 +1836,10 @@ export function attachRouteRegistry(
      */
     const ready = await readReadySnapshot(deps)
     if (!ready.ok) {
-      return { result: await degrade(trigger, ready.reason), verdict: 'unavailable' }
+      return {
+        result: await degrade(trigger, ready.reason),
+        verdict: 'unavailable',
+      }
     }
 
     const outcome = buildProfileFrom(trigger, ready.snapshot)
@@ -1831,10 +1855,16 @@ export function attachRouteRegistry(
         const cleared = await pushProfile({ groups: [], channelOf: new Map() }, seq, trigger)
         return { result: cleared, verdict: 'accepted' }
       }
-      return { result: await degrade(trigger, outcome.reason), verdict: 'unavailable' }
+      return {
+        result: await degrade(trigger, outcome.reason),
+        verdict: 'unavailable',
+      }
     }
 
-    const built: GoodSnapshot = { groups: outcome.groups, channelOf: outcome.channelOf }
+    const built: GoodSnapshot = {
+      groups: outcome.groups,
+      channelOf: outcome.channelOf,
+    }
 
     /**
      * 候选行在这里落地（**过滤之前**的那批，见 {@link RouteRefresher.candidatesOf}）。
@@ -2014,7 +2044,10 @@ export function attachRouteRegistry(
       }
     }
 
-    return { result: await pushProfile(built, seq, trigger), verdict: 'accepted' }
+    return {
+      result: await pushProfile(built, seq, trigger),
+      verdict: 'accepted',
+    }
   }
 
   /**
@@ -2165,7 +2198,9 @@ export function attachRouteRegistry(
     try {
       const entry = await findEntry()
       if (entry === undefined || entry.fiber === undefined) return
-      const current = (entry.options.config ?? {}) as { providers?: Record<string, unknown> }
+      const current = (entry.options.config ?? {}) as {
+        providers?: Record<string, unknown>
+      }
       const providers = current.providers ?? {}
       /**
        * 判据要问的是「**本来该在的那些行**还在不在」，所以期望集合取自
@@ -2182,7 +2217,10 @@ export function attachRouteRegistry(
       )
       if (missing.length === 0) return
       deps.logger?.warn?.('cpa-panel: 我们的 provider 行不见了（%s）: %s → 重推', trigger, missing)
-      const snapshot: GoodSnapshot = lastGood ?? { groups: [], channelOf: new Map() }
+      const snapshot: GoodSnapshot = lastGood ?? {
+        groups: [],
+        channelOf: new Map(),
+      }
       await pushProfile(snapshot, lastGoodSeq, `${trigger}:ensure`)
     } catch (error) {
       deps.logger?.warn?.('cpa-panel: provider 自愈失败（%s）: %o', trigger, error)
