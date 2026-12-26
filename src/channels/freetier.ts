@@ -14,7 +14,7 @@ export const FREETIER = {
   label: '免费额度',
   unit: 'credits',
   capabilities: {
-    credits: false,
+    credits: true,
     checkin: true,
     tasks: true,
     autoCheckin: false,
@@ -25,11 +25,40 @@ export const FREETIER = {
   aliasPrefix: 'freetier',
   accountsPath: '/v0/management/plugins/freetier/status',
   modelsPath: '/v0/management/plugins/freetier/models',
+  creditsRequest: { method: 'POST', body: '{"account_ids":[]}' },
   actions: {
     checkin: '/v0/management/plugins/freetier/checkin',
     tasks: '/v0/management/plugins/freetier/tasks/autoall',
   },
-  parseCredits: () => new Map(),
+  /**
+   * freetier 的 /checkin 与 /tasks/autoall 要的是 `{account_ids:[...]}`：
+   * 空数组 = 全部账号；单号要传 auth_index（它的 pool.Load 认 auth_index）。
+   * 不这样写，默认 `{auth_index}` 里没有 account_ids → 单号按钮变成操作全部账号。
+   */
+  actionBody: (_kind, authIndex) =>
+    JSON.stringify({ account_ids: authIndex === undefined || authIndex === '' ? [] : [authIndex] }),
+  /**
+   * POST /quotas → `{results:[{auth_index, ok, remain, total, ...}]}`。
+   * `ok:false` 的条目不要编成 0（跳过 → 界面显示「额度读不到」）。
+   */
+  parseCredits: (payload) => {
+    const map = new Map()
+    const list = (payload as { results?: Record<string, unknown>[] } | undefined)?.results ?? []
+    for (const r of list) {
+      if (r.ok !== true) continue
+      const ai = r.auth_index
+      if (typeof ai !== 'string' || ai === '') continue
+      const remain = Number(r.remain ?? 0)
+      const total = Number(r.total ?? 0)
+      map.set(ai, {
+        remain,
+        used: Number.isFinite(total) && total > 0 ? Math.max(0, total - remain) : undefined,
+        size: Number.isFinite(total) && total > 0 ? total : undefined,
+        packages: [],
+      })
+    }
+    return map
+  },
   parseCheckin: (account) => {
     const t = (account as Record<string, unknown>).checkin_today
     return typeof t === 'boolean' ? { checkedToday: t } : undefined
