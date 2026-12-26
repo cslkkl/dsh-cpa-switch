@@ -26,6 +26,7 @@ export const MINIMAXOAUTH = {
   aliasPrefix: 'minimax-oauth',
   /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
   loginConsolePath: '/management.html',
+  providerAliases: ['minimax-code', 'minimax-code-global'],
   accountsPath: '/v0/management/auth-files',
   modelsPath: '/v0/management/plugins/cpa-minimax-oauth/models',
   actions: {},

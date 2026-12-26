@@ -34,6 +34,7 @@ import type { CpaRuntime } from './runtime.ts'
 import {
   CHANNEL_IDS,
   PROVIDER_PREFIX,
+  channelIdOfProvider,
   ROUTE_PREFIXES,
   channelLabel,
   channelOf,
@@ -42,7 +43,7 @@ import {
   providerLabelOf,
 } from './channels/registry.ts'
 import { aliasFor, buildAliasTable, stripChannelPrefixes, type AliasTable } from './model-alias.ts'
-import { capsOverrideOf, syncCapsFromCatalog } from './caps-overrides.ts'
+import { capsOverrideOf, syncChannelCatalogCaps, syncCapsFromCatalog } from './caps-overrides.ts'
 import { capsOf, reasoningEffortsOf } from './model-caps.ts'
 import { patchModelAlias } from './setup/config.ts'
 import { readCachedRoutes, writeCachedRoutes } from './state.ts'
@@ -394,8 +395,9 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
   if (!listFailed) {
     await Promise.all(
       files.map(async (file) => {
-        const provider = String(file?.provider ?? '')
-        if (provider === '') return
+        /** auth-files 的 provider 名可能是别名（freehub→free-model-hub、cpa-freetier-plugin→freetier-plugin）。 */
+        const provider = channelIdOfProvider(file?.provider)
+        if (provider === undefined) return
         /**
          * **只收「托管渠道 + 能用的号」的供给面**（2026-10-07）。
          *
@@ -863,13 +865,14 @@ function buildCpaRouteProfile(
     // 的模型不发档位声明 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
     // 标了 `reasoningEffortsSwapped`（实测方向相反）的模型**照常声明两个档位、把值对调**，
     // 让界面回到「关 = 想得少、开 = 想得多」。
-    // 其余模型照常按渠道给。判据见 tests/route-registry.test.ts「思考档位声明」。
+    // 运行时补丁也能写 `reasoningEfforts:false`（新渠道目录里 reasoning=false / 无 efforts 的模型）——
+    // 不给它们挂假 Effort 行。其余模型照常按渠道给。判据见 tests/route-registry.test.ts「思考档位声明」。
     const reasoningEfforts =
-      caps?.reasoningEfforts === false
+      caps?.reasoningEfforts === false || patch?.reasoningEfforts === false
         ? undefined
         : reasoningEffortsOf(effortsEnabled, row.channel, caps?.reasoningEffortsSwapped === true)
-    // 模型级例外优先于路由级默认；`0` / 非法值都落到「不写」。
-    const maxOutputTokens = caps?.maxOutputTokens ?? routeMaxOutputTokens
+    // 模型级例外优先于路由级默认；`0` / 非法值都落到「不写」。运行时补丁的 maxOutputTokens 也算。
+    const maxOutputTokens = caps?.maxOutputTokens ?? patch?.maxOutputTokens ?? routeMaxOutputTokens
     return {
       id: row.id,
       name: displayNameOf(row),
@@ -1842,6 +1845,22 @@ export function attachRouteRegistry(
       }
     }
 
+    /**
+     * 新渠道插件目录里的上下文窗口/输出上限/是否支持思考 → 写进运行时补丁，
+     * 让下面的 buildProfileFrom 立刻用上（而不是等下一轮推送）。
+     */
+    try {
+      const filled = await syncPluginCatalogCaps(deps)
+      if (filled > 0) {
+        deps.logger?.info?.(
+          'cpa-panel: 从新渠道目录补了 %d 条模型能力（窗口/输出上限/思考档位）',
+          filled,
+        )
+      }
+    } catch (error) {
+      deps.logger?.warn?.('cpa-panel: syncPluginCatalogCaps failed: %o', error)
+    }
+
     const outcome = buildProfileFrom(trigger, ready.snapshot)
     if (!('groups' in outcome)) {
       /**
@@ -2283,4 +2302,61 @@ export function attachRouteRegistry(
   refresher.candidatesOf = (channel: string): readonly CandidateRow[] =>
     candidates.get(channel) ?? []
   return refresher
+}
+
+/**
+ * 从新渠道插件的模型目录同步上下文/输出上限/思考档位（运行时补丁）。
+ * 两个目录都可能不存在（插件没装/版本不同）→ 各自 try/catch，失败不影响推路由。
+ */
+async function syncPluginCatalogCaps(deps: RouteRegistryDeps): Promise<number> {
+  let changed = 0
+  try {
+    const fm = (await deps.gateway.fetch('/v0/management/plugins/free-model-hub/models')) as {
+      models?: Record<string, unknown>[]
+    }
+    const entries = []
+    for (const m of Array.isArray(fm?.models) ? fm.models : []) {
+      const id = String(m.id ?? '')
+      const contextWindow = Number(m.context_length)
+      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+      const efforts = Array.isArray(m.efforts) ? (m.efforts as unknown[]).map(String) : null
+      // 只有「关」词 none 与 high 都在目录词表里才声明档位；没有 efforts 词表或词表不兼容 → 不挂 Effort 行。
+      const canDeclare = efforts !== null && efforts.includes('none') && efforts.includes('high')
+      const maxOut = Number(m.max_output_tokens)
+      entries.push({
+        id,
+        contextWindow,
+        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(m.supports_images === true ? { supportsImages: true } : {}),
+        ...(canDeclare ? {} : { reasoningEfforts: false as const }),
+      })
+    }
+    changed += syncChannelCatalogCaps('free-model-hub', entries)
+  } catch {
+    /* ignore */
+  }
+  try {
+    const fp = (await deps.gateway.fetch(
+      '/v0/resource/plugins/cpa-freetier-plugin/api/status',
+    )) as {
+      models?: Record<string, unknown>[]
+    }
+    const entries = []
+    for (const m of Array.isArray(fp?.models) ? fp.models : []) {
+      const id = String(m.id ?? '')
+      const contextWindow = Number(m.context)
+      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+      const maxOut = Number(m.max)
+      entries.push({
+        id,
+        contextWindow,
+        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(m.reasoning === false ? { reasoningEfforts: false as const } : {}),
+      })
+    }
+    changed += syncChannelCatalogCaps('freetier-plugin', entries)
+  } catch {
+    /* ignore */
+  }
+  return changed
 }

@@ -167,6 +167,15 @@ export function quotaNoteOf(id: string): string | undefined {
   return channelOf(id)?.quotaNote
 }
 
+/** auth-files 里的 provider 名 → 本插件的渠道 id（先精确匹配 id，再查 providerAliases）。 */
+export function channelIdOfProvider(provider: unknown): string | undefined {
+  const raw = String(provider ?? '')
+  if (raw === '') return undefined
+  const direct = channelOf(raw)
+  if (direct !== undefined) return direct.id
+  return CHANNEL_SPECS.find((c) => c.providerAliases?.includes(raw) === true)?.id
+}
+
 export function loginViaOf(id: string): 'cpa' | 'none' {
   const spec = channelOf(id)
   if (spec === undefined) return 'none'
