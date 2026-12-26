@@ -29,22 +29,29 @@
  * @module dsh-cpa-switch/route-registry
  */
 
-import type { CpaGateway } from './gateway.ts'
-import type { CpaRuntime } from './runtime.ts'
+import type { CpaGateway } from "./gateway.ts";
+import type { CpaRuntime } from "./runtime.ts";
 import {
   CHANNEL_IDS,
   PROVIDER_PREFIX,
+  ROUTE_PREFIXES,
+  channelLabel,
   channelOf,
   channelOrder,
   providerIdOf,
   providerLabelOf,
-} from './channels/registry.ts'
-import { aliasFor, buildAliasTable, stripChannelPrefixes, type AliasTable } from './model-alias.ts'
-import { capsOverrideOf, syncCapsFromCatalog } from './caps-overrides.ts'
-import { capsOf, reasoningEffortsOf } from './model-caps.ts'
-import { patchModelAlias } from './setup/config.ts'
-import { readCachedRoutes, writeCachedRoutes } from './state.ts'
-import { CPA_API_KEY_REF, type LoggerLike } from './credentials.ts'
+} from "./channels/registry.ts";
+import {
+  aliasFor,
+  buildAliasTable,
+  stripChannelPrefixes,
+  type AliasTable,
+} from "./model-alias.ts";
+import { capsOverrideOf, syncCapsFromCatalog } from "./caps-overrides.ts";
+import { capsOf, reasoningEffortsOf } from "./model-caps.ts";
+import { patchModelAlias } from "./setup/config.ts";
+import { readCachedRoutes, writeCachedRoutes } from "./state.ts";
+import { CPA_API_KEY_REF, type LoggerLike } from "./credentials.ts";
 
 /**
  * 时钟：**「等多久」的唯一入口**。
@@ -60,15 +67,36 @@ import { CPA_API_KEY_REF, type LoggerLike } from './credentials.ts'
  * 生产行为与加之前逐字相同。
  */
 export interface Clock {
-  now(): number
-  sleep(ms: number): Promise<void>
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+/**
+ * **用户把所有模型都藏起来了**（2026-10-13）。
+ *
+ * 这是一个**必须与「目录读残」区分开**的状态：
+ * - 读残 ⇒ 该重试、该让目录护栏拦下、该继续等；
+ * - 用户全藏 ⇒ 那些动作全是白跑（重试一百次也还是全藏），
+ *   而每次刷新都排一条重读链，用户看到的是「面板一直在刷新」。
+ *
+ * 所以它单独一个类型：调用方 `instanceof` 一下就知道该按哪种处理。
+ */
+export class HiddenAllModelsError extends Error {
+  /** 被隐藏的行数（诊断用）。 */
+  readonly hiddenCount: number;
+
+  constructor(hiddenCount: number) {
+    super("every routable model is hidden by the user");
+    this.name = "HiddenAllModelsError";
+    this.hiddenCount = hiddenCount;
+  }
 }
 
 /** 生产用的时钟。测试注入自己的实现（见 `tests/route-registry.test.ts`）。 */
 export const systemClock: Clock = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-}
+};
 
 /**
  * **历史 provider 键**：拆分组之前所有模型都挂在这一个键下（2026-10-12 之前）。
@@ -77,7 +105,7 @@ export const systemClock: Clock = {
  * 否则选择器里会多一个永远不更新的「幽灵组」（挂满陈旧模型）。
  * 判据见 `tests/route-registry.test.ts` 的「按渠道分组」。
  */
-const LEGACY_PROVIDER_ID = 'cpa'
+const LEGACY_PROVIDER_ID = "cpa";
 
 /**
  * 渠道展示名与顺序**一律从渠道注册表派生**，这里不再抄第二份清单。
@@ -99,15 +127,15 @@ const LEGACY_PROVIDER_ID = 'cpa'
  * 发出去的是 `id`。
  */
 interface RouteModel {
-  readonly id: string
-  readonly name: string
+  readonly id: string;
+  readonly name: string;
   /**
    * 上下文窗口（token）。
    *
    * **不写就落宿主兜底 262144** —— 那是显示值，不是模型真实能力。
    * 只在校准表里有该渠道的条目时才写（见 `model-caps.ts`）。
    */
-  readonly contextWindow?: number
+  readonly contextWindow?: number;
   /**
    * 可选的思考档位（宿主 `dsh-llm-pi-ai` 的字段名）。
    *
@@ -115,15 +143,15 @@ interface RouteModel {
    * 所以只由 {@link reasoningEffortsOf} 产出一个常量，别在这里手工拼。
    * 判据见 [tests/model-reasoning.test.ts](../tests/model-reasoning.test.ts)。
    */
-  readonly reasoningEfforts?: Readonly<Record<string, string>>
+  readonly reasoningEfforts?: Readonly<Record<string, string>>;
 }
 
 /** 推给 `llm-pi-ai` 的 provider profile（形状须过其 profile schema）。 */
 interface RouteProfile {
-  readonly displayName: string
-  readonly api: 'openai-completions'
-  readonly baseURL: string
-  readonly apiKeyEnv: typeof CPA_API_KEY_REF
+  readonly displayName: string;
+  readonly api: "openai-completions";
+  readonly baseURL: string;
+  readonly apiKeyEnv: typeof CPA_API_KEY_REF;
   /**
    * ⚠️ **路由级 `reasoning` 一律不许出现** —— 这个字段曾经在这里（见 git 历史的
    * `REASONING_DEFAULT`），2026-10-27 因为一次整轮崩溃被删除。
@@ -135,29 +163,29 @@ interface RouteProfile {
    *
    * 所以这个类型里**故意不声明该字段**：写上去编译就报错，比注释可靠。
    */
-  readonly models: readonly RouteModel[]
+  readonly models: readonly RouteModel[];
 }
 
 /** loader entry 的最小面（避免直接依赖宿主内部类型）。 */
 interface LoaderEntryLike {
   readonly options: {
-    readonly id?: string
-    readonly name?: string
-    readonly config?: unknown
-  }
-  readonly fiber?: unknown
-  update(options: { config?: unknown }): Promise<unknown>
+    readonly id?: string;
+    readonly name?: string;
+    readonly config?: unknown;
+  };
+  readonly fiber?: unknown;
+  update(options: { config?: unknown }): Promise<unknown>;
 }
 
 /** loader 服务的最小面。 */
 interface LoaderLike {
-  entries(): Iterable<LoaderEntryLike>
+  entries(): Iterable<LoaderEntryLike>;
 }
 
 /** 宿主上下文的最小面（只需 `inject` 与可选 logger）。 */
 export interface RouteRegistryHost {
-  inject(deps: string[], callback: (scope: object) => void): unknown
-  readonly logger?: LoggerLike | undefined
+  inject(deps: string[], callback: (scope: object) => void): unknown;
+  readonly logger?: LoggerLike | undefined;
 }
 
 /**
@@ -169,7 +197,7 @@ export interface RouteRegistryHost {
  * 却没有任何痕迹（2026-10-04 实踩，见 issue #9）。
  */
 interface EventEmitterLike {
-  on(event: string, callback: () => void): () => void
+  on(event: string, callback: () => void): () => void;
 }
 
 /**
@@ -179,24 +207,25 @@ interface EventEmitterLike {
  * 不是这一轮读出来的。两者独立：读目录失败但有历史 → `ok: true, stale: true`。
  */
 export interface SyncResult {
-  readonly ok: boolean
-  readonly models?: number
-  readonly reason?: string
+  readonly ok: boolean;
+  readonly models?: number;
+  readonly reason?: string;
   /** 推的是上一份成功的清单（读目录失败或读不全），不是这一轮算出来的。 */
-  readonly stale?: boolean
+  readonly stale?: boolean;
 }
 
 /** 目录读取与凭据解析所需的依赖。 */
 export interface RouteRegistryDeps {
   /** 对 CPA 的唯一通道（连接参数现取、读缓存、失效都在里面）。 */
-  readonly gateway: CpaGateway
+  readonly gateway: CpaGateway;
   /** 「CPA 在不在跑」也走同一份探活记忆 —— 别自己 `probePort`。 */
-  readonly runtime: CpaRuntime
-  /** 读回 CPA_API_KEY 的值（空串表示未备好，不能请求 /v1）。 */
-  readonly resolveApiKey: () => Promise<string>
-  readonly logger?: LoggerLike | undefined
+  readonly runtime: CpaRuntime;
+  /** 读回 CPA_API_KEY 的值（空串表示未备好，调用方回退管理密钥）。 */
+  readonly resolveApiKey: () => Promise<string>;
+  readonly adminKey: () => string;
+  readonly logger?: LoggerLike | undefined;
   /** 等多久的入口；不传就用真实时钟（见 {@link Clock}）。 */
-  readonly clock?: Clock | undefined
+  readonly clock?: Clock | undefined;
   /**
    * 面板总开关：要不要给模型声明思考档位（`off` / `high` 两档）。
    *
@@ -207,7 +236,7 @@ export interface RouteRegistryDeps {
    * （实测 `11150 the reasoning effort value is not supported`），一旦要求
    * 每个请求都带档位，抽风时就会**每次会话都中招**；关掉即回到不声明。
    */
-  readonly reasoningEffortsEnabled?: (() => boolean) | undefined
+  readonly reasoningEffortsEnabled?: (() => boolean) | undefined;
   /**
    * 推给每个模型的输出上限（`maxTokens`）；`0` 或不传 = 不声明（宿主回退
    * `DEFAULT_MAX_TOKENS = 32768`）。**现读、不缓存**。
@@ -216,7 +245,7 @@ export interface RouteRegistryDeps {
    * qoder / trae 的客户端值到不了上游（见
    * docs/audits/2026-10-08-cpa-stream-probe.md 的附录）。
    */
-  readonly maxOutputTokens?: (() => number) | undefined
+  readonly maxOutputTokens?: (() => number) | undefined;
   /**
    * 被用户隐藏的模型 —— **（渠道 id, 裸名）** 的判定，**现读、不缓存**。
    *
@@ -227,31 +256,32 @@ export interface RouteRegistryDeps {
    * 而别名会随上游供给面变化 —— 拿它当键，上游一变存的东西就匹配不上，
    * 表现为「用户勾过要藏，某天它又自己冒出来了」，且没有任何报错。
    */
-  readonly isHiddenModel?: ((channel: string, bare: string) => boolean) | undefined
+  readonly isHiddenModel?:
+    ((channel: string, bare: string) => boolean) | undefined;
   /**
    * 显示设置改动后要**重推一次清单**。
    *
    * ⚠️ 没有它，用户勾完「隐藏」要等下一次目录变化才生效 —— 而目录可能几小时
    * 都不变，用户看到的是「勾了没反应」。由装配层接到 {@link RouteRefresher.refresh}。
    */
-  readonly onDisplayChanged?: (() => void) | undefined
+  readonly onDisplayChanged?: (() => void) | undefined;
 }
 
 /** `auth-files` 里一个凭据的形状（归属识别 + 健康度判据用）。 */
 interface AuthFileRef {
-  readonly name?: unknown
-  readonly provider?: unknown
+  readonly name?: unknown;
+  readonly provider?: unknown;
   /** 面板禁用的号。实测禁用时 `auth-files/models` 返 0 个模型，判据是双保险。 */
-  readonly disabled?: unknown
+  readonly disabled?: unknown;
   /** 上游给的状态串；实测取值含 `active` / `disabled` / `error`。 */
-  readonly status?: unknown
+  readonly status?: unknown;
   /** 上游标的「当前不可用」。实测 `error` 的凭据它为 `true`。 */
-  readonly unavailable?: unknown
+  readonly unavailable?: unknown;
 }
 
 /** 每个渠道各提供哪些模型 + 这一轮读**是否完整**。 */
 interface ChannelModels {
-  readonly byChannel: Record<string, string[]>
+  readonly byChannel: Record<string, string[]>;
   /**
    * 任一条读失败即 `false`。
    *
@@ -259,7 +289,7 @@ interface ChannelModels {
    * 别名段是整段替换（`patchModelAlias`），少一个渠道就等于把 CPA 里已有的别名**删掉**；
    * 清单少一个渠道则同名模型退化成裸名，用户选中的那条当场从目录里消失。
    */
-  readonly complete: boolean
+  readonly complete: boolean;
   /**
    * 读失败的凭据名（**逐个**记，不再只记一个布尔）。
    *
@@ -272,7 +302,7 @@ interface ChannelModels {
    *
    * 所以失败要记下**是谁**、**什么性质**，由调用方决定等还是跳过。
    */
-  readonly failures: readonly ChannelFailure[]
+  readonly failures: readonly ChannelFailure[];
   /**
    * 本轮被挡掉的**托管**凭据（禁用 / 已报错 / 当前不可用）。
    *
@@ -286,23 +316,23 @@ interface ChannelModels {
    * ⚠️ 它与 `failures` **不是一回事**：那个是「读不出来」（要等，或跳过），
    * 这个是「读得出来但不该用」（合法缩水）。
    */
-  readonly dropped: readonly DroppedCredential[]
+  readonly dropped: readonly DroppedCredential[];
 }
 
 /** 一条被挡掉的托管凭据（护栏的逃生口信号，见 {@link ChannelModels.dropped}）。 */
 export interface DroppedCredential {
   /** 凭据名（`auth-files` 里的 `name`）。 */
-  readonly name: string
-  readonly provider: string
+  readonly name: string;
+  readonly provider: string;
 }
 
 /** 一条凭据读失败的原因分类。 */
 export interface ChannelFailure {
   /** 凭据名（`auth-files` 里的 `name`）。 */
-  readonly name: string
-  readonly provider: string
+  readonly name: string;
+  readonly provider: string;
   /** `permanent` = 等也没用（404 / 凭据失效）；`transient` = 可能自愈。 */
-  readonly kind: 'permanent' | 'transient'
+  readonly kind: "permanent" | "transient";
 }
 
 /**
@@ -324,10 +354,13 @@ export interface ChannelFailure {
  * @returns `false` = 这个号的模型不该进清单。
  */
 export function credentialUsable(file: AuthFileRef): boolean {
-  if (file.disabled === true) return false
-  if (file.unavailable === true) return false
-  const status = typeof file.status === 'string' ? file.status.trim().toLowerCase() : ''
-  return status !== 'error' && status !== 'disabled' && status !== 'unavailable'
+  if (file.disabled === true) return false;
+  if (file.unavailable === true) return false;
+  const status =
+    typeof file.status === "string" ? file.status.trim().toLowerCase() : "";
+  return (
+    status !== "error" && status !== "disabled" && status !== "unavailable"
+  );
 }
 
 /**
@@ -342,17 +375,19 @@ export function credentialUsable(file: AuthFileRef): boolean {
  * 失败同时按**性质**分类（见 {@link ChannelFailure}）：404 / 凭据失效这类
  * **永远好不了**的，必须能与「超时」分开 —— 否则一个坏渠道会让上层永远等下去。
  */
-async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels> {
-  const byChannel: Record<string, string[]> = {}
-  const failures: ChannelFailure[] = []
-  const dropped: DroppedCredential[] = []
-  let files: AuthFileRef[] = []
-  let listFailed = false
+async function readChannelModels(
+  deps: RouteRegistryDeps,
+): Promise<ChannelModels> {
+  const byChannel: Record<string, string[]> = {};
+  const failures: ChannelFailure[] = [];
+  const dropped: DroppedCredential[] = [];
+  let files: AuthFileRef[] = [];
+  let listFailed = false;
   try {
-    const list = (await deps.gateway.fetch('/v0/management/auth-files')) as {
-      files?: unknown
-    }
-    files = Array.isArray(list?.files) ? (list.files as AuthFileRef[]) : []
+    const list = (await deps.gateway.fetch("/v0/management/auth-files")) as {
+      files?: unknown;
+    };
+    files = Array.isArray(list?.files) ? (list.files as AuthFileRef[]) : [];
   } catch {
     /**
      * ⚠️ **凭据列表读失败必须显式区别于「列表为空」**。
@@ -364,14 +399,14 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
      * 现在用一个 `transient` 失败条目标出来 —— 它是**暂时**的（列表端点超时/
      * 连接被拒都会这样），要等；但**等的是这一次读**，不是「等某个渠道」。
      */
-    listFailed = true
-    failures.push({ name: '', provider: '', kind: 'transient' })
+    listFailed = true;
+    failures.push({ name: "", provider: "", kind: "transient" });
   }
   if (!listFailed) {
     await Promise.all(
       files.map(async (file) => {
-        const provider = String(file?.provider ?? '')
-        if (provider === '') return
+        const provider = String(file?.provider ?? "");
+        if (provider === "") return;
         /**
          * **只收「托管渠道 + 能用的号」的供给面**（2026-10-07）。
          *
@@ -388,7 +423,7 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
          * 记进 `failures` 会让上层按「暂时/永远」重试或跳过，那是另一件事
          * （见 {@link ChannelFailure}）。
          */
-        if (channelOf(provider) === undefined) return
+        if (channelOf(provider) === undefined) return;
         if (!credentialUsable(file)) {
           /**
            * ⚠️ **这里必须记下来，不能只是 `return`**（2026-10-07）。
@@ -400,14 +435,14 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
            * 护栏（见 `refresh`）需要后者：不记的话，用户一禁用账号，
            * 那份少了模型的清单就会被护栏判成「读残」而**永久卡在旧值上**。
            */
-          dropped.push({ name: String(file.name), provider })
-          return
+          dropped.push({ name: String(file.name), provider });
+          return;
         }
         try {
           const data = (await deps.gateway.fetch(
             `/v0/management/auth-files/models?name=${encodeURIComponent(String(file.name))}`,
             { timeoutMs: 60000 },
-          )) as { models?: unknown }
+          )) as { models?: unknown };
           /**
            * 与目录那侧**共用一份解析**（`catalogIds`）—— 上游两个端点的条目形态不同
            * （这里是字符串数组、`/v1/models` 是 `{ id }`），但「取 id 列表」这件事只有
@@ -419,20 +454,22 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
            */
           const ids = catalogIds(
             data.models === undefined ? {} : { data: data.models as unknown[] },
-          )
-          byChannel[provider] = [...new Set([...(byChannel[provider] ?? []), ...ids])]
+          );
+          byChannel[provider] = [
+            ...new Set([...(byChannel[provider] ?? []), ...ids]),
+          ];
         } catch (error) {
           failures.push({
             name: String(file.name),
             provider,
             kind: failureKindOf(error),
-          })
+          });
         }
       }),
-    )
+    );
   }
 
-  return { byChannel, complete: failures.length === 0, failures, dropped }
+  return { byChannel, complete: failures.length === 0, failures, dropped };
 }
 
 /**
@@ -440,22 +477,24 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
  *
  * 判据是「等下去有没有可能自己好」：
  *
- * - `4xx`（429 除外）→ **永远**。接口不存在、凭据被撤销，重试一万次也一样；
- * - 其余（429 限流、超时、`ECONNREFUSED`、5xx、网络抖动）→ **暂时**，可能自愈。
+ * - `4xx`（404 / 401 / 403）→ **永远**。接口不存在、凭据被撤销，重试一万次也一样；
+ * - 其余（超时、`ECONNREFUSED`、5xx、网络抖动）→ **暂时**，可能自愈。
  *
  * ⚠️ **宁可判成暂时**：误判成 permanent 会**跳过**一个其实健康的渠道，
  * 于是它的模型从清单里消失（用户看到模型少了）；误判成 transient 只是**多等一轮**，
  * 而重试有 120s 总预算兜底。代价不对称，所以只在**明确**是 4xx 时才判永久。
  *
- * `CpaHttpError.status` 优先；没有 HTTP 状态码才从 `code` 与 `message` 识别。
+ * 触发形态实测：CPA 的失败会以 `Error` 抛出、消息里带状态码或 `code` 字段
+ * （见 `cpa.ts` 的错误归一），所以这里同时看 `message` 与 `code`。
  */
-export function failureKindOf(error: unknown): 'permanent' | 'transient' {
-  const detail = error as { status?: unknown; code?: unknown; message?: unknown } | null
-  const status = String(detail?.status ?? '')
-  const http = /^[1-5]\d{2}$/.test(status)
-    ? status
-    : /\b4\d{2}\b/.exec(`${detail?.code ?? ''} ${detail?.message ?? ''}`)?.[0]
-  return http?.startsWith('4') && http !== '429' ? 'permanent' : 'transient'
+export function failureKindOf(error: unknown): "permanent" | "transient" {
+  const text = `${(error as { message?: unknown })?.message ?? ""} ${
+    (error as { code?: unknown })?.code ?? ""
+  }`;
+  // 4xx：400–499。带词界，避免把 "4017" 之类的端口号/计数误判
+  if (/\b4\d{2}\b/.test(text)) return "permanent";
+  if (/\b(404|401|403|410)\b/.test(text)) return "permanent";
+  return "transient";
 }
 
 /**
@@ -482,18 +521,17 @@ export function failureKindOf(error: unknown): 'permanent' | 'transient' {
 function invertByChannel(
   byChannel: Readonly<Record<string, readonly string[]>>,
 ): Record<string, string[]> {
-  const out = Object.create(null) as Record<string, string[]>
+  const out: Record<string, string[]> = {};
   for (const [channel, models] of Object.entries(byChannel)) {
-    if (channelOf(channel) === undefined) continue
     for (const raw of models) {
-      if (raw === '') continue
-      const bare = stripChannelPrefix(raw)
-      if (bare === '') continue
-      if (out[bare] === undefined) out[bare] = []
-      out[bare].push(channel)
+      if (raw === "") continue;
+      const bare = stripChannelPrefix(raw);
+      if (bare === "") continue;
+      if (out[bare] === undefined) out[bare] = [];
+      out[bare].push(channel);
     }
   }
-  return out
+  return out;
 }
 
 /**
@@ -508,11 +546,7 @@ function invertByChannel(
  * 藏不掉、在选择器里占三个条目。两句话说同一件事，读的人只会信上一次改完的那句。
  */
 function stripChannelPrefix(id: string): string {
-  const slash = id.indexOf('/')
-  if (slash > 0 && channelOf(id.slice(0, slash).toLowerCase()) !== undefined) {
-    return stripChannelPrefixes(id.slice(slash + 1))
-  }
-  return stripChannelPrefixes(id)
+  return stripChannelPrefixes(id);
 }
 
 /**
@@ -525,37 +559,37 @@ function stripChannelPrefix(id: string): string {
  * `knownIds` 传**已存在于 CPA 配置里的别名**（`aliases` 段）—— 别名是持久状态，
  * 上游供给面一变就可能不再重名，只看重叠会认不出自己写过的别名（双重前缀 bug）。
  */
-function catalogOwnership(
-  catalog: { data?: unknown[] },
+function aliasTableOf(
   byChannel: Readonly<Record<string, readonly string[]>>,
-) {
-  const ids = catalogIds(catalog)
-  const supply = invertByChannel(byChannel)
-  const aliases = buildAliasTable(supply, ids)
+  existing: readonly string[],
+): AliasTable {
+  return buildAliasTable(invertByChannel(byChannel), existing);
+}
 
-  function resolve(id: string) {
-    const alias = aliases.resolve(id)
-    const slash = id.indexOf('/')
-    const pinned =
-      alias?.channel ?? (slash > 0 ? channelOf(id.slice(0, slash).toLowerCase())?.id : undefined)
-    const bare = alias?.model ?? stripChannelPrefix(id)
-    const owners = supply[bare]
-    if (owners === undefined) return undefined
-    if (pinned !== undefined) {
-      return owners.includes(pinned) ? { bare, channel: pinned, pinned: true } : undefined
-    }
-    const channel = owners[0]
-    return channel === undefined ? undefined : { bare, channel, pinned: false }
+/** 判断模型 id 归属哪个渠道：显式前缀优先，否则按凭据目录反查。 */
+function routeOwnerOf(
+  id: string,
+  byChannel: Readonly<Record<string, readonly string[]>>,
+): { plugin: string | undefined; bare: string } {
+  const slash = id.indexOf("/");
+  if (slash > 0) {
+    const prefix = id.slice(0, slash);
+    const hit = ROUTE_PREFIXES.find(
+      (c) => c.toLowerCase() === prefix.toLowerCase(),
+    );
+    if (hit !== undefined) return { plugin: hit, bare: id.slice(slash + 1) };
   }
-
-  return { ids, aliases, resolve }
+  for (const plugin of ROUTE_PREFIXES) {
+    if ((byChannel[plugin] ?? []).includes(id)) return { plugin, bare: id };
+  }
+  return { plugin: undefined, bare: id };
 }
 
 /**
  * 从目录里取出 id 列表（条目可能是字符串或 `{ id }`）。
  *
  * 单独抽出来是因为**三处**要用：构造路由行、给别名表提供「实际存在哪些 id」
- * （别名是持久状态，识别不能只靠当前重名 —— 见 {@link catalogOwnership}）、
+ * （别名是持久状态，识别不能只靠当前重名 —— 见 {@link aliasTableOf}）、
  * 以及**每个凭据报出的模型名**（`auth-files/models`）。
  *
  * ⚠️ **上游两个端点的条目形态不一样**：`/v1/models` 返 `{ id }` 对象、
@@ -566,8 +600,8 @@ function catalogOwnership(
  */
 function catalogIds(catalog: { data?: unknown[] }): string[] {
   return (catalog.data ?? [])
-    .map((m) => (typeof m === 'string' ? m : (m as { id?: unknown })?.id))
-    .filter((id): id is string => typeof id === 'string' && id !== '')
+    .map((m) => (typeof m === "string" ? m : (m as { id?: unknown })?.id))
+    .filter((id): id is string => typeof id === "string" && id !== "");
 }
 
 /**
@@ -591,7 +625,7 @@ function catalogIds(catalog: { data?: unknown[] }): string[] {
  * 都从它取（判据 `tests/route-registry.test.ts` 的「候选行展示名 = 推送行的 name」）。
  */
 function displayNameOf(row: { bare: string }): string {
-  return row.bare
+  return row.bare;
 }
 
 /**
@@ -602,8 +636,8 @@ function displayNameOf(row: { bare: string }): string {
  * 还会被宿主 schema 当成未知字段（`z.dict(profile)` 收的是 dict，值必须是 profile 形状）。
  */
 interface ChannelGroupProfile {
-  readonly id: string
-  readonly profile: RouteProfile
+  readonly id: string;
+  readonly profile: RouteProfile;
 }
 
 /**
@@ -615,9 +649,8 @@ interface ChannelGroupProfile {
  */
 interface BuiltProfile {
   /** 按渠道分好组的清单（每个有模型的渠道一组）。 */
-  readonly groups: readonly ChannelGroupProfile[]
-  readonly channelOf: ReadonlyMap<string, string>
-  readonly aliases: AliasTable
+  readonly groups: readonly ChannelGroupProfile[];
+  readonly channelOf: ReadonlyMap<string, string>;
   /**
    * **过滤之前**的全部候选行（含被用户隐藏的）—— 面板勾选清单的来源。
    *
@@ -625,13 +658,8 @@ interface BuiltProfile {
    * 这里是「不隐藏的话会推哪些」。面板必须拿这份，否则勾掉的行会从清单里消失、
    * 用户没法勾回来（单向操作）。
    */
-  readonly candidates: readonly RowCandidate[]
+  readonly candidates: readonly RowCandidate[];
 }
-
-type ProfileOutcome =
-  | BuiltProfile
-  | { reason: 'all-models-hidden'; candidates: readonly RowCandidate[] }
-  | { reason: 'ownership-unsynced' | 'catalog-unavailable' }
 
 /**
  * 从 CPA 实时目录构造 `providers.cpa` 的 profile。
@@ -644,24 +672,88 @@ type ProfileOutcome =
  * 渠道目录与别名表**由调用方传入**（同一次读、同一份表）：这里不再自己读，
  * 免得别名段与清单各读一次、各算一份而互相矛盾。
  */
-function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps): ProfileOutcome {
-  const { ids, aliases, resolve } = catalogOwnership(snapshot.catalog, snapshot.channels)
-  const matched: { id: string; bare: string; channel: string }[] = []
+function buildCpaRouteProfile(
+  catalog: { data?: unknown[] },
+  channels: Readonly<Record<string, readonly string[]>>,
+  aliases: AliasTable,
+  deps: RouteRegistryDeps,
+): BuiltProfile {
+  const ids = catalogIds(catalog);
+  if (ids.length === 0) {
+    throw new Error(
+      'catalog is empty — caller must treat empty as "no route" before building',
+    );
+  }
+  const byChannel = channels;
+
+  const rows: { id: string; bare: string; label: string; channel: string }[] =
+    [];
   for (const id of ids) {
-    const owner = resolve(id)
-    if (owner === undefined) continue
-    const { bare, channel, pinned } = owner
-    const overlaps = aliases.overlaps[bare]
-    if (pinned || overlaps === undefined) {
-      matched.push({ id, bare, channel })
-      continue
+    // 别名本身可能被 CPA 换回来（目录里就是 `wb/glm-5.3`），先还原成「模型 + 渠道」。
+    const aliased = aliases.resolve(id);
+    if (aliased !== undefined) {
+      rows.push({
+        id,
+        bare: aliased.model,
+        label: channelLabel(aliased.channel),
+        channel: aliased.channel,
+      });
+      continue;
     }
-    for (const supplier of overlaps) {
-      const alias = aliases.aliasOf(bare, supplier)
-      if (alias !== undefined) matched.push({ id: alias, bare, channel: supplier })
+    const { plugin, bare } = routeOwnerOf(id, byChannel);
+    const channels = aliases.overlaps[bare];
+    if (channels !== undefined && plugin !== undefined) {
+      for (const channel of channels) {
+        const channelAlias = aliases.aliasOf(bare, channel);
+        if (channelAlias === undefined) continue;
+        rows.push({
+          id: channelAlias,
+          bare,
+          label: channelLabel(channel),
+          channel,
+        });
+      }
+      continue;
     }
+    /**
+     * **认不出归属 → 不产出行**（2026-10-07）。
+     *
+     * 原来这里兜底成 `CPA · xxx`：目录里有、但没有任何渠道的可用凭据供给它。
+     * 那个兜底是**谎称**—— CPA 是代理层、不生产模型，把别人的模型说成
+     * 「CPA 自有」正是当初把 Trae 的 11 条平台模型误判的同一个坑
+     * （见 [决策记录](../.agents/notes/2026-10-06-model-ownership-and-image-capability.md)）。
+     *
+     * 而它长得和「这轮读丢了归属」**完全一样**，下游无从分辨。
+     *
+     * 现在不产出行，两个后果都是对的：
+     * - 真没主（远端目录里的、没凭据供的）⇒ 本来就调不通，不该出现在选择器；
+     * - 这轮读丢了 ⇒ 少一行，等下一轮补上（护栏见 `refresh`）。
+     *
+     * ⚠️ `rows` 可能因此为空 —— 那由调用方按「拿不到完整清单」处理
+     * （{@link buildCpaRouteProfile} 末尾的 throw）。
+     */
+    if (plugin === undefined) continue;
+    rows.push({ id, bare, label: channelLabel(plugin), channel: plugin });
   }
 
+  /**
+   * ## 过滤掉用户隐藏的模型（2026-10-13）
+   *
+   * 这是「隐藏」真正生效的地方 —— 隐藏的模型**不进清单**，于是宿主的选择器里
+   * 根本没有它（界面那边的勾选只是收集意愿）。
+   *
+   * ⚠️ **判据是（渠道, 裸名）而不是行 id**：行 id 带渠道别名（`wb/glm-5.3`），
+   * 而别名会随上游供给面变化 —— 用行 id 当键，上游一变就匹配不上，
+   * 表现为「用户明明藏过，某天它又自己冒出来」，且**零报错**。
+   *
+   * ⚠️ **过滤在读完之后、算清单之前**：这样 `rows.length === 0` 那条
+   * 「一个能路由的都没有」的判据仍然成立 —— 如果用户把某渠道全藏了，
+   * 那个渠道不会有清单（而不是推一份空的上去，宿主会拒）。
+   * 但**整份都空**要按「拿不到完整清单」处理：那是**用户的选择**，
+   * 不是读失败，所以不能让它去撞目录护栏（见下面的 `hiddenAll` 分支）。
+   */
+  const isHidden = deps.isHiddenModel;
+  const hiddenAll = rows.length > 0 && isHidden !== undefined;
   /**
    * ## 同一（渠道, 裸名）只留一行（2026-10-13）
    *
@@ -677,14 +769,20 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * ⚠️ 去重**不改变**「同一模型在多个渠道各占一行」那条语义：键里带渠道，
    * 跨渠道的同名模型照旧各留一行（那正是别名机制存在的理由）。
    */
-  const byKey = new Map<string, RowCandidate>()
-  for (const row of matched) {
-    const key = `${row.channel}\u0000${row.bare}`
-    const current = byKey.get(key)
-    if (current === undefined || preferRow(row, current) < 0) {
-      byKey.set(key, { ...row, label: displayNameOf(row) })
+  const byKey = new Map<
+    string,
+    { id: string; bare: string; label: string; channel: string }
+  >();
+  for (const row of rows) {
+    const key = `${row.channel}\u0000${row.bare}`;
+    const current = byKey.get(key);
+    if (current === undefined) {
+      byKey.set(key, row);
+      continue;
     }
+    if (preferRow(row, current) < 0) byKey.set(key, row);
   }
+  rows.splice(0, rows.length, ...[...byKey.values()]);
   /**
    * ## 候选行 = **过滤之前**的那批（2026-10-13）
    *
@@ -697,19 +795,38 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * 全是同一个词 —— 用户没法分辨自己在勾哪个模型。它必须与推送行的 `name` 同源
    * （{@link displayNameOf}），否则两份显示名必然漂开。
    */
-  const candidates = [...byKey.values()]
-  if (candidates.length === 0) return { reason: 'ownership-unsynced' }
-  const rows = candidates.filter((row) => !deps.isHiddenModel?.(row.channel, row.bare))
-  if (rows.length === 0) return { reason: 'all-models-hidden', candidates }
+  const candidates: RowCandidate[] = rows.map((row) => ({
+    id: row.id,
+    bare: row.bare,
+    label: displayNameOf(row),
+    channel: row.channel,
+  }));
+  const kept =
+    isHidden === undefined
+      ? rows
+      : rows.filter((row) => !isHidden(row.channel, row.bare));
+  if (kept.length === 0) {
+    /**
+     * ⚠️ 全部被隐藏时**抛一个可辨认的错误**：调用方据此按「用户的选择」处理，
+     * 而不是当成「目录读残了」去重试 / 触发护栏。区分这两件事很重要 ——
+     * 当成读残的话，用户藏光之后每次刷新都会排重读链，而永远好不了。
+     */
+    throw new HiddenAllModelsError(hiddenAll ? rows.length : 0);
+  }
+  rows.splice(0, rows.length, ...kept);
 
+  if (rows.length === 0) {
+    throw new Error("no routable model after channel split");
+  }
   rows.sort((a, b) => {
     // 托管渠道按注册表顺序在前，非托管的按登记顺序跟在后面，认不出的排最后。
-    const orderOf = (row: { channel: string }): number => channelOrder(row.channel)
-    const ia = orderOf(a)
-    const ib = orderOf(b)
-    if (ia !== ib) return ia - ib
-    return a.bare.localeCompare(b.bare)
-  })
+    const orderOf = (row: { channel: string }): number =>
+      channelOrder(row.channel);
+    const ia = orderOf(a);
+    const ib = orderOf(b);
+    if (ia !== ib) return ia - ib;
+    return a.bare.localeCompare(b.bare);
+  });
   /**
    * 思考档位声明：**逐行按各自渠道给**。
    *
@@ -721,7 +838,7 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * `resolveModelReasoning(provider, entry, base)` 里 `entry.reasoningEfforts`），
    * 所以按渠道各给一份是正当用法，**不必拆 provider**。
    */
-  const effortsEnabled = deps.reasoningEffortsEnabled?.() ?? false
+  const effortsEnabled = deps.reasoningEffortsEnabled?.() ?? false;
   /**
    * ⚠️ **这里曾经声明过路由级默认档位（`reasoning: 'high'`），已删除。**
    *
@@ -741,11 +858,16 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * 写错值会让**整个 provider 注册失败、全部模型消失** —— 与 `reasoningEfforts`
    * 的形状坑同类。`0` 是「不声明」的开关值，不是要写出去的值。
    */
-  const routeMaxOutputTokens = deps.maxOutputTokens?.() ?? 0
+  const routeMaxOutputTokens = deps.maxOutputTokens?.() ?? 0;
   /** 一行 → 宿主认的模型条目（全部渠道共用同一条映射，差异只由 `caps` / 渠道拼写给）。 */
-  const toModel = (row: RowCandidate): RouteModel => {
+  const toModel = (row: {
+    id: string;
+    bare: string;
+    label: string;
+    channel: string;
+  }): RouteModel => {
     // 校准表里有该渠道的条目才写 contextWindow；查不到就省略 → 落宿主兜底 262k。
-    const caps = capsOf(row.channel, row.bare)
+    const caps = capsOf(row.channel, row.bare);
     /**
      * ## 运行时补丁：表里**完全没有**这条模型时才用（2026-11-05）
      *
@@ -758,9 +880,11 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
      * 也不许被一次上游读数改掉。补丁的来源与三条口径见
      * [caps-overrides.ts](caps-overrides.ts)。
      */
-    const patch = caps === undefined ? capsOverrideOf(row.channel, row.bare) : undefined
-    const contextWindow = caps?.contextWindow ?? patch?.contextWindow
-    const images = caps?.supportsImages === true || patch?.supportsImages === true
+    const patch =
+      caps === undefined ? capsOverrideOf(row.channel, row.bare) : undefined;
+    const contextWindow = caps?.contextWindow ?? patch?.contextWindow;
+    const images =
+      caps?.supportsImages === true || patch?.supportsImages === true;
     // 逐模型省略：校准表标了 `reasoningEfforts: false`（实测反证：两档都无思考）
     // 的模型不发档位声明 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
     // 标了 `reasoningEffortsSwapped`（实测方向相反）的模型**照常声明两个档位、把值对调**，
@@ -769,9 +893,13 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
     const reasoningEfforts =
       caps?.reasoningEfforts === false
         ? undefined
-        : reasoningEffortsOf(effortsEnabled, row.channel, caps?.reasoningEffortsSwapped === true)
+        : reasoningEffortsOf(
+            effortsEnabled,
+            row.channel,
+            caps?.reasoningEffortsSwapped === true,
+          );
     // 模型级例外优先于路由级默认；`0` / 非法值都落到「不写」。
-    const maxOutputTokens = caps?.maxOutputTokens ?? routeMaxOutputTokens
+    const maxOutputTokens = caps?.maxOutputTokens ?? routeMaxOutputTokens;
     return {
       id: row.id,
       name: displayNameOf(row),
@@ -799,7 +927,7 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
        * 少标＝附加图片前就被拒；多标＝图片已发出去、消息已落库，
        * provider 中途拒绝，会话卡在反复重试。所以不写才是保守。
        */
-      ...(images ? { input: ['text', 'image'] } : {}),
+      ...(images ? { input: ["text", "image"] } : {}),
       /**
        * 思考档位：**逐模型带上、值按该行的渠道给**（开关打开时）。
        *
@@ -812,8 +940,8 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
        * 逃生通道仍是面板上的总开关。
        */
       ...(reasoningEfforts === undefined ? {} : { reasoningEfforts }),
-    }
-  }
+    };
+  };
 
   /**
    * **按渠道分组**（2026-10-12）：一个渠道一个 provider，组名与组顺序从渠道注册表派生。
@@ -824,19 +952,26 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * ⚠️ **`rows` 已按渠道排序**（上面的 `channelOrder`），所以这里按顺序收集即可，
    * 不必再排一次；组内顺序就是原来的裸名序。
    */
-  const groups = new Map<string, { id: string; displayName: string; models: RouteModel[] }>()
+  const groups = new Map<
+    string,
+    { id: string; displayName: string; models: RouteModel[] }
+  >();
   for (const row of rows) {
-    const providerId = providerIdOf(row.channel)
-    const displayName = providerLabelOf(row.channel)
+    const providerId = providerIdOf(row.channel);
+    const displayName = providerLabelOf(row.channel);
     /**
      * 认不出渠道 ⇒ **不产出行**（与「认不出归属不产出行」同一条纪律）。
      * `rows` 的每一行都来自托管渠道，这里只是把不变量写成代码：
      * 与其落进兜底组，不如让它在推之前就消失（少显示 ≠ 显示错）。
      */
-    if (providerId === undefined || displayName === undefined) continue
-    const group = groups.get(providerId) ?? { id: providerId, displayName, models: [] }
-    group.models.push(toModel(row))
-    groups.set(providerId, group)
+    if (providerId === undefined || displayName === undefined) continue;
+    const group = groups.get(providerId) ?? {
+      id: providerId,
+      displayName,
+      models: [],
+    };
+    group.models.push(toModel(row));
+    groups.set(providerId, group);
   }
 
   /**
@@ -846,8 +981,8 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
    * ⚠️ **这里不许出现任何「按整条路由生效」的档位字段**（`reasoning`）——
    * 见上面的注释与 `RouteProfile` 类型的说明。
    */
-  const shared: Omit<RouteProfile, 'displayName' | 'models'> = {
-    api: 'openai-completions',
+  const shared: Omit<RouteProfile, "displayName" | "models"> = {
+    api: "openai-completions",
     /**
      * 默认直连 CPA；设了 DSH_CPA_SWITCH_ROUTE_BASE_URL（如 http://127.0.0.1:8787/v1，
      * Agent Ledger 的本地代理）就让 DSH 里所有 CPA 渠道的模型请求都先经过它记账，
@@ -857,9 +992,8 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
       process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL ||
       `http://127.0.0.1:${String(deps.gateway.port)}/v1`,
     apiKeyEnv: CPA_API_KEY_REF,
-  }
+  };
   return {
-    aliases,
     groups: [...groups.values()].map((group) => ({
       id: group.id,
       profile: {
@@ -875,7 +1009,7 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
      * 不推给宿主，只在进程内流传。
      */
     candidates,
-  }
+  };
 }
 
 /**
@@ -902,38 +1036,31 @@ function buildCpaRouteProfile(snapshot: ReadySnapshot, deps: RouteRegistryDeps):
 export async function readStableCatalog(
   deps: RouteRegistryDeps,
 ): Promise<{ data?: unknown[] } | undefined> {
-  const apiKey = (await deps.resolveApiKey()).trim()
-  if (apiKey === '') return undefined
-  return await pollStableCatalog(deps, apiKey)
-}
-
-async function pollStableCatalog(
-  deps: RouteRegistryDeps,
-  apiKey: string,
-): Promise<{ data?: unknown[] } | undefined> {
-  const clock = deps.clock ?? systemClock
-  const deadline = clock.now() + 120000
-  let previous = ''
-  let delayMs = 250
+  const clock = deps.clock ?? systemClock;
+  const apiKey = await deps.resolveApiKey();
+  const bearer = apiKey !== "" ? apiKey : deps.adminKey();
+  const deadline = clock.now() + 120000;
+  let previous = "";
+  let delayMs = 250;
   while (clock.now() < deadline) {
-    const fetched = (await deps.gateway.fetch('/v1/models', {
-      headers: { authorization: `Bearer ${apiKey}` },
+    const fetched = (await deps.gateway.fetch("/v1/models", {
+      headers: { authorization: `Bearer ${bearer}` },
       timeoutMs: 15000,
-    })) as { data?: unknown[] }
-    const ids = catalogIds(fetched)
+    })) as { data?: unknown[] };
+    const ids = catalogIds(fetched);
     /**
      * 空目录不算稳定（继续等凭据加载完）；非空则比较**内容指纹**。
      *
      * 指纹用「排序后拼接」而不是 `JSON.stringify(原序)` —— 上游返回顺序
      * 未必稳定，用原序会把「只是重排」误判成「还在变」，白等满预算。
      */
-    const fingerprint = ids.length > 0 ? [...ids].sort().join('\n') : ''
-    if (fingerprint !== '' && fingerprint === previous) return fetched
-    previous = fingerprint
-    await clock.sleep(delayMs)
-    delayMs = Math.min(delayMs * 2, 4000)
+    const fingerprint = ids.length > 0 ? [...ids].sort().join("\n") : "";
+    if (fingerprint !== "" && fingerprint === previous) return fetched;
+    previous = fingerprint;
+    await clock.sleep(delayMs);
+    delayMs = Math.min(delayMs * 2, 4000);
   }
-  return undefined
+  return undefined;
 }
 
 /**
@@ -957,16 +1084,16 @@ async function pollStableCatalog(
  */
 export interface ReadySnapshot {
   /** 模型目录（`/v1/models`，已稳定）。 */
-  readonly catalog: { data?: unknown[] }
+  readonly catalog: { data?: unknown[] };
   /** 渠道供给面（逐凭据读，`byChannel` 的键是渠道 id）。 */
-  readonly channels: Record<string, string[]>
+  readonly channels: Record<string, string[]>;
   /**
    * 被**跳过**的渠道（永久性读失败的那些）。
    *
    * 非空表示这一轮清单是**残缺**的 —— 别名的生成范围因此收窄。
    * 调用方据此决定要不要写别名段（见 `refresh`）。
    */
-  readonly skipped: readonly ChannelFailure[]
+  readonly skipped: readonly ChannelFailure[];
   /**
    * 被**挡掉**的托管凭据（禁用 / 不可用）。
    *
@@ -974,23 +1101,37 @@ export interface ReadySnapshot {
    * 这个是「读得出来、但不该供给」。两者都让清单**合法地**变小 ——
    * 目录护栏因此把这两个来源的渠道一并放行（见 `refresh`）。
    */
-  readonly dropped: readonly DroppedCredential[]
+  readonly dropped: readonly DroppedCredential[];
 }
 
 /** 读取快照失败的原因（供 `degrade` 与日志用）。 */
 export type ReadyFailure =
-  | 'idle'
-  | 'no-api-key'
-  | 'catalog-unavailable'
-  | 'channel-read-failed'
-  | 'channel-read-incomplete'
-  | 'ownership-unsynced'
+  | "idle"
+  | "catalog-unavailable"
+  | "channel-read-failed"
+  | "channel-read-incomplete"
+  | "ownership-unsynced";
 
 /**
  * **归属是否已经算全** —— 统一的「就绪」判据。
  *
- * 目录至少有一行能与可用凭据对上。已知前缀只限定渠道，不能代替该渠道的供给。
- * 零交集时继续等；部分相交时只推有归属的行，其余交由目录护栏裁决。
+ * 规则：目录里的每个 id，要么能在渠道供给面里找到归属，
+ * 要么它**确属无归属**（第三方自带 / 用户手配的直连，从来不在任一渠道的供给面里）。
+ *
+ * 两类必须分开，否则会把「还没读到」当成「确实没有」：
+ *
+ * - **供给面为空或明显偏少** → 很可能只是**慢半拍**，此时「查不到归属」是
+ *   **不确定**，不能当成事实 → 判为未就绪（继续等）。
+ * - **供给面有内容，却仍查不到某个 id 的归属** → 那这个 id 就是**真没归属**，
+ *   是事实 → 允许推（展示名 `CPA · …` 是对的）。
+ *
+ * 判据的形状（**保守**）：只看「供给面非空」这一个条件。
+ * 不试图猜「应该有几个渠道才够」—— 那会引入第二个会漂的事实。
+ * 代价是供给面「部分到」时可能多等一轮，而多等的代价远小于推一份错清单。
+ *
+ * ⚠️ **跳过的渠道不算「供给面为空」**：某渠道永久失败被跳过时，它名下的模型
+ * 就是查不到归属 —— 那是**已知残缺**，不是「还没读到」。所以只要还有**别的**
+ * 渠道读到了内容，就认为这一轮可信（残缺由 {@link ReadySnapshot.skipped} 显式带出）。
  *
  * @returns `true` = 可以推；`false` = 还没就绪，调用方应继续等或回推上一份。
  */
@@ -998,8 +1139,20 @@ export function agreeOnOwnership(
   catalog: { data?: unknown[] },
   channels: Readonly<Record<string, readonly string[]>>,
 ): boolean {
-  const { ids, resolve } = catalogOwnership(catalog, channels)
-  return ids.some((id) => resolve(id) !== undefined)
+  const ids = catalogIds(catalog);
+  if (ids.length === 0) return false;
+
+  /**
+   * 供给面是否「有内容」。至少要有一个模型 —— 一个都没有说明这一轮
+   * `auth-files/models` 全是空读（CPA 刚起、凭据还在分批加载）。
+   */
+  const supplyCount = Object.values(channels).reduce(
+    (sum, list) => sum + list.length,
+    0,
+  );
+  if (supplyCount === 0) return false;
+
+  return true;
 }
 
 /**
@@ -1015,7 +1168,7 @@ export function agreeOnOwnership(
  * 所以给一个**短**预算（1s 内 3 轮：250 + 500），够覆盖「慢半拍」，
  * 又不会把「真的读不到」拖成假死。**不许**调成 0 —— 那就是本批要修的那个洞。
  */
-const SYNC_RETRY_BUDGET_MS = 750
+const SYNC_RETRY_BUDGET_MS = 750;
 
 /**
  * 读一份**就绪**的快照：两个目录都读到，且归属已经算得出来。
@@ -1049,44 +1202,52 @@ const SYNC_RETRY_BUDGET_MS = 750
  */
 export async function readReadySnapshot(
   deps: RouteRegistryDeps,
-): Promise<{ ok: true; snapshot: ReadySnapshot } | { ok: false; reason: ReadyFailure }> {
-  const clock = deps.clock ?? systemClock
-  if (!(await deps.runtime.status()).running) return { ok: false, reason: 'idle' }
+): Promise<
+  { ok: true; snapshot: ReadySnapshot } | { ok: false; reason: ReadyFailure }
+> {
+  const clock = deps.clock ?? systemClock;
+  if (!(await deps.runtime.status()).running)
+    return { ok: false, reason: "idle" };
 
-  const deadline = clock.now() + SYNC_RETRY_BUDGET_MS
-  let delayMs = 250
+  const deadline = clock.now() + SYNC_RETRY_BUDGET_MS;
+  let delayMs = 250;
   for (;;) {
-    const apiKey = (await deps.resolveApiKey()).trim()
-    if (apiKey === '') return { ok: false, reason: 'no-api-key' }
-
-    const read = await readChannelModels(deps).catch(() => undefined)
-    if (read === undefined) return { ok: false, reason: 'channel-read-failed' }
+    const read = await readChannelModels(deps).catch(() => undefined);
+    if (read === undefined) return { ok: false, reason: "channel-read-failed" };
 
     /** 永久失败 → 跳过该渠道，带着 `skipped` 继续；暂时失败 → 等。 */
-    const transient = read.failures.filter((f) => f.kind === 'transient')
-    const skipped = read.failures.filter((f) => f.kind === 'permanent')
+    const transient = read.failures.filter((f) => f.kind === "transient");
+    const skipped = read.failures.filter((f) => f.kind === "permanent");
     if (transient.length > 0) {
       // 暂时读不到：退避后再来一轮（凭据可能正在加载）
-      if (clock.now() >= deadline) return { ok: false, reason: 'channel-read-incomplete' }
-      await clock.sleep(delayMs)
-      delayMs = Math.min(delayMs * 2, 4000)
-      continue
+      if (clock.now() >= deadline)
+        return { ok: false, reason: "channel-read-incomplete" };
+      await clock.sleep(delayMs);
+      delayMs = Math.min(delayMs * 2, 4000);
+      continue;
     }
 
-    const catalog = await pollStableCatalog(deps, apiKey)
-    if (catalog === undefined) return { ok: false, reason: 'catalog-unavailable' }
+    const catalog = await readStableCatalog(deps);
+    if (catalog === undefined)
+      return { ok: false, reason: "catalog-unavailable" };
 
     if (agreeOnOwnership(catalog, read.byChannel)) {
       return {
         ok: true,
-        snapshot: { catalog, channels: read.byChannel, skipped, dropped: read.dropped },
-      }
+        snapshot: {
+          catalog,
+          channels: read.byChannel,
+          skipped,
+          dropped: read.dropped,
+        },
+      };
     }
 
     // 不同步 = 慢半拍：退避后再读一轮
-    if (clock.now() >= deadline) return { ok: false, reason: 'ownership-unsynced' }
-    await clock.sleep(delayMs)
-    delayMs = Math.min(delayMs * 2, 4000)
+    if (clock.now() >= deadline)
+      return { ok: false, reason: "ownership-unsynced" };
+    await clock.sleep(delayMs);
+    delayMs = Math.min(delayMs * 2, 4000);
   }
 }
 
@@ -1103,7 +1264,7 @@ export async function readReadySnapshot(
  * 只是它现在不需要别名了。
  */
 function guardKeyOf(id: string, channel: string): string {
-  return `${channel}\u0000${stripChannelPrefix(id)}`
+  return `${channel}\u0000${stripChannelPrefix(id)}`;
 }
 
 /**
@@ -1147,16 +1308,19 @@ function guardKeyOf(id: string, channel: string): string {
  * @returns 被拦下的行 id；**空数组 = 放行**。
  */
 export function shrunkRows(
-  previous: { readonly ids: readonly string[]; readonly channelOf: ReadonlyMap<string, string> },
+  previous: {
+    readonly ids: readonly string[];
+    readonly channelOf: ReadonlyMap<string, string>;
+  },
   next: readonly string[],
   nextChannelOf: ReadonlyMap<string, string>,
   allowedChannels: ReadonlySet<string>,
   isHidden?: ((channel: string, bare: string) => boolean) | undefined,
 ): string[] {
-  const have = new Set<string>()
+  const have = new Set<string>();
   for (const id of next) {
-    const channel = nextChannelOf.get(id)
-    if (channel !== undefined) have.add(guardKeyOf(id, channel))
+    const channel = nextChannelOf.get(id);
+    if (channel !== undefined) have.add(guardKeyOf(id, channel));
   }
   /**
    * 认不出归属的旧行（老缓存）只能用**行 id 本身**比。
@@ -1164,25 +1328,25 @@ export function shrunkRows(
    * ⚠️ 这里必须先判「还在不在」：`dfmodel` 这类裸名行没变，只是基线认不出它的
    * 渠道 —— 一律当缩水会把**每一次启动**都拦下（而它其实一个字都没少）。
    */
-  const nextIds = new Set(next)
-  const blocked: string[] = []
+  const nextIds = new Set(next);
+  const blocked: string[] = [];
   for (const id of previous.ids) {
-    const channel = previous.channelOf.get(id)
+    const channel = previous.channelOf.get(id);
     if (channel === undefined) {
-      if (!nextIds.has(id)) blocked.push(id)
-      continue
+      if (!nextIds.has(id)) blocked.push(id);
+      continue;
     }
-    if (have.has(guardKeyOf(id, channel))) continue
-    if (allowedChannels.has(channel)) continue
+    if (have.has(guardKeyOf(id, channel))) continue;
+    if (allowedChannels.has(channel)) continue;
     /**
      * ⚠️ **用户藏掉的行也放行**：裸名从行 id 剥前缀得到（与 `guardKeyOf` 同一个
      * 口径），所以别名形态（`wb/glm-4.6`）与裸名（`glm-4.6`）都能对上 ——
      * 用行 id 直接比会漏掉带别名的那一半。
      */
-    if (isHidden?.(channel, stripChannelPrefix(id)) === true) continue
-    blocked.push(id)
+    if (isHidden?.(channel, stripChannelPrefix(id)) === true) continue;
+    blocked.push(id);
   }
-  return blocked
+  return blocked;
 }
 
 /**
@@ -1192,7 +1356,7 @@ export function shrunkRows(
  * 与 {@link RouteRefresher.candidatesOf} 让调用方能在需要时问它别的事。
  */
 export interface RouteRefresher {
-  (trigger?: string): Promise<SyncResult>
+  (trigger?: string): Promise<SyncResult>;
   /**
    * 等**当前**正在跑的重读链收场；没有链在跑时立刻返回。
    *
@@ -1200,7 +1364,7 @@ export interface RouteRefresher {
    * 于是「重读之后到底推了哪一份」没法只 `await refresh()` 就断言 ——
    * 判据只能靠 `tick()` 猜时间，那就是**不稳定的判据**。
    */
-  settled(): Promise<void>
+  settled(): Promise<void>;
   /**
    * 某个渠道**现在会被推送的全部行**（**不含隐藏过滤**）—— 面板的勾选清单用它。
    *
@@ -1215,15 +1379,15 @@ export interface RouteRefresher {
    * 所以勾选清单的来源必须是**推送侧同一份数据、同一个键**：这里是那一份。
    * 空数组 = 还没有成功算过一轮（调用方按「还不知道」处理，别当成「没有模型」）。
    */
-  candidatesOf(channel: string): readonly CandidateRow[]
+  candidatesOf(channel: string): readonly CandidateRow[];
 }
 
 /** 一个「会被推送」的候选行（面板勾选清单要的形态）。 */
 export interface CandidateRow {
   /** 行列 id（推给宿主的那个，可能带别名）。 */
-  readonly id: string
+  readonly id: string;
   /** 裸名 —— **隐藏表的键**，也是面板提交回来的东西。 */
-  readonly bare: string
+  readonly bare: string;
   /**
    * 展示名 —— **与推给选择器的 `name` 逐字相同**（`glm-5.3`，即裸名）。
    *
@@ -1231,12 +1395,12 @@ export interface CandidateRow {
    * 每一行都显示「WorkBuddy」，几十行长得一模一样，用户分不清在勾哪个模型 ——
    * 零报错。两侧同源见 {@link displayNameOf}。
    */
-  readonly label: string
+  readonly label: string;
 }
 
 /** 进程内流传的候选行：比交出去的多一个渠道（分组要用）。 */
 interface RowCandidate extends CandidateRow {
-  readonly channel: string
+  readonly channel: string;
 }
 
 /** 同一（渠道, 裸名）的几行里谁更该留下（负数 = `a` 更该留）。 */
@@ -1245,15 +1409,19 @@ function preferRow(
   b: { id: string; bare: string; channel: string },
 ): number {
   /** 我们自己的别名形态最优先：它是写进 CPA 配置的那一份（稳定、可预期）。 */
-  const rankOf = (row: { id: string; bare: string; channel: string }): number => {
-    if (row.id === aliasFor(row.bare, row.channel)) return 0
-    if (!row.id.includes('/')) return 1
-    return 2
-  }
-  const ra = rankOf(a)
-  const rb = rankOf(b)
-  if (ra !== rb) return ra - rb
-  return a.id.localeCompare(b.id)
+  const rankOf = (row: {
+    id: string;
+    bare: string;
+    channel: string;
+  }): number => {
+    if (row.id === aliasFor(row.bare, row.channel)) return 0;
+    if (!row.id.includes("/")) return 1;
+    return 2;
+  };
+  const ra = rankOf(a);
+  const rb = rankOf(b);
+  if (ra !== rb) return ra - rb;
+  return a.id.localeCompare(b.id);
 }
 
 /**
@@ -1263,16 +1431,18 @@ function preferRow(
  * 而认不出归属的行本来也不会出现在任何渠道的页签下
  * （`buildCpaRouteProfile` 对它们同样不产出行，见那里的注释）。
  */
-function groupCandidates(rows: readonly RowCandidate[]): Map<string, CandidateRow[]> {
-  const grouped = new Map<string, CandidateRow[]>()
+function groupCandidates(
+  rows: readonly RowCandidate[],
+): Map<string, CandidateRow[]> {
+  const grouped = new Map<string, CandidateRow[]>();
   for (const row of rows) {
-    if (row.channel === '') continue
-    const list = grouped.get(row.channel)
-    const item: CandidateRow = { id: row.id, bare: row.bare, label: row.label }
-    if (list === undefined) grouped.set(row.channel, [item])
-    else list.push(item)
+    if (row.channel === "") continue;
+    const list = grouped.get(row.channel);
+    const item: CandidateRow = { id: row.id, bare: row.bare, label: row.label };
+    if (list === undefined) grouped.set(row.channel, [item]);
+    else list.push(item);
   }
-  return grouped
+  return grouped;
 }
 
 /**
@@ -1283,18 +1453,23 @@ function groupCandidates(rows: readonly RowCandidate[]): Map<string, CandidateRo
  */
 interface GoodSnapshot {
   /** 按渠道分好组的清单（每个有模型的渠道一组）—— 推送时整组落成 `providers.<id>`。 */
-  readonly groups: readonly ChannelGroupProfile[]
-  readonly channelOf: ReadonlyMap<string, string>
+  readonly groups: readonly ChannelGroupProfile[];
+  readonly channelOf: ReadonlyMap<string, string>;
 }
 
 /** 一份快照里**所有组**的行数（日志与「清单条数」这类对外读数用）。 */
 function modelCountOf(snapshot: GoodSnapshot): number {
-  return snapshot.groups.reduce((sum, group) => sum + group.profile.models.length, 0)
+  return snapshot.groups.reduce(
+    (sum, group) => sum + group.profile.models.length,
+    0,
+  );
 }
 
 /** 一份快照里**所有组**的行 id（目录护栏比较用）。 */
 function modelIdsOf(snapshot: GoodSnapshot): string[] {
-  return snapshot.groups.flatMap((group) => group.profile.models.map((model) => model.id))
+  return snapshot.groups.flatMap((group) =>
+    group.profile.models.map((model) => model.id),
+  );
 }
 
 /**
@@ -1308,7 +1483,7 @@ function modelIdsOf(snapshot: GoodSnapshot): string[] {
  * 这条口径反过来。这里能成立，是因为它**由迹象触发**（本轮读到了残缺）、
  * **次数有上限**、且**不常驻** —— 三条缺一不可。
  */
-const RETRY_DELAYS_MS = [2000, 5000, 15000, 30000] as const
+const RETRY_DELAYS_MS = [2000, 5000, 15000, 30000] as const;
 
 /**
  * 只有**会改 CPA 模型注册表**的时机才排重读。
@@ -1323,7 +1498,7 @@ const RETRY_DELAYS_MS = [2000, 5000, 15000, 30000] as const
  * ⚠️ 别把 `config-reload` 加进来：它**每次设置写入**都会到，
  * 挂上它就是无脑轮询 —— 与「由迹象触发」直接矛盾。
  */
-const RETRYABLE_TRIGGERS = new Set(['boot', 'setup', 'oauth'])
+const RETRYABLE_TRIGGERS = new Set(["boot", "setup", "oauth"]);
 
 /**
  * 挂载路由注册表：注入 loader、订阅宿主重载事件，返回一个幂等的刷新函数。
@@ -1336,11 +1511,11 @@ export function attachRouteRegistry(
   host: RouteRegistryHost,
   deps: RouteRegistryDeps,
 ): RouteRefresher {
-  const clock = deps.clock ?? systemClock
-  let loaderRef: LoaderLike | undefined
-  host.inject(['loader'], (scope) => {
-    loaderRef = (scope as { loader?: LoaderLike }).loader
-  })
+  const clock = deps.clock ?? systemClock;
+  let loaderRef: LoaderLike | undefined;
+  host.inject(["loader"], (scope) => {
+    loaderRef = (scope as { loader?: LoaderLike }).loader;
+  });
 
   /**
    * 最近一次**成功推上去**的清单 + 推清单的序号。
@@ -1368,17 +1543,17 @@ export function attachRouteRegistry(
    * 目录护栏靠它按渠道放行。那张表**不写盘**：从磁盘缓存恢复的这一份没有它，
    * 于是护栏对恢复来的基线走保守路径（认不出归属 = 按缩水处理）。
    */
-  let lastGood: GoodSnapshot | undefined
-  let lastGoodSeq = 0
-  let pushedSeq = 0
-  let computeSeq = 0
+  let lastGood: GoodSnapshot | undefined;
+  let lastGoodSeq = 0;
+  let pushedSeq = 0;
+  let computeSeq = 0;
   /**
    * 最近一轮算出来的**候选行**（按渠道分组）—— 面板勾选清单读它。
    *
    * ⚠️ **只在算成功时更新**：读残了还留着上一轮的清单，面板至少还能显示
    * 「上次知道的那些」，而不是空列表（空列表会让用户以为「一个模型都没有」）。
    */
-  let candidates: ReadonlyMap<string, readonly CandidateRow[]> = new Map()
+  let candidates: ReadonlyMap<string, readonly CandidateRow[]> = new Map();
 
   /**
    * 被护栏拦下的那一份 + 它的序号 —— **等重试用完就放行它**。
@@ -1390,7 +1565,8 @@ export function attachRouteRegistry(
    * ⚠️ 每一轮重读都会覆盖它（留**最新**那份），所以放行的是最后一次读到的，
    * 不是第一次的。
    */
-  let pendingShrink: { snapshot: GoodSnapshot; seq: number; writeCache: boolean } | undefined
+  let pendingShrink:
+    { snapshot: GoodSnapshot; seq: number; writeCache: boolean } | undefined;
 
   /**
    * 正在跑的重读链。`undefined` = 没有链。
@@ -1399,18 +1575,18 @@ export function attachRouteRegistry(
    * 那个触发照常读一轮（它的结果仍然参与裁决），但**不许再排一条链** ——
    * 否则每次设置写入都会叠一条 52 秒的链。
    */
-  let chainPromise: Promise<void> | undefined
+  let chainPromise: Promise<void> | undefined;
 
   /** inject 是异步解析的，boot 可能先跑到这里 —— 最多等 10 秒。 */
   const findEntry = async (): Promise<LoaderEntryLike | undefined> => {
-    const deadline = clock.now() + 10000
+    const deadline = clock.now() + 10000;
     while (loaderRef === undefined && clock.now() < deadline) {
-      await clock.sleep(250)
+      await clock.sleep(250);
     }
     return [...(loaderRef?.entries() ?? [])].find(
-      (candidate) => candidate.options.name === '@deepseek-ai/dsh-llm-pi-ai',
-    )
-  }
+      (candidate) => candidate.options.name === "@deepseek-ai/dsh-llm-pi-ai",
+    );
+  };
 
   /**
    * 把一份清单写回 `llm-pi-ai` 条目 —— **零 CPA 读**，快路径与慢路径共用。
@@ -1425,9 +1601,9 @@ export function attachRouteRegistry(
     seq: number,
     trigger: string,
   ): Promise<SyncResult> => {
-    const groups = snapshot.groups
-    const total = modelCountOf(snapshot)
-    const entry = await findEntry()
+    const groups = snapshot.groups;
+    const total = modelCountOf(snapshot);
+    const entry = await findEntry();
 
     /**
      * ⚠️ **序号要判在「等到条目之后」**（2026-10-07）。
@@ -1441,19 +1617,22 @@ export function attachRouteRegistry(
      */
     if (seq < pushedSeq) {
       deps.logger?.info?.(
-        'cpa-panel: 旧清单不覆盖新清单（%s: seq %d < %d）',
+        "cpa-panel: 旧清单不覆盖新清单（%s: seq %d < %d）",
         trigger,
         seq,
         pushedSeq,
-      )
-      return { ok: true, models: total, reason: 'superseded' }
+      );
+      return { ok: true, models: total, reason: "superseded" };
     }
-    if (loaderRef === undefined) return { ok: false, reason: 'loader-unavailable' }
+    if (loaderRef === undefined)
+      return { ok: false, reason: "loader-unavailable" };
     if (entry === undefined || entry.fiber === undefined) {
-      return { ok: false, reason: 'llm-pi-ai-not-loaded' }
+      return { ok: false, reason: "llm-pi-ai-not-loaded" };
     }
-    const current = (entry.options.config ?? {}) as Record<string, unknown>
-    const providers = { ...((current.providers as Record<string, unknown>) ?? {}) }
+    const current = (entry.options.config ?? {}) as Record<string, unknown>;
+    const providers = {
+      ...((current.providers as Record<string, unknown>) ?? {}),
+    };
     /**
      * ⚠️ **先清掉「我们的」旧键，再写新的**（2026-10-12 拆分组）。
      *
@@ -1468,9 +1647,10 @@ export function attachRouteRegistry(
      * 整体覆盖别人 = 静默打断别人。
      */
     for (const key of Object.keys(providers)) {
-      if (key === LEGACY_PROVIDER_ID || key.startsWith(`${PROVIDER_PREFIX}-`)) delete providers[key]
+      if (key === LEGACY_PROVIDER_ID || key.startsWith(`${PROVIDER_PREFIX}-`))
+        delete providers[key];
     }
-    for (const group of groups) providers[group.id] = group.profile
+    for (const group of groups) providers[group.id] = group.profile;
     /**
      * ⚠️⚠️ **不许为「本轮没有模型」的渠道补一行空骨架**（2026-10-19 血泪）。
      *
@@ -1487,23 +1667,29 @@ export function attachRouteRegistry(
      * 「别让清单变空」那一侧下手（用户把某渠道模型全藏掉时给出提示）。
      */
     try {
-      await entry.update({ config: { ...current, providers } })
+      await entry.update({ config: { ...current, providers } });
     } catch (error) {
-      deps.logger?.warn?.('cpa-panel: push model routes failed (%s): %o', trigger, error)
-      return { ok: false, reason: 'push-failed' }
+      deps.logger?.warn?.(
+        "cpa-panel: push model routes failed (%s): %o",
+        trigger,
+        error,
+      );
+      return { ok: false, reason: "push-failed" };
     }
-    lastGood = snapshot
-    lastGoodSeq = seq
-    pushedSeq = seq
+    lastGood = snapshot;
+    lastGoodSeq = seq;
+    pushedSeq = seq;
     deps.logger?.info?.(
-      'cpa-panel: model routes %s: %d 组 / %d models（%s）',
+      "cpa-panel: model routes %s: %d 组 / %d models（%s）",
       trigger,
       groups.length,
       total,
-      groups.map((group) => `${group.id}:${String(group.profile.models.length)}`).join(' '),
-    )
-    return { ok: true, models: total }
-  }
+      groups
+        .map((group) => `${group.id}:${String(group.profile.models.length)}`)
+        .join(" "),
+    );
+    return { ok: true, models: total };
+  };
 
   /**
    * **装配即推**：插件挂上来的这一刻，就把磁盘缓存里那份完整清单推给宿主。
@@ -1536,7 +1722,7 @@ export function attachRouteRegistry(
    * 而这里是它唯一的「启动来源」。形状校验（非空 / 形状 / 版本 / 端口）在
    * {@link readCachedRoutes} 里，坏缓存进不来。
    */
-  const restored = readCachedRoutes(deps.gateway.port)
+  const restored = readCachedRoutes(deps.gateway.port);
   if (restored !== undefined) {
     /**
      * ⚠️ `channelOf` **从缓存里读回**（2026-10-07）。它决定护栏对这份基线
@@ -1554,21 +1740,21 @@ export function attachRouteRegistry(
     const restoredSnapshot: GoodSnapshot = {
       groups: restored.groups as readonly ChannelGroupProfile[],
       channelOf: restored.channelOf,
-    }
-    lastGood = restoredSnapshot
+    };
+    lastGood = restoredSnapshot;
     deps.logger?.info?.(
-      'cpa-panel: 启动用磁盘缓存清单（%d 组 / %d models，存于 %s）',
+      "cpa-panel: 启动用磁盘缓存清单（%d 组 / %d models，存于 %s）",
       restoredSnapshot.groups.length,
       modelCountOf(restoredSnapshot),
       restored.savedAt,
-    )
-    void pushProfile(restoredSnapshot, lastGoodSeq, 'boot:cache')
+    );
+    void pushProfile(restoredSnapshot, lastGoodSeq, "boot:cache")
       .then((result) => {
-        deps.logger?.info?.('cpa-panel: 装配即推缓存清单 → %o', result)
+        deps.logger?.info?.("cpa-panel: 装配即推缓存清单 → %o", result);
       })
       .catch((error: unknown) => {
-        deps.logger?.warn?.('cpa-panel: 装配即推缓存清单失败: %o', error)
-      })
+        deps.logger?.warn?.("cpa-panel: 装配即推缓存清单失败: %o", error);
+      });
   }
 
   /**
@@ -1580,50 +1766,97 @@ export function attachRouteRegistry(
    * 为什么不是「先把手里的读数推上去」：半截读数里同名模型会退化成裸名，
    * 目录里那一项当场变样、用户选中的标识失效，而报错只有一句 4xx。
    */
-  const degrade = async (trigger: string, reason: string): Promise<SyncResult> => {
-    const cached = lastGood
+  const degrade = async (
+    trigger: string,
+    reason: string,
+  ): Promise<SyncResult> => {
+    const cached = lastGood;
     if (cached === undefined) {
-      if (reason === 'idle') {
-        deps.logger?.info?.('cpa-panel: model routes %s: CPA 未运行，无历史清单 → 保持空', trigger)
-        return { ok: true, models: 0, reason }
+      if (reason === "idle") {
+        deps.logger?.info?.(
+          "cpa-panel: model routes %s: CPA 未运行，无历史清单 → 保持空",
+          trigger,
+        );
+        return { ok: true, models: 0, reason };
       }
       deps.logger?.warn?.(
-        'cpa-panel: model routes %s: 未取到完整清单（%s），无历史清单 → 保持空',
+        "cpa-panel: model routes %s: 未取到完整清单（%s），无历史清单 → 保持空",
         trigger,
         reason,
-      )
-      return { ok: false, models: 0, reason }
+      );
+      return { ok: false, models: 0, reason };
     }
     deps.logger?.warn?.(
-      'cpa-panel: model routes %s: 未取到完整清单（%s），回推上一份（%d 组 / %d models）',
+      "cpa-panel: model routes %s: 未取到完整清单（%s），回推上一份（%d 组 / %d models）",
       trigger,
       reason,
       cached.groups.length,
       modelCountOf(cached),
-    )
-    const pushed = await pushProfile(cached, lastGoodSeq, `${trigger}:stale`)
+    );
+    const pushed = await pushProfile(cached, lastGoodSeq, `${trigger}:stale`);
     return {
       ok: pushed.ok,
       models: modelCountOf(cached),
       reason: pushed.ok ? reason : (pushed.reason ?? reason),
       stale: true,
-    }
-  }
+    };
+  };
 
   /**
    * 由**已就绪的快照**算一份清单（纯计算，不再读任何东西）。
    *
+   * ⚠️ **别名表在这里才建**（不在 `refresh` 里）：识别别名要用**目录里的实际 id**
+   * —— 别名是写进 CPA 配置的持久状态，上游供给面一变就不再重名，
+   * 只看重叠会认不出自己写过的别名（2026-10-06 双重前缀）。
+   * 所以顺序必须是「先读目录 → 再建表」。
+   *
    * **本函数不读 CPA**：读全部收进 {@link readReadySnapshot}，
    * 于是「读到的两份数据是否互相自洽」在唯一一处裁决 —— 见 {@link agreeOnOwnership}。
    */
-  const buildProfileFrom = (trigger: string, snapshot: ReadySnapshot): ProfileOutcome => {
+  const buildProfileFrom = (
+    trigger: string,
+    snapshot: ReadySnapshot,
+  ):
+    | {
+        groups: readonly ChannelGroupProfile[];
+        channelOf: ReadonlyMap<string, string>;
+        aliases: AliasTable;
+        candidates: readonly RowCandidate[];
+      }
+    | { reason: string } => {
     try {
-      return buildCpaRouteProfile(snapshot, deps)
+      const { catalog, channels } = snapshot;
+      const ids = catalogIds(catalog);
+      const aliases = aliasTableOf(channels, ids);
+      const built = buildCpaRouteProfile(catalog, channels, aliases, deps);
+      return {
+        groups: built.groups,
+        channelOf: built.channelOf,
+        aliases,
+        candidates: built.candidates,
+      };
     } catch (error) {
-      deps.logger?.warn?.('cpa-panel: build model routes failed (%s): %o', trigger, error)
-      return { reason: 'catalog-unavailable' }
+      /**
+       * ⚠️ **用户全藏了不算「读失败」**（2026-10-13）：那个状态下重试、退避、
+       * 重读链全是白跑（重试一百次还是全藏），而用户看到的是「面板一直在刷新」。
+       * 所以单独给它一个 reason，由调用方按「用户的选择」处理 —— 不排重读链、不报错。
+       */
+      if (error instanceof HiddenAllModelsError) {
+        deps.logger?.info?.(
+          "cpa-panel: 所有模型都被用户隐藏了（%s，共 %d 行）→ 不推任何模型",
+          trigger,
+          error.hiddenCount,
+        );
+        return { reason: "all-models-hidden" };
+      }
+      deps.logger?.warn?.(
+        "cpa-panel: build model routes failed (%s): %o",
+        trigger,
+        error,
+      );
+      return { reason: "catalog-unavailable" };
     }
-  }
+  };
 
   /**
    * **一轮**：快路径 → 读 → 算 → 目录护栏 → 写别名 / 写盘 → 推。
@@ -1634,11 +1867,11 @@ export function attachRouteRegistry(
   const runRound = async (
     trigger: string,
   ): Promise<{
-    result: SyncResult
-    verdict: 'accepted' | 'blocked' | 'unavailable'
+    result: SyncResult;
+    verdict: "accepted" | "blocked" | "unavailable";
   }> => {
     /** 序号在**读之前**取：慢读算出来的清单不许盖掉后来的新清单。 */
-    const seq = ++computeSeq
+    const seq = ++computeSeq;
 
     /**
      * **快路径**：先把手上这份清单零读推回去，再去读目录核对。
@@ -1652,17 +1885,23 @@ export function attachRouteRegistry(
      * 标记成「最新」，随后慢路径算出来的清单反而被序号挡掉。
      */
     if (lastGood !== undefined) {
-      const previous = lastGood
+      const previous = lastGood;
       void (async () => {
-        const quick = await pushProfile(previous, lastGoodSeq, `${trigger}:fast`)
+        const quick = await pushProfile(
+          previous,
+          lastGoodSeq,
+          `${trigger}:fast`,
+        );
         deps.logger?.info?.(
-          'cpa-panel: 快路径推回（%s）：%s',
+          "cpa-panel: 快路径推回（%s）：%s",
           trigger,
-          quick.ok ? `${String(quick.models ?? 0)} models` : (quick.reason ?? 'failed'),
-        )
+          quick.ok
+            ? `${String(quick.models ?? 0)} models`
+            : (quick.reason ?? "failed"),
+        );
       })().catch((error: unknown) => {
-        deps.logger?.warn?.('cpa-panel: 快路径失败（%s）: %o', trigger, error)
-      })
+        deps.logger?.warn?.("cpa-panel: 快路径失败（%s）: %o", trigger, error);
+      });
     }
 
     /**
@@ -1673,24 +1912,16 @@ export function attachRouteRegistry(
      * 推出 `CPA · xxx` 的成因（2026-10-06 实机两次症状同根）。
      * 读不全就什么都不推：`degrade` 会回推上一份成功清单，没有历史则保持空。
      */
-    const ready = await readReadySnapshot(deps)
+    const ready = await readReadySnapshot(deps);
     if (!ready.ok) {
-      return { result: await degrade(trigger, ready.reason), verdict: 'unavailable' }
+      return {
+        result: await degrade(trigger, ready.reason),
+        verdict: "unavailable",
+      };
     }
 
-    const outcome = buildProfileFrom(trigger, ready.snapshot)
-    if (!('candidates' in outcome)) {
-      return { result: await degrade(trigger, outcome.reason), verdict: 'unavailable' }
-    }
-
-    /**
-     * 候选行在这里落地（**过滤之前**的那批，见 {@link RouteRefresher.candidatesOf}）。
-     *
-     * ⚠️ 放在护栏**之前**：护栏拦下这一轮只说明「不敢推清单」，与「用户能勾哪些模型」
-     * 无关 —— 放在后面的话，一次被拦就顺带把候选行也冻住了，面板会显示旧清单。
-     */
-    candidates = groupCandidates(outcome.candidates)
-    if (!('groups' in outcome)) {
+    const outcome = buildProfileFrom(trigger, ready.snapshot);
+    if (!("groups" in outcome)) {
       /**
        * ⚠️ **「用户全藏了」与「读不到」必须分开处置**（2026-10-13）：
        * 前者重试一百次也还是全藏 —— 排重读链只会让面板一直转；
@@ -1698,17 +1929,32 @@ export function attachRouteRegistry(
        * （那样用户勾了「全藏」，选择器里照旧有模型）。
        * 所以这里**推一份空清单**（撤下我们那几个 provider）并正常收场。
        */
-      deps.logger?.info?.(
-        'cpa-panel: 所有模型都被用户隐藏了（%s，共 %d 行）→ 不推任何模型',
-        trigger,
-        outcome.candidates.length,
-      )
-      pendingShrink = undefined
-      const cleared = await pushProfile({ groups: [], channelOf: new Map() }, seq, trigger)
-      return { result: cleared, verdict: 'accepted' }
+      if (outcome.reason === "all-models-hidden") {
+        const cleared = await pushProfile(
+          { groups: [], channelOf: new Map() },
+          seq,
+          trigger,
+        );
+        return { result: cleared, verdict: "accepted" };
+      }
+      return {
+        result: await degrade(trigger, outcome.reason),
+        verdict: "unavailable",
+      };
     }
 
-    const built: GoodSnapshot = { groups: outcome.groups, channelOf: outcome.channelOf }
+    const built: GoodSnapshot = {
+      groups: outcome.groups,
+      channelOf: outcome.channelOf,
+    };
+
+    /**
+     * 候选行在这里落地（**过滤之前**的那批，见 {@link RouteRefresher.candidatesOf}）。
+     *
+     * ⚠️ 放在护栏**之前**：护栏拦下这一轮只说明「不敢推清单」，与「用户能勾哪些模型」
+     * 无关 —— 放在后面的话，一次被拦就顺带把候选行也冻住了，面板会显示旧清单。
+     */
+    candidates = groupCandidates(outcome.candidates);
 
     /**
      * ## 目录护栏：**写盘与推送之前**的最后一道闸
@@ -1727,11 +1973,11 @@ export function attachRouteRegistry(
      * 永久卡在旧清单上。
      */
     if (lastGood !== undefined) {
-      const previous = lastGood
+      const previous = lastGood;
       const allowedChannels = new Set<string>([
         ...ready.snapshot.skipped.map((f) => f.provider),
         ...ready.snapshot.dropped.map((d) => d.provider),
-      ])
+      ]);
       const blocked = shrunkRows(
         { ids: modelIdsOf(previous), channelOf: previous.channelOf },
         modelIdsOf(built),
@@ -1743,7 +1989,7 @@ export function attachRouteRegistry(
          * 用户看到的是「勾了完全没反应」，而保存本身是成功的）。
          */
         deps.isHiddenModel,
-      )
+      );
       if (blocked.length > 0) {
         /**
          * 记下来等**重试用完就放行** —— 见 `runRetryChain` 与 `pendingShrink`。
@@ -1754,23 +2000,29 @@ export function attachRouteRegistry(
           snapshot: built,
           seq,
           writeCache: ready.snapshot.skipped.length === 0,
-        }
+        };
         deps.logger?.warn?.(
-          'cpa-panel: 目录护栏拦下这一轮（%s）：比上一份少 %d 行（%s）→ 不写盘、继续用上一份',
+          "cpa-panel: 目录护栏拦下这一轮（%s）：比上一份少 %d 行（%s）→ 不写盘、继续用上一份",
           trigger,
           blocked.length,
-          blocked.slice(0, 3).join(','),
-        )
-        const pushed = await pushProfile(previous, lastGoodSeq, `${trigger}:guarded`)
+          blocked.slice(0, 3).join(","),
+        );
+        const pushed = await pushProfile(
+          previous,
+          lastGoodSeq,
+          `${trigger}:guarded`,
+        );
         return {
           result: {
             ok: pushed.ok,
             models: modelCountOf(previous),
-            reason: pushed.ok ? 'catalog-shrunk' : (pushed.reason ?? 'catalog-shrunk'),
+            reason: pushed.ok
+              ? "catalog-shrunk"
+              : (pushed.reason ?? "catalog-shrunk"),
             stale: true,
           },
-          verdict: 'blocked',
-        }
+          verdict: "blocked",
+        };
       }
     }
 
@@ -1780,7 +2032,7 @@ export function attachRouteRegistry(
      * ⚠️ 必须清：否则重读链跑到最后一轮时，会拿一份**已经被更新的事实取代**
      * 的旧清单去放行。
      */
-    pendingShrink = undefined
+    pendingShrink = undefined;
 
     /**
      * 把别名段补进托管配置。骨架虽已在 bundle patch 里，但同名模型清单
@@ -1798,20 +2050,23 @@ export function attachRouteRegistry(
      */
     if (ready.snapshot.skipped.length > 0) {
       deps.logger?.warn?.(
-        'cpa-panel: %d 个渠道永久读不到（%s）→ 本轮不写别名段（清单照常推）',
+        "cpa-panel: %d 个渠道永久读不到（%s）→ 本轮不写别名段（清单照常推）",
         ready.snapshot.skipped.length,
-        ready.snapshot.skipped.map((f) => f.provider).join(','),
-      )
+        ready.snapshot.skipped.map((f) => f.provider).join(","),
+      );
     } else {
       try {
-        if (Object.keys(outcome.aliases.overlaps).length > 0 && patchModelAlias(outcome.aliases)) {
+        if (
+          Object.keys(outcome.aliases.overlaps).length > 0 &&
+          patchModelAlias(outcome.aliases)
+        ) {
           deps.logger?.info?.(
-            'cpa-panel: model aliases written (%s models)',
+            "cpa-panel: model aliases written (%s models)",
             Object.keys(outcome.aliases.overlaps).length,
-          )
+          );
         }
       } catch (error) {
-        deps.logger?.warn?.('cpa-panel: model alias write failed: %o', error)
+        deps.logger?.warn?.("cpa-panel: model alias write failed: %o", error);
       }
     }
 
@@ -1830,7 +2085,7 @@ export function attachRouteRegistry(
      * 代价只是「这次没更新缓存」，下次读全了自然会更新。
      */
     if (ready.snapshot.skipped.length === 0) {
-      writeCachedRoutes(built.groups, deps.gateway.port, built.channelOf)
+      writeCachedRoutes(built.groups, deps.gateway.port, built.channelOf);
       /**
        * ## 顺手体检校准表（2026-11-05）
        *
@@ -1847,22 +2102,27 @@ export function attachRouteRegistry(
        * 它是**附加**能力，坏了最多「新模型继续走兜底」。
        */
       try {
-        const outcome = syncCapsFromCatalog(ready.snapshot.channels)
+        const outcome = syncCapsFromCatalog(ready.snapshot.channels);
         if (outcome.applied.length > 0) {
           deps.logger?.info?.(
-            'cpa-panel: 校准表补了 %d 条窗口（下次推送生效）：%s',
+            "cpa-panel: 校准表补了 %d 条窗口（下次推送生效）：%s",
             outcome.applied.length,
-            outcome.applied.map((row) => `${row.channel}/${row.model}`).join(', '),
-          )
+            outcome.applied
+              .map((row) => `${row.channel}/${row.model}`)
+              .join(", "),
+          );
         }
         if (outcome.report.mismatch.length > 0) {
           deps.logger?.warn?.(
-            'cpa-panel: 校准表与渠道出处不一致 %d 条：%s',
+            "cpa-panel: 校准表与渠道出处不一致 %d 条：%s",
             outcome.report.mismatch.length,
             outcome.report.mismatch
-              .map((row) => `${row.channel}/${row.model} 表=${row.table} 出处=${row.source}`)
-              .join(', '),
-          )
+              .map(
+                (row) =>
+                  `${row.channel}/${row.model} 表=${row.table} 出处=${row.source}`,
+              )
+              .join(", "),
+          );
         }
         /**
          * 看图能力漏标：**只报，不自动补**（`input: ['text','image']` 标错会让
@@ -1870,18 +2130,26 @@ export function attachRouteRegistry(
          */
         if (outcome.imagesToFill.length > 0) {
           deps.logger?.info?.(
-            'cpa-panel: %d 个模型渠道侧支持看图、表里没标（可补 supportsImages: true）：%s',
+            "cpa-panel: %d 个模型渠道侧支持看图、表里没标（可补 supportsImages: true）：%s",
             outcome.imagesToFill.length,
-            outcome.imagesToFill.map((row) => `${row.channel}/${row.model}`).join(', '),
-          )
+            outcome.imagesToFill
+              .map((row) => `${row.channel}/${row.model}`)
+              .join(", "),
+          );
         }
       } catch (error) {
-        deps.logger?.warn?.('cpa-panel: 校准表体检失败（不影响清单）: %o', error)
+        deps.logger?.warn?.(
+          "cpa-panel: 校准表体检失败（不影响清单）: %o",
+          error,
+        );
       }
     }
 
-    return { result: await pushProfile(built, seq, trigger), verdict: 'accepted' }
-  }
+    return {
+      result: await pushProfile(built, seq, trigger),
+      verdict: "accepted",
+    };
+  };
 
   /**
    * ## 有限重读链
@@ -1913,26 +2181,34 @@ export function attachRouteRegistry(
   const runRetryChain = async (trigger: string): Promise<void> => {
     try {
       for (const delayMs of RETRY_DELAYS_MS) {
-        await clock.sleep(delayMs)
-        const round = await runRound(`${trigger}:retry`)
+        await clock.sleep(delayMs);
+        const round = await runRound(`${trigger}:retry`);
         /** 拿到更好的 → 使命结束；读残 / 读失败 → 继续等下一档。 */
-        if (round.verdict === 'accepted') return
+        if (round.verdict === "accepted") return;
       }
-      const pending = pendingShrink
-      if (pending === undefined) return
+      const pending = pendingShrink;
+      if (pending === undefined) return;
       deps.logger?.warn?.(
-        'cpa-panel: 目录护栏重试用完（%s）→ 放行这一份（%d models）',
+        "cpa-panel: 目录护栏重试用完（%s）→ 放行这一份（%d models）",
         trigger,
         modelCountOf(pending.snapshot),
-      )
+      );
       if (pending.writeCache) {
-        writeCachedRoutes(pending.snapshot.groups, deps.gateway.port, pending.snapshot.channelOf)
+        writeCachedRoutes(
+          pending.snapshot.groups,
+          deps.gateway.port,
+          pending.snapshot.channelOf,
+        );
       }
-      await pushProfile(pending.snapshot, pending.seq, `${trigger}:retry-exhausted`)
+      await pushProfile(
+        pending.snapshot,
+        pending.seq,
+        `${trigger}:retry-exhausted`,
+      );
     } finally {
-      pendingShrink = undefined
+      pendingShrink = undefined;
     }
-  }
+  };
 
   /**
    * 对外的那一个刷新入口。
@@ -1941,8 +2217,8 @@ export function attachRouteRegistry(
    * 「重载空窗」与「启动用缓存」）。这里只负责「这一轮被护栏拦下了，
    * 那就按时机决定要不要排一条有限重读链」。
    */
-  const refresh = async (trigger = 'manual'): Promise<SyncResult> => {
-    const round = await runRound(trigger)
+  const refresh = async (trigger = "manual"): Promise<SyncResult> => {
+    const round = await runRound(trigger);
 
     /**
      * ⚠️ **只有会改 CPA 注册表的时机才排链**（见 {@link RETRYABLE_TRIGGERS}）：
@@ -1952,32 +2228,36 @@ export function attachRouteRegistry(
      * 照常读一轮（它的结果照样参与裁决），但不许再叠一条链。
      */
     if (
-      round.verdict === 'blocked' &&
+      round.verdict === "blocked" &&
       RETRYABLE_TRIGGERS.has(trigger) &&
       chainPromise === undefined
     ) {
       deps.logger?.info?.(
-        'cpa-panel: 排有限重读（%s）：%s ms × %d',
+        "cpa-panel: 排有限重读（%s）：%s ms × %d",
         trigger,
-        RETRY_DELAYS_MS.join('/'),
+        RETRY_DELAYS_MS.join("/"),
         RETRY_DELAYS_MS.length,
-      )
+      );
       chainPromise = runRetryChain(trigger)
         .catch((error: unknown) => {
-          deps.logger?.warn?.('cpa-panel: 目录护栏重读链失败（%s）: %o', trigger, error)
+          deps.logger?.warn?.(
+            "cpa-panel: 目录护栏重读链失败（%s）: %o",
+            trigger,
+            error,
+          );
         })
         .finally(() => {
-          chainPromise = undefined
-        })
+          chainPromise = undefined;
+        });
     }
 
-    return round.result
-  }
+    return round.result;
+  };
 
   /** 等当前重读链收场（见 {@link RouteRefresher.settled}）。 */
   const settled = async (): Promise<void> => {
-    while (chainPromise !== undefined) await chainPromise
-  }
+    while (chainPromise !== undefined) await chainPromise;
+  };
 
   /**
    * 订阅宿主重载。`app-boot/config-reload` 在 profile 重建末尾 emit
@@ -1991,14 +2271,14 @@ export function attachRouteRegistry(
    * （2026-10-04 实踩）。现在三条路径各自留日志：
    * 注册、事件到达、重推完成 —— 一次重启 + 切语言就能定性是哪一环断了。
    */
-  const emitter = host as unknown as Partial<EventEmitterLike>
-  if (typeof emitter.on !== 'function') {
+  const emitter = host as unknown as Partial<EventEmitterLike>;
+  if (typeof emitter.on !== "function") {
     // 宁可炸也不要静默退化：取不到 on() 就意味着重载后路由不会恢复，
     // 而那正是本模块存在的理由。
     throw new Error(
-      'cpa-panel: 宿主上下文没有 on()，无法订阅 app-boot/config-reload —— ' +
-        'profile 重载后模型路由不会被恢复。宿主版本不兼容？',
-    )
+      "cpa-panel: 宿主上下文没有 on()，无法订阅 app-boot/config-reload —— " +
+        "profile 重载后模型路由不会被恢复。宿主版本不兼容？",
+    );
   }
   /**
    * **自愈**：我们的 provider 行还在不在？不在就零读推回上一份。
@@ -2029,10 +2309,12 @@ export function attachRouteRegistry(
    */
   const ensureProviders = async (trigger: string): Promise<void> => {
     try {
-      const entry = await findEntry()
-      if (entry === undefined || entry.fiber === undefined) return
-      const current = (entry.options.config ?? {}) as { providers?: Record<string, unknown> }
-      const providers = current.providers ?? {}
+      const entry = await findEntry();
+      if (entry === undefined || entry.fiber === undefined) return;
+      const current = (entry.options.config ?? {}) as {
+        providers?: Record<string, unknown>;
+      };
+      const providers = current.providers ?? {};
       /**
        * 判据要问的是「**本来该在的那些行**还在不在」，所以期望集合取自
        * `lastGood` 的分组，而不是「全部托管渠道」。
@@ -2042,22 +2324,35 @@ export function attachRouteRegistry(
       const expected =
         lastGood === undefined
           ? CHANNEL_IDS.map((channel) => providerIdOf(channel))
-          : lastGood.groups.map((group) => group.id)
+          : lastGood.groups.map((group) => group.id);
       const missing = expected.filter(
         (id): id is string => id !== undefined && providers[id] === undefined,
-      )
-      if (missing.length === 0) return
-      deps.logger?.warn?.('cpa-panel: 我们的 provider 行不见了（%s）: %s → 重推', trigger, missing)
-      const snapshot: GoodSnapshot = lastGood ?? { groups: [], channelOf: new Map() }
-      await pushProfile(snapshot, lastGoodSeq, `${trigger}:ensure`)
+      );
+      if (missing.length === 0) return;
+      deps.logger?.warn?.(
+        "cpa-panel: 我们的 provider 行不见了（%s）: %s → 重推",
+        trigger,
+        missing,
+      );
+      const snapshot: GoodSnapshot = lastGood ?? {
+        groups: [],
+        channelOf: new Map(),
+      };
+      await pushProfile(snapshot, lastGoodSeq, `${trigger}:ensure`);
     } catch (error) {
-      deps.logger?.warn?.('cpa-panel: provider 自愈失败（%s）: %o', trigger, error)
+      deps.logger?.warn?.(
+        "cpa-panel: provider 自愈失败（%s）: %o",
+        trigger,
+        error,
+      );
     }
-  }
+  };
 
-  emitter.on('app-boot/config-reload', () => {
-    const startedAt = clock.now()
-    deps.logger?.info?.('cpa-panel: host config-reload received, repushing models')
+  emitter.on("app-boot/config-reload", () => {
+    const startedAt = clock.now();
+    deps.logger?.info?.(
+      "cpa-panel: host config-reload received, repushing models",
+    );
     /**
      * ⚠️ 快路径**不在这里** —— 它已经在 `refresh` 内部（同一个机制同时服务
      * 「重载空窗」与「启动用缓存」）。这里只负责「记下空窗补了多久」。
@@ -2066,19 +2361,22 @@ export function attachRouteRegistry(
      * 与 `refresh` 里那份**逻辑相同、实现两份** —— 于是给 `boot` 加快路径时
      * 极易只改一处。收进 `refresh` 之后，两个时机共用一套。
      */
-    void refresh('config-reload')
+    void refresh("config-reload")
       .then((result) => {
         deps.logger?.info?.(
-          'cpa-panel: 重载空窗补回（%d ms）与重推完成: %o',
+          "cpa-panel: 重载空窗补回（%d ms）与重推完成: %o",
           clock.now() - startedAt,
           result,
-        )
+        );
       })
       .catch((error: unknown) => {
-        deps.logger?.warn?.('cpa-panel: config-reload repush failed: %o', error)
-      })
-  })
-  deps.logger?.info?.('cpa-panel: subscribed to app-boot/config-reload')
+        deps.logger?.warn?.(
+          "cpa-panel: config-reload repush failed: %o",
+          error,
+        );
+      });
+  });
+  deps.logger?.info?.("cpa-panel: subscribed to app-boot/config-reload");
 
   /**
    * 另外两个「行可能不在」的时刻，各补一次自愈检查（都只读宿主 config，零 CPA 读）：
@@ -2091,13 +2389,15 @@ export function attachRouteRegistry(
    * ⚠️ 两个都必须**幂等且便宜**（行在就直接返回），否则 `agent/created` 会在每次
    * 开新会话时多发一次 update 往返。
    */
-  emitter.on('llm/adapters-updated', () => {
-    void ensureProviders('adapters-updated')
-  })
-  emitter.on('agent/created', () => {
-    void ensureProviders('agent-created')
-  })
-  deps.logger?.info?.('cpa-panel: subscribed to llm/adapters-updated and agent/created (self-heal)')
+  emitter.on("llm/adapters-updated", () => {
+    void ensureProviders("adapters-updated");
+  });
+  emitter.on("agent/created", () => {
+    void ensureProviders("agent-created");
+  });
+  deps.logger?.info?.(
+    "cpa-panel: subscribed to llm/adapters-updated and agent/created (self-heal)",
+  );
 
   /**
    * 交出去的是**可调用对象**：`refresh` 本体 + `settled` + `candidatesOf`。
@@ -2106,9 +2406,9 @@ export function attachRouteRegistry(
    * 不是本函数要的依赖。加在返回面上，现有调用点 `ensureRoutesFresh(trigger)`
    * 逐字不变。
    */
-  const refresher = refresh as RouteRefresher
-  refresher.settled = settled
+  const refresher = refresh as RouteRefresher;
+  refresher.settled = settled;
   refresher.candidatesOf = (channel: string): readonly CandidateRow[] =>
-    candidates.get(channel) ?? []
-  return refresher
+    candidates.get(channel) ?? [];
+  return refresher;
 }
