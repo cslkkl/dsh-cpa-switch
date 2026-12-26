@@ -2303,3 +2303,60 @@ export function attachRouteRegistry(
     candidates.get(channel) ?? []
   return refresher
 }
+
+/**
+ * 从新渠道插件的模型目录同步上下文/输出上限/思考档位（运行时补丁）。
+ * 两个目录都可能不存在（插件没装/版本不同）→ 各自 try/catch，失败不影响推路由。
+ */
+async function syncPluginCatalogCaps(deps: RouteRegistryDeps): Promise<number> {
+  let changed = 0
+  try {
+    const fm = (await deps.gateway.fetch('/v0/management/plugins/free-model-hub/models')) as {
+      models?: Record<string, unknown>[]
+    }
+    const entries = []
+    for (const m of Array.isArray(fm?.models) ? fm.models : []) {
+      const id = String(m.id ?? '')
+      const contextWindow = Number(m.context_length)
+      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+      const efforts = Array.isArray(m.efforts) ? (m.efforts as unknown[]).map(String) : null
+      // 只有「关」词 none 与 high 都在目录词表里才声明档位；没有 efforts 词表或词表不兼容 → 不挂 Effort 行。
+      const canDeclare = efforts !== null && efforts.includes('none') && efforts.includes('high')
+      const maxOut = Number(m.max_output_tokens)
+      entries.push({
+        id,
+        contextWindow,
+        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(m.supports_images === true ? { supportsImages: true } : {}),
+        ...(canDeclare ? {} : { reasoningEfforts: false as const }),
+      })
+    }
+    changed += syncChannelCatalogCaps('free-model-hub', entries)
+  } catch {
+    /* ignore */
+  }
+  try {
+    const fp = (await deps.gateway.fetch(
+      '/v0/resource/plugins/cpa-freetier-plugin/api/status',
+    )) as {
+      models?: Record<string, unknown>[]
+    }
+    const entries = []
+    for (const m of Array.isArray(fp?.models) ? fp.models : []) {
+      const id = String(m.id ?? '')
+      const contextWindow = Number(m.context)
+      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+      const maxOut = Number(m.max)
+      entries.push({
+        id,
+        contextWindow,
+        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(m.reasoning === false ? { reasoningEfforts: false as const } : {}),
+      })
+    }
+    changed += syncChannelCatalogCaps('freetier-plugin', entries)
+  } catch {
+    /* ignore */
+  }
+  return changed
+}
