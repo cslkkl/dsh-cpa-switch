@@ -18,6 +18,7 @@
  * @module dsh-cpa-switch/channels/registry
  */
 
+import type { QuotaNoticeId } from '../contracts/domain.ts'
 import type { AutoCheckinPath, ChannelSpec } from './spec.ts'
 import { QODER } from './qoder.ts'
 import { TRAE } from './trae.ts'
@@ -161,8 +162,8 @@ export function loginConsolePathOf(id: string): string | undefined {
   return channelOf(id)?.loginConsolePath
 }
 
-export function quotaNoteOf(id: string): string | undefined {
-  return channelOf(id)?.quotaNote
+export function quotaNoticeOf(id: string): QuotaNoticeId | undefined {
+  return channelOf(id)?.quotaNotice
 }
 
 /** auth-files 里的 provider 名 → 本插件的渠道 id（先精确匹配 id，再查 providerAliases）。 */

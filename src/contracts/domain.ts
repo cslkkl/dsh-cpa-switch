@@ -234,3 +234,6 @@ export interface ActionOutcome {
   /** 逐个失败项（含账号名与原因），供界面指名道姓地报出来。 */
   readonly failures: readonly ActionFailure[]
 }
+
+/** 免费池额度/限流说明的稳定 id；宿主与浏览器共用，文案按界面语言取。 */
+export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin'

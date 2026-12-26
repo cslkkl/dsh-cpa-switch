@@ -10,9 +10,14 @@
  */
 
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Modal, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { Capabilities, CreditUnit, NormalizedAccount } from '../contracts/domain.ts'
+import type {
+  Capabilities,
+  CreditUnit,
+  NormalizedAccount,
+  QuotaNoticeId,
+} from '../contracts/domain.ts'
 import { cacheKeys } from './cache-keys.ts'
 import { AccountCard } from './AccountCard.tsx'
 import { unitTextOf } from './credit-text.ts'
@@ -35,8 +40,14 @@ import { usePageVisible } from './use-page-visible.ts'
 import { useResource } from './use-resource.ts'
 import { driftNamesOf } from './drift-view.ts'
 import { CYCLE_WINDOW_DAYS, upcomingCycles } from './upcoming-cycles.ts'
-import type { Translate } from './locales.ts'
+import type { LocaleKey, Translate } from './locales.ts'
 import css from './panel.module.css'
+
+/** 免费池渠道的机制说明按渠道 id 选文案键；内容只随界面语言变。 */
+const QUOTA_NOTICE_KEYS: Record<QuotaNoticeId, LocaleKey> = {
+  'free-model-hub': 'quotaNoticeFreeModelHub',
+  'freetier-plugin': 'quotaNoticeFreetierPlugin',
+}
 
 /** 宿主 `/plugins` 上报的一个渠道。 */
 export interface PluginMeta {
@@ -50,8 +61,8 @@ export interface PluginMeta {
   readonly consolePath?: string
   /** 新渠道「添加账号」要打开的完整控制台地址（宿主拼好）；没有它走原 CPA OAuth 流程。 */
   readonly loginConsoleUrl?: string
-  /** 渠道的额度/限流机制说明（免费池没有余额可显示时用）。 */
-  readonly quotaNote?: string
+  /** 渠道的额度/限流机制说明 id（免费池没有余额可显示时用）。 */
+  readonly quotaNotice?: QuotaNoticeId
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */
@@ -135,6 +146,28 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    */
   const visible = usePageVisible()
   const watch = useDriftWatch({ plugin, visible })
+
+  /**
+   * 新渠道的「登录」在它自己的控制台页完成（`loginConsoleUrl`）。用户从控制台
+   * 回来时重新读一次账号：切回本标签页会由 `visible` 变真触发；另开窗口时
+   * 由 `focus` 事件触发。读的是后端不是旧缓存（`force: true`）。
+   */
+  const consoleLoginPending = useRef(false)
+  const revalidateAfterConsole = useCallback((): void => {
+    if (!consoleLoginPending.current) return
+    consoleLoginPending.current = false
+    void reload({ force: true })
+  }, [reload])
+  useEffect(() => {
+    if (meta.loginConsoleUrl === undefined || meta.loginConsoleUrl === '' || !visible) {
+      return undefined
+    }
+    revalidateAfterConsole()
+    window.addEventListener('focus', revalidateAfterConsole)
+    return () => {
+      window.removeEventListener('focus', revalidateAfterConsole)
+    }
+  }, [meta.loginConsoleUrl, visible, revalidateAfterConsole])
 
   /**
    * 漂移清单的两个来源**合并**（同一份宿主判定：`disabledDriftOf`）。
@@ -341,6 +374,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
   const openAddLogin = useCallback((): void => {
     const url = meta.loginConsoleUrl
     if (url !== undefined && url !== '') {
+      consoleLoginPending.current = true
       window.open(url, '_blank', 'noopener,noreferrer')
       return
     }
@@ -351,6 +385,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
   const openRelogin = useCallback((): void => {
     const url = meta.loginConsoleUrl
     if (url !== undefined && url !== '') {
+      consoleLoginPending.current = true
       window.open(url, '_blank', 'noopener,noreferrer')
       return
     }
@@ -627,8 +662,8 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
         {accountsResource.revalidating && <span className={css.hint}>{t('refreshing')}</span>}
       </div>
 
-      {meta.quotaNote !== undefined && meta.quotaNote !== '' && (
-        <div className={css.quotaNote}>{meta.quotaNote}</div>
+      {meta.quotaNotice !== undefined && (
+        <div className={css.quotaNote}>{t(QUOTA_NOTICE_KEYS[meta.quotaNotice])}</div>
       )}
 
       {/*

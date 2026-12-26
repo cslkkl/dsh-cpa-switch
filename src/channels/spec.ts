@@ -16,6 +16,7 @@ import type {
   CreditEntry,
   CreditPackage,
   CreditUnit,
+  QuotaNoticeId,
 } from '../contracts/domain.ts'
 
 /** `/accounts` 返回里单个账号的形状（各渠道字段不完全一致）。 */
@@ -105,8 +106,11 @@ export interface ChannelSpec {
   readonly aliasPrefix: string
   /** 「添加账号」在插件自己的控制台页面里完成时，给那个页面路径（相对 CPA 根，如 /v0/resource/plugins/x/console）。 */
   readonly loginConsolePath?: string
-  /** 给用户看的额度/限流机制说明（免费池没有余额可显示，就在面板上把机制写清楚）。 */
-  readonly quotaNote?: string
+  /**
+   * 免费池的额度/限流机制说明 id。文案按语言放在 `src/client/locales.ts`，
+   * 只写机制与通用规则，不写某台机器此刻的额度或登录状态。
+   */
+  readonly quotaNotice?: QuotaNoticeId
   /** auth-files 里这个渠道凭据的 provider 名和渠道 id 不一样时的别名（如 freehub / cpa-freetier-plugin）。 */
   readonly providerAliases?: readonly string[]
   /** 覆盖默认的 `/v0/management/plugins/<id>/accounts`（新插件不一定同构）。 */
