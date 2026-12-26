@@ -1221,3 +1221,25 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* 「重新登录」：放在说明行右边（factsRow），红底。用户定的：不要黑、不要丑。
+   .factsRow 与 .facts 同高（--cpa-slot-facts），不额外占一行。 */
+.factsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--cpa-slot-facts);
+}
+.factsRow .facts {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.relogin:not(:disabled) {
+  background: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+  color: white;
+}
+.relogin:not(:disabled):hover {
+  background: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+}
