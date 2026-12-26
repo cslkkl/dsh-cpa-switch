@@ -20,9 +20,11 @@ export const FREEMODELHUB = {
     autoCheckin: false,
     school: false,
     import: false,
-    login: false,
+    login: true,
   },
   aliasPrefix: 'free-model-hub',
+  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
+  loginConsolePath: '/v0/resource/plugins/free-model-hub/console',
   accountsPath: '/v0/management/plugins/free-model-hub/status',
   modelsPath: '/v0/management/plugins/free-model-hub/models',
   actions: {},

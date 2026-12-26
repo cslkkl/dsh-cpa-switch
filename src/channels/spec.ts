@@ -103,6 +103,8 @@ export interface ChannelSpec {
    * 与渠道的其它知识同源；分开放就会出现两处渠道清单。
    */
   readonly aliasPrefix: string
+  /** 「添加账号」在插件自己的控制台页面里完成时，给那个页面路径（相对 CPA 根，如 /v0/resource/plugins/x/console）。 */
+  readonly loginConsolePath?: string
   /** 覆盖默认的 `/v0/management/plugins/<id>/accounts`（新插件不一定同构）。 */
   readonly accountsPath?: string
   /** 有的渠道账号字段不同（如 loomy 用 file 而不是 auth_id）：可在这里先改名。 */

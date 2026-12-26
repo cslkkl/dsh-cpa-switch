@@ -48,6 +48,8 @@ export interface PluginMeta {
   readonly external?: boolean
   /** 控制台路径（relative to CPA origin: http://127.0.0.1:<port>）。 */
   readonly consolePath?: string
+  /** 新渠道「添加账号」要打开的完整控制台地址（宿主拼好）；没有它走原 CPA OAuth 流程。 */
+  readonly loginConsoleUrl?: string
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */
@@ -335,13 +337,23 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    * 而它会被传进每一张卡片。
    */
   const openAddLogin = useCallback((): void => {
+    const url = meta.loginConsoleUrl
+    if (url !== undefined && url !== '') {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
     accountLogin.open('add')
-  }, [accountLogin.open])
+  }, [accountLogin.open, meta.loginConsoleUrl])
 
-  /** 卡片上的「重新登录」：同一个会话，只是标题与来意不同。 */
+  /** 卡片上的「重新登录」：新渠道同样去它的控制台；旧渠道仍是同一个会话。 */
   const openRelogin = useCallback((): void => {
+    const url = meta.loginConsoleUrl
+    if (url !== undefined && url !== '') {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
     accountLogin.open('relogin')
-  }, [accountLogin.open])
+  }, [accountLogin.open, meta.loginConsoleUrl])
 
   /**
    * 卡片上点了「删除」—— **只弹确认，不删**。
