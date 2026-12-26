@@ -471,8 +471,23 @@ function AccountCardView(props: AccountCardProps): ReactNode {
        * `title` 给全值 —— 这一行被**夹到两行**（见 CSS），上游认不出的
        * `plan` 原文可能很长（`plan-text.ts` 会原样透传），截断后仍要能看全。
        */}
-      <div className={css.facts} title={view.factsText}>
-        {view.factsText === '' ? ' ' : view.factsText}
+      <div className={css.factsRow}>
+        <div className={css.facts} title={view.factsText}>
+          {view.factsText === '' ? ' ' : view.factsText}
+        </div>
+        {/* 「重新登录」放在说明行右侧（用户圈的位），不是 actions 行 —— 红底按钮。 */}
+        {account.needsRelogin === true && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            title={t('needsReloginHint')}
+            className={css.relogin}
+            onClick={onRelogin}
+          >
+            {t('relogin')}
+          </Button>
+        )}
       </div>
 
       {/*
@@ -490,30 +505,6 @@ function AccountCardView(props: AccountCardProps): ReactNode {
        * 不放灰色的假「签到」占位：那是个点不动的装饰，会让人以为本该能签到。
        */}
       <div className={css.actions}>
-        {/*
-         * 「重新登录」—— 只在**知道这个号要重登**时出现（`needsRelogin === true`）。
-         *
-         * ⚠️ 它**不占固定位置**，这与「按钮数量只看渠道能力、不看账号数量」那条
-         * 并不冲突：那条说的是「别让按钮随**账号个数**增减」，而这一位随的是
-         * **这个号自己的状态**。缺了它，被判死的号在界面上唯一的线索就是
-         * 「额度格空着」，用户没有任何入口知道该去哪儿修（实测 2026-10-23）。
-         *
-         * ⚠️ 走的是与「添加账号」**同一个**登录会话（`accountLogin`）：
-         * 本机模式下 CPA 自己收回调、按 uid 覆盖同名凭据文件 —— 所以
-         * 「重登一个旧号」与「加一个新号」在协议上是同一件事，
-         * 分叉实现只会多出一份要维护的轮询。
-         */}
-        {account.needsRelogin === true && (
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={isBusy}
-            title={t('needsReloginHint')}
-            onClick={onRelogin}
-          >
-            {t('relogin')}
-          </Button>
-        )}
         {capabilities.checkin && (
           <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void run('checkin')}>
             {t('checkin')}
