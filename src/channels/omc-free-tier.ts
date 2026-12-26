@@ -20,9 +20,11 @@ export const OMCFREETIER = {
     autoCheckin: false,
     school: false,
     import: false,
-    login: false,
+    login: true,
   },
   aliasPrefix: 'omc-free-tier',
+  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
+  loginConsolePath: '/v0/resource/plugins/omc-free-tier/automation',
   accountsPath: '/v0/management/plugins/omc-free-tier/automation',
   modelsPath: '/v0/management/plugins/omc-free-tier/models',
   actions: {},

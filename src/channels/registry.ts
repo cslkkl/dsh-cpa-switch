@@ -158,6 +158,11 @@ export function channelOf(id: string): ChannelSpec | undefined {
  * ⚠️ **不许在浏览器半边硬编渠道名去分叉**：漏一处的后果是「点了没反应」，
  * 而且不报错。
  */
+/** 新渠道「添加账号」的控制台页面路径；旧的四渠道没有（走 CPA OAuth 流程）。 */
+export function loginConsolePathOf(id: string): string | undefined {
+  return channelOf(id)?.loginConsolePath
+}
+
 export function loginViaOf(id: string): 'cpa' | 'none' {
   const spec = channelOf(id)
   if (spec === undefined) return 'none'

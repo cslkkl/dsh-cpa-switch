@@ -20,9 +20,11 @@ export const FREETIER = {
     autoCheckin: false,
     school: false,
     import: false,
-    login: false,
+    login: true,
   },
   aliasPrefix: 'freetier',
+  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
+  loginConsolePath: '/v0/resource/plugins/freetier/console',
   accountsPath: '/v0/management/plugins/freetier/status',
   modelsPath: '/v0/management/plugins/freetier/models',
   creditsPath: '/v0/management/plugins/freetier/quotas',

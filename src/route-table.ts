@@ -15,7 +15,13 @@
  */
 
 import { json } from './cpa.ts'
-import { CHANNEL_IDS, CHANNELS, loginViaOf, providerIdOf } from './channels/registry.ts'
+import {
+  CHANNEL_IDS,
+  CHANNELS,
+  loginConsolePathOf,
+  loginViaOf,
+  providerIdOf,
+} from './channels/registry.ts'
 import { CONFIG_VERSION } from './setup/index.ts'
 import type { PluginConfig } from './config.ts'
 import type { AdminKeyStore } from './credentials.ts'
@@ -210,6 +216,17 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
              * `provider_not_found`，打到网关会得到 `ECONNREFUSED`。
              */
             loginVia: loginViaOf(channel.id),
+            /**
+             * 有它 = 「添加账号」去这个插件自己的控制台页面（新渠道各有各的登录方式：
+             * 开发商 OAuth、密码/SMS、人机验证……，通用的 CPA auth-url 流程不通用）。
+             * 前端拿它 window.open 新标签。
+             */
+            loginConsoleUrl: (() => {
+              const p = loginConsolePathOf(channel.id)
+              return p === undefined
+                ? undefined
+                : `http://127.0.0.1:${String(readConfig().port)}${p}`
+            })(),
           })),
           /* 另外 7 个渠道插件：没有 dsh-cpa-switch 的 ChannelSpec（各自接口不同），
              先以「控制台页签」形式挂进面板：点开就是它们自己的 console。 */

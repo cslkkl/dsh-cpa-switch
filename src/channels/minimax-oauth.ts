@@ -21,9 +21,11 @@ export const MINIMAXOAUTH = {
     autoCheckin: false,
     school: false,
     import: false,
-    login: false,
+    login: true,
   },
   aliasPrefix: 'minimax-oauth',
+  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
+  loginConsolePath: '/management.html',
   accountsPath: '/v0/management/auth-files',
   modelsPath: '/v0/management/plugins/cpa-minimax-oauth/models',
   actions: {},
