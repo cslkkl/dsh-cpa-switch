@@ -20,10 +20,6 @@
   </p>
 </div>
 
-<p align="center">
-  <img src="docs/brand/hero.webp" alt="dsh-cpa-switch — 在 DSH 里管好 AI 渠道账号（品牌主视觉）" width="100%">
-</p>
-
 看余额、签到、跑任务、切账号 —— 在 DSH 里管理 CLIProxyAPI（CPA）的账号，
 不用再开它的网页控制台。
 
