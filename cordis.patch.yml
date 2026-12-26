@@ -85,7 +85,3 @@
         displayName: CPA Switch · 免费模型（Free Tier）
         apiKeyEnv: CPA_API_KEY
         api: openai-completions
-      cpa-cpa-workbuddy:
-        displayName: CPA Switch · WorkBuddy（CPA）
-        apiKeyEnv: CPA_API_KEY
-        api: openai-completions

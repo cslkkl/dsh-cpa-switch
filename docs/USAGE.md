@@ -62,22 +62,23 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 
 ## 3.1 其他渠道插件（原生接入）
 
-在原 4 个托管渠道之后，又原生接入了全部 7 个：**免费额度**（freetier）、**免费模型中心**（free-model-hub）、
+在原 4 个托管渠道之后，原生接入了 6 个：**免费额度**（freetier）、**免费模型中心**（free-model-hub）、
 **OMC 免费额度**（omc-free-tier）、**讯飞 Loomy**（loomy）、**MiniMax**（minimax-oauth）、
-**免费模型（Free Tier）**（freetier-plugin）、**WorkBuddy（CPA）**（cpa-workbuddy）。
-它们和原渠道同一套 `ChannelSpec` / 同一套账号卡。（cpa-workbuddy 的账号要 WorkBuddy 浏览器 auth，现有账号它全报不支持。）
+**免费模型（Free Tier）**（freetier-plugin）。
+它们和原渠道同一套 `ChannelSpec` / 同一套账号卡。
+
+> 注：`cpa-workbuddy`（WorkBuddy（CPA））已移除——它要 WorkBuddy 浏览器 auth，跟原 WorkBuddy 渠道不是同一套凭据，模型/登录也都不通用。
 
 各新渠道已接的能力（没列的就是还没接，按钮不显示）：
 
-| 渠道                        | 账号                   | 额度                            | 签到                         | 任务                      | 模型目录     |
-| --------------------------- | ---------------------- | ------------------------------- | ---------------------------- | ------------------------- | ------------ |
-| 免费额度 freetier           | ✅ /status             | ✅ POST /quotas（只认 ok:true） | ✅（请求体 account_ids）     | ✅ autoall（account_ids） | ✅           |
-| 讯飞 Loomy                  | ✅ /overview           | ✅（available）                 | ✅（按钮；无「已签到」标签） | ✅ claim-tasks            | ✅           |
-| 免费模型中心 free-model-hub | ✅                     | —（匿名池无额度接口）           | —                            | —                         | ✅           |
-| OMC 免费额度                | ✅                     | —（无管理 HTTP 额度接口）       | —                            | —                         | ✅ providers |
-| 免费模型（Free Tier）       | ✅                     | —                               | —                            | —                         | ✅           |
-| MiniMax                     | ✅（auth-files 过滤）  | —                               | —                            | —                         | —            |
-| WorkBuddy（CPA）            | ✅（现有凭据不被接受） | —                               | —                            | —                         | —            |
+| 渠道                        | 账号                  | 额度                            | 签到                         | 任务                      | 模型目录     |
+| --------------------------- | --------------------- | ------------------------------- | ---------------------------- | ------------------------- | ------------ |
+| 免费额度 freetier           | ✅ /status            | ✅ POST /quotas（只认 ok:true） | ✅（请求体 account_ids）     | ✅ autoall（account_ids） | ✅           |
+| 讯飞 Loomy                  | ✅ /overview          | ✅（available）                 | ✅（按钮；无「已签到」标签） | ✅ claim-tasks            | ✅           |
+| 免费模型中心 free-model-hub | ✅                    | —（匿名池无额度接口）           | —                            | —                         | ✅           |
+| OMC 免费额度                | ✅                    | —（无管理 HTTP 额度接口）       | —                            | —                         | ✅ providers |
+| 免费模型（Free Tier）       | ✅                    | —                               | —                            | —                         | ✅           |
+| MiniMax                     | ✅（auth-files 过滤） | —                               | —                            | —                         | —            |
 
 ## 4. 对话里的模型
 
