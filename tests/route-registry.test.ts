@@ -3661,4 +3661,32 @@ describe('可选插件目录能力同步不阻塞路由', () => {
     expect(cpa.requestedPaths()).toContain('/v0/resource/plugins/cpa-freetier-plugin/api/status')
     await tick(100)
   })
+
+  it('⚠️ 能力补丁写盘失败时后台同步不循环刷新', async () => {
+    const endpoint = '/v0/management/plugins/free-model-hub/models'
+    const cpa = fakeCpa({
+      files: [{ name: 'fh1', provider: 'free-model-hub' }],
+      models: { fh1: ['unpersisted-window'] },
+      catalog: ['unpersisted-window'],
+      pluginCatalogs: {
+        freeModelHub: [{ id: 'unpersisted-window', context_length: 555_000 }],
+      },
+    })
+    // 真实文件系统夹具：同名目录挡住补丁文件写入，不 mock fs。
+    mkdirSync(join(home, 'storages', 'cpa-model-caps-overrides.json'), { recursive: true })
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
+
+    await refresh('boot')
+    await until(() => {
+      expect(cpa.requestedPaths().filter((path) => path === endpoint)).toHaveLength(1)
+    })
+    await tick(250)
+    // 写失败应返回 0：后台只尝试一次，不再安排 caps-sync 刷新。
+    expect(cpa.requestedPaths().filter((path) => path === endpoint)).toHaveLength(1)
+    expect(pushed).toHaveLength(1)
+    expect(
+      pushed.at(-1)?.rows.find((row) => row.id === 'unpersisted-window')?.contextWindow,
+    ).toBeUndefined()
+  })
 })

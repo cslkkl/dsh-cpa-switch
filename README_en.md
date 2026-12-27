@@ -88,8 +88,9 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   upstream quota field stays unknown ("quota unavailable"), never invented as zero or fully used
 - **Safer optional catalogs and aliases**: capability catalogs from free-model-hub and
   freetier-plugin are enriched in the background only for channels that are configured, so a slow
-  catalog never blocks any channel's route refresh; when new windows/limits arrive, routes refresh
-  once more automatically. Same-name model aliases are keyed by CPA's real provider names
+  catalog never blocks any channel's route refresh; only persisted new windows/limits trigger
+  one more refresh, while unchanged catalogs or a failed write stop without a retry loop.
+  Same-name model aliases are keyed by CPA's real provider names
   (`freehub`, `cpa-freetier-plugin`, `minimax-code*`) so traffic is not balanced across channels
 - **Process hosting**: CPA starts with DSH (an already-running instance is reused) and stops with it
 - **Says why it will not start**: a taken port, a config-generation mismatch and a bad config each

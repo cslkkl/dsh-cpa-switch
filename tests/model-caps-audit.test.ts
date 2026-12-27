@@ -12,6 +12,7 @@ import {
 import {
   capsOverrideOf,
   readCapsOverrides,
+  syncChannelCatalogCaps,
   syncCapsFromCatalog,
   workbuddySourcesFrom,
 } from '../src/caps-overrides.ts'
@@ -264,6 +265,34 @@ describe('syncCapsFromCatalog', () => {
     writeCatalog({ entries: { a: { models: [{ id: 'solo', contextWindow: 500_000 }] } } })
     expect(syncCapsFromCatalog({ workbuddy: ['solo'] }).applied).toHaveLength(1)
     expect(syncCapsFromCatalog({ workbuddy: ['solo'] }).applied).toHaveLength(0)
+  })
+
+  it('⚠️ 新渠道能力写失败时不报告改动（后台刷新不能因此自激）', () => {
+    mkdirSync(join(home, 'storages', 'cpa-model-caps-overrides.json'), { recursive: true })
+    const changed = syncChannelCatalogCaps('free-model-hub', [
+      { id: 'unpersisted-window', contextWindow: 555_000 },
+    ])
+    expect(changed).toBe(0)
+    expect(readCapsOverrides()).toEqual({})
+  })
+
+  it('⚠️ 体检补丁写失败时 applied 为空（磁盘没有落下的改动不算已补）', () => {
+    writeCatalog({
+      entries: { a: { models: [{ id: 'unpersisted-audit', contextWindow: 900_000 }] } },
+    })
+    mkdirSync(join(home, 'storages', 'cpa-model-caps-overrides.json'), { recursive: true })
+    const outcome = syncCapsFromCatalog({ workbuddy: ['unpersisted-audit'] })
+    expect(outcome.applied).toEqual([])
+    expect(readCapsOverrides()).toEqual({})
+  })
+
+  it('正常落盘后同一份新渠道目录返回 0（后续刷新可收敛）', () => {
+    const models = [{ id: 'persisted-window', contextWindow: 555_000 }]
+    expect(syncChannelCatalogCaps('free-model-hub', models)).toBe(1)
+    expect(syncChannelCatalogCaps('free-model-hub', models)).toBe(0)
+    expect(capsOverrideOf('free-model-hub', 'persisted-window')).toEqual({
+      contextWindow: 555_000,
+    })
   })
 
   it('⚠️ 坏补丁文件只丢坏格子，不把好的一起打回兜底', () => {

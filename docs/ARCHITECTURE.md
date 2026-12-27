@@ -453,7 +453,7 @@ shell 那一族的契约是**两处同名**：侧栏按钮按自有 `id` 派发�
 
 ### 8.5 路由与渠道边界修正（2026-12-27）
 
-- **可选目录只后台补能力**：`free-model-hub` / `freetier-plugin` 的目录读取不再是 `runRound` 的前置 await；只对当前 ready snapshot 里实际有供给的渠道发起，同一时刻只跑一条链，失败/超时不影响路由。同步真有 `changed > 0` 时以内部触发 `caps-sync` 再刷新一轮，让新窗口/输出上限/思考档位下一次推送生效；重复同步无变化即停，不形成刷新循环，`caps-sync` 不排有限重读链。
+- **可选目录只后台补能力**：`free-model-hub` / `freetier-plugin` 的目录读取不再是 `runRound` 的前置 await；只对当前 ready snapshot 里实际有供给的渠道发起，同一时刻只跑一条链，失败/超时不影响路由。只有 `changed > 0` 的能力补丁**成功落盘**，才以内部触发 `caps-sync` 再刷新一轮，让新窗口/输出上限/思考档位下一次推送生效；写盘失败按 0 条处理、不排后续刷新，重复同步无变化即停，不形成刷新循环，`caps-sync` 不排有限重读链。
 - **模型别名的顶层键是 CPA 实际 provider 名**：`oauth.model-alias` 的键由 `cpaProviderNamesOf(channel)` 派生（有 `providerAliases` 用上游实际名，否则用规范 id）。CPA 的 `OAuthModelAliasChannel(provider, authKind)` 只做 trim/lowercase，不把 `freehub` 规范成 `free-model-hub`，也不把 `cpa-freetier-plugin` / `minimax-code[-global]` 规范成渠道 id；键写规范名会让同名模型在 CPA 侧从未被别名钉住。`alias` 字符串仍用规范前缀，路由行因此仍能与 `aliasFor()` 对上。
 - **启动缓存按当前注册表过滤退役渠道**：磁盘缓存可能来自升级前（如 `cpa-cpa-workbuddy`）；恢复快照时只保留 `CHANNEL_IDS → providerIdOf` 仍在役的组，并过滤退役渠道的行归属。否则 `boot:cache` 会把退役 provider 推回去，只剩它时 `degrade` 会永远回推幽灵清单。
 - **额度只报上游给的数**：freetier 的 `parseCredits` 对 `ok: true` 但 `remain` 缺失 / null / 空串 / 非有限数的条目直接跳过；`remain` 保持未知而不是 0，也不从 `total` 派生「已用尽」。与 F40「上游没给的字段绝不自造」一致。
