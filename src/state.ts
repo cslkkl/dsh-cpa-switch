@@ -54,13 +54,18 @@ export function readJson<T>(path: string): T | undefined {
   }
 }
 
-/** 写 JSON 文件，自动建父目录；失败静默。（导出理由同 {@link readJson}。） */
-export function writeJson(path: string, value: unknown): void {
+/**
+ * 写 JSON 文件，自动建父目录；失败不抛错，但把结果交给调用方。
+ * 导出理由同 {@link readJson}；需要据此决定后续动作的调用方不能把失败当成功。
+ */
+export function writeJson(path: string, value: unknown): boolean {
   try {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, JSON.stringify(value, null, 2), 'utf8')
+    return true
   } catch {
     /* 见文件头：状态写失败不该打断主流程 */
+    return false
   }
 }
 

@@ -91,9 +91,9 @@ export function readCapsOverrides(): Record<string, Record<string, CapsOverride>
   return out
 }
 
-/** 写补丁表（整段替换；调用方负责合并）。 */
-function writeCapsOverrides(overrides: Record<string, Record<string, CapsOverride>>): void {
-  writeJson(overridesPath(), {
+/** 写补丁表（整段替换；调用方负责合并）；返回是否真正落盘。 */
+function writeCapsOverrides(overrides: Record<string, Record<string, CapsOverride>>): boolean {
+  return writeJson(overridesPath(), {
     overrides,
     updatedAt: new Date().toISOString(),
   } satisfies OverridesFile)
@@ -229,7 +229,7 @@ export function syncCapsFromCatalog(
       applied.push({ channel: row.channel, model: row.model })
     }
 
-    if (applied.length > 0) writeCapsOverrides(merged)
+    if (applied.length > 0 && !writeCapsOverrides(merged)) applied.length = 0
   }
 
   return { report, applied, imagesToFill: report.imagesMissing }
@@ -253,7 +253,8 @@ export interface CatalogModelCaps {
  * 不支持思考的模型还挂着 off/high 的 Effort 行）。
  *
  * 口径同 syncCapsFromCatalog：人工表里已有的条目不覆盖；目录变了就更新补丁。
- * @returns 这次改动了几条。
+ * @returns 成功落盘的改动条数；落盘失败返回 0，避免调用方据假改动反复刷新。
+ *   `persist: false` 时只计算候选改动，不写盘。
  */
 export function syncChannelCatalogCaps(
   channel: string,
@@ -282,6 +283,6 @@ export function syncChannelCatalogCaps(
     bucket[m.id] = next
     changed += 1
   }
-  if (changed > 0 && options.persist !== false) writeCapsOverrides(merged)
+  if (changed > 0 && options.persist !== false && !writeCapsOverrides(merged)) return 0
   return changed
 }
