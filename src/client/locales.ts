@@ -438,6 +438,24 @@ export const zh = {
     '「免费模型中心」额度机制（不是积分，没有余额格可看）：\n· Kilo 免费池（kilo/kilo-auto/free 等）：匿名免登录，按出口 IP 共享请求额度。官方没有公布具体次数或剩余次数查询接口；第三方提到的匿名约 200 请求/小时/IP 仅作参考。以实际返回 429（error.code=PROMOTION_MODEL_LIMIT_REACHED，x-should-retry:false）为准，用完等它自行恢复。\n· OpenCode Zen 免费池（big-pickle 等 *-free）：按网络限免；用尽返回 429 FreeUsageLimitError，等额度恢复后重试。\n· 免费池可能记录 prompt 用于改进服务，别发敏感内容。这些模型花费恒为 ¥0。',
   quotaNoticeFreetierPlugin:
     '「免费模型（Free Tier）」额度机制（不是积分）：\n· Kilo 免费池（kilo-auto/free、openrouter/free、nvidia/*:free 等）：匿名免登录，按出口 IP 共享请求额度；官方没公布具体次数或剩余次数查询接口，第三方提到的约 200 请求/小时/IP 仅作参考；以实际返回 429 为准。\n· OpenCode Zen 免费模型（*-free 等）：按网络限免，用尽返回 429 FreeUsageLimitError。\n· OmniRush 那批（gpt-6-sol / gpt-6-astra 等）：需要先在控制台配置可用的 OmniRush 账号；能不能用取决于你的账号与上游本次响应。\n· 免费池可能记录 prompt 用于改进服务，别发敏感内容。这些模型花费恒为 ¥0。',
+  loomyMethodPassword: '密码登录',
+  loomyMethodSms: '短信验证码',
+  loomyPhone: '手机号',
+  loomyPhonePlaceholder: '11 位手机号',
+  loomyPassword: '密码',
+  loomyCode: '验证码',
+  loomySendCode: '发送验证码',
+  loomyLoginSubmit: '登录并添加账号',
+  loomyCodeSent: '验证码已发送，请查看手机短信',
+  loomyBadPhone: '请输入 11 位手机号',
+  loomyBadCode: '请输入短信验证码',
+  loomyBadPassword: '请输入密码',
+  loomyWorking: '处理中…',
+  omniOpening: '正在创建 OmniRush 授权…',
+  omniCodeHint: '在授权页输入或确认下面的设备码；也可以直接打开带码的授权链接',
+  omniOpenPage: '打开 OmniRush 授权页',
+  omniWaiting: '等待授权完成…',
+  omniExpired: '设备码已过期，请关闭后重试',
 } as const
 
 /** 文案键。 */
@@ -637,6 +655,25 @@ export const en: Record<LocaleKey, string> = {
     'Free Model Hub quota rules (not credits; there is no balance meter):\n· Kilo free pool (kilo, kilo-auto/free, etc.): anonymous, no sign-in; one request allowance is shared per egress IP. The operator publishes no exact request limit or remaining-quota endpoint. Third-party figures around 200 requests/hour/IP are only a reference. Treat an actual 429 (error.code=PROMOTION_MODEL_LIMIT_REACHED, x-should-retry:false) as the limit and wait for recovery.\n· OpenCode Zen free pool (big-pickle and other *-free models): allowance depends on the network; exhaustion returns 429 FreeUsageLimitError, so retry after it recovers.\n· Free pools may log prompts to improve their service; do not send sensitive content. These models cost ¥0.',
   quotaNoticeFreetierPlugin:
     'Free Tier quota rules (not credits):\n· Kilo free pool (kilo-auto/free, openrouter/free, nvidia/*:free, etc.): anonymous, no sign-in; the request allowance is shared per egress IP. No official request limit or remaining-quota endpoint is published. Third-party figures around 200 requests/hour/IP are only a reference; an actual 429 is authoritative.\n· OpenCode Zen free models (*-free, etc.): allowance depends on the network; exhaustion returns 429 FreeUsageLimitError.\n· OmniRush models (gpt-6-sol, gpt-6-astra, etc.): configure a working OmniRush account in the console first; availability depends on your account and the current upstream response.\n· Free pools may log prompts to improve their service; do not send sensitive content. These models cost ¥0.',
+  loomyMethodPassword: 'Password',
+  loomyMethodSms: 'SMS code',
+  loomyPhone: 'Phone number',
+  loomyPhonePlaceholder: '11-digit phone number',
+  loomyPassword: 'Password',
+  loomyCode: 'Verification code',
+  loomySendCode: 'Send code',
+  loomyLoginSubmit: 'Sign in and add account',
+  loomyCodeSent: 'Code sent; check your SMS',
+  loomyBadPhone: 'Enter an 11-digit phone number',
+  loomyBadCode: 'Enter the SMS verification code',
+  loomyBadPassword: 'Enter your password',
+  loomyWorking: 'Working…',
+  omniOpening: 'Creating OmniRush authorization…',
+  omniCodeHint:
+    'Enter or confirm this device code on the authorization page, or open the link with the code included',
+  omniOpenPage: 'Open OmniRush authorization page',
+  omniWaiting: 'Waiting for authorization…',
+  omniExpired: 'The device code expired; close and try again',
 }
 
 /**

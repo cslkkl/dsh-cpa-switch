@@ -15,6 +15,7 @@ import { Button, Modal, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primiti
 import type {
   Capabilities,
   CreditUnit,
+  NativeLoginKind,
   NormalizedAccount,
   QuotaNoticeId,
 } from '../contracts/domain.ts'
@@ -26,11 +27,14 @@ import { paths, removeAccount } from './endpoints.ts'
 import { fmt } from './format.ts'
 import { amountWithUnit, sumCredits } from './meter-text.ts'
 import { ModelVisibility } from './ModelVisibility.tsx'
+import { LoomyLoginModal } from './LoomyLoginModal.tsx'
+import { OmniRushLoginModal } from './OmniRushLoginModal.tsx'
 import { enabledCountOf } from './select-visibility.ts'
 import { rememberAccountCount } from './skeleton-hint.ts'
 import { SkeletonCards, SkeletonStatus, SkeletonSummary } from './Skeleton.tsx'
 import { summaryViewOf } from './summary-hint.ts'
 import { useAccountLogin } from './use-account-login.ts'
+import type { LoginIntent } from './use-account-login.ts'
 import { useChannelActions } from './use-channel-actions.ts'
 import { useDateTick } from './use-date-tick.ts'
 import { useDisabledOverrides } from './use-disabled-overrides.ts'
@@ -63,6 +67,8 @@ export interface PluginMeta {
   readonly loginConsoleUrl?: string
   /** 渠道的额度/限流机制说明 id（免费池没有余额可显示时用）。 */
   readonly quotaNotice?: QuotaNoticeId
+  /** DSH 原生登录弹窗类型；旧 OAuth 渠道为 undefined。 */
+  readonly loginKind?: NativeLoginKind | undefined
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */
@@ -229,6 +235,10 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
     plugin,
     onAuthorized: () => void reload({ force: true }),
   })
+  const [nativeLoginIntent, setNativeLoginIntent] = useState<LoginIntent | null>(null)
+  useEffect(() => {
+    setNativeLoginIntent(null)
+  }, [plugin])
 
   /**
    * 「删除账号」的待确认对象 —— `null` 表示没有弹窗。
@@ -372,6 +382,10 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    * 而它会被传进每一张卡片。
    */
   const openAddLogin = useCallback((): void => {
+    if (meta.loginKind === 'loomy' || meta.loginKind === 'omnirush') {
+      setNativeLoginIntent('add')
+      return
+    }
     const url = meta.loginConsoleUrl
     if (url !== undefined && url !== '') {
       consoleLoginPending.current = true
@@ -379,10 +393,14 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
       return
     }
     accountLogin.open('add')
-  }, [accountLogin.open, meta.loginConsoleUrl])
+  }, [accountLogin.open, meta.loginConsoleUrl, meta.loginKind])
 
   /** 卡片上的「重新登录」：新渠道同样去它的控制台；旧渠道仍是同一个会话。 */
   const openRelogin = useCallback((): void => {
+    if (meta.loginKind === 'loomy' || meta.loginKind === 'omnirush') {
+      setNativeLoginIntent('relogin')
+      return
+    }
     const url = meta.loginConsoleUrl
     if (url !== undefined && url !== '') {
       consoleLoginPending.current = true
@@ -390,7 +408,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
       return
     }
     accountLogin.open('relogin')
-  }, [accountLogin.open, meta.loginConsoleUrl])
+  }, [accountLogin.open, meta.loginConsoleUrl, meta.loginKind])
 
   /**
    * 卡片上点了「删除」—— **只弹确认，不删**。
@@ -818,6 +836,23 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
           <div className={css.hint}>{t('loginIntro')}</div>
         )}
       </Modal>
+
+      <LoomyLoginModal
+        open={meta.loginKind === 'loomy' && nativeLoginIntent !== null}
+        relogin={nativeLoginIntent === 'relogin'}
+        label={meta.label}
+        t={t}
+        onClose={() => setNativeLoginIntent(null)}
+        onAuthorized={() => void reload({ force: true })}
+      />
+      <OmniRushLoginModal
+        open={meta.loginKind === 'omnirush' && nativeLoginIntent !== null}
+        relogin={nativeLoginIntent === 'relogin'}
+        label={meta.label}
+        t={t}
+        onClose={() => setNativeLoginIntent(null)}
+        onAuthorized={() => void reload({ force: true })}
+      />
 
       {/*
        * 「删除账号」的确认框。

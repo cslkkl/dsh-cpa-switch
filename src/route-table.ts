@@ -20,6 +20,7 @@ import {
   CHANNELS,
   loginConsolePathOf,
   loginViaOf,
+  nativeLoginKindOf,
   providerIdOf,
   quotaNoticeOf,
 } from './channels/registry.ts'
@@ -217,6 +218,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
              * `provider_not_found`，打到网关会得到 `ECONNREFUSED`。
              */
             loginVia: loginViaOf(channel.id),
+            /** DSH 原生弹窗的登录流程；没有它才按 loginVia / 控制台处理。 */
+            loginKind: nativeLoginKindOf(channel.id),
             /** 免费池没有余额可显示：返回稳定 id，面板按界面语言取机制说明。 */
             quotaNotice: quotaNoticeOf(channel.id),
             /**
@@ -305,6 +308,14 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       handle: async (request) => {
         if (request.method === 'POST') {
           const body = await readBody(request)
+          const action = typeof body.action === 'string' ? body.action : 'cancel'
+          if (action === 'loomy-send-code') return json(await ops.login.loomySendCode(body.phone))
+          if (action === 'loomy-password')
+            return json(await ops.login.loomyPassword(body.phone, body.password))
+          if (action === 'loomy-sms-login')
+            return json(await ops.login.loomySms(body.flowId, body.code))
+          if (action === 'omnirush-start') return json(await ops.login.omnirushStart())
+          if (action === 'omnirush-poll') return json(await ops.login.omnirushPoll(body.state))
           return json(await ops.oauth.cancel(typeof body.state === 'string' ? body.state : ''))
         }
         const url = new URL(request.url)

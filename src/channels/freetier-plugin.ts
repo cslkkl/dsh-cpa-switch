@@ -24,8 +24,8 @@ export const FREETIERPLUGIN = {
     login: true,
   },
   aliasPrefix: 'freetier-plugin',
-  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
-  loginConsolePath: '/v0/resource/plugins/cpa-freetier-plugin/dashboard',
+  /** DSH 原生 OmniRush 设备码授权弹窗（device_code 只留宿主）。 */
+  loginKind: 'omnirush',
   providerAliases: ['cpa-freetier-plugin'],
   quotaNotice: 'freetier-plugin',
   accountsPath: '/v0/resource/plugins/cpa-freetier-plugin/api/omnirush/accounts',

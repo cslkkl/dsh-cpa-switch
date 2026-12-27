@@ -280,6 +280,15 @@ export function authStatus(state: string): Promise<ApiResult> {
   return api(paths.authStatus(state))
 }
 
+/** DSH 原生登录弹窗的动作（Loomy 等）；密钥与一次性凭据由宿主代管。 */
+export function nativeLogin(
+  action:
+    'loomy-send-code' | 'loomy-password' | 'loomy-sms-login' | 'omnirush-start' | 'omnirush-poll',
+  input: Record<string, string>,
+): Promise<ApiResult> {
+  return post(paths.auth, { action, ...input })
+}
+
 /**
  * 改某个渠道的模型可见性（要隐藏的那批）。
  *

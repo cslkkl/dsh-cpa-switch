@@ -21,6 +21,7 @@ import { createAccountsOps, type AccountsOps } from './accounts.ts'
 import { createActionsOps, type ActionsOps } from './actions.ts'
 import { createEnableOps, type EnableOps } from './enable.ts'
 import { createModelHealthOps, type ModelHealthOps } from './model-health.ts'
+import { createLoginOps, type LoginOps } from './login.ts'
 import { createModelVisibilityOps, type ModelVisibilityOps } from './model-visibility.ts'
 import { createPrefsOps, type PrefsOps } from './prefs.ts'
 import type { CandidateRow as CandidateModelRow } from './model-visibility.ts'
@@ -107,6 +108,8 @@ export interface Operations {
   readonly remove: RemoveOps
   /** 渠道登录三条。 */
   readonly oauth: OauthOps
+  /** DSH 原生弹窗登录（非 CPA 标准 OAuth 的渠道）。 */
+  readonly login: LoginOps
   /** 路由策略、调度模式、自动签到开关。 */
   readonly scheduling: SchedulingOps
   /** 渠道插件查版本 / 更新（**不碰 CPA API 的域之一**）。 */
@@ -146,6 +149,7 @@ export function createOperations(deps: OpsDeps): Operations {
       ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     }),
     oauth: createOauthOps(deps),
+    login: createLoginOps(deps),
     scheduling: createSchedulingOps(deps),
     pluginUpdate: createPluginUpdateOps(deps),
     modelVisibility: createModelVisibilityOps({

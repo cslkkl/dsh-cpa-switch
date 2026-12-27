@@ -24,8 +24,8 @@ export const LOOMY = {
     login: true,
   },
   aliasPrefix: 'loomy',
-  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
-  loginConsolePath: '/v0/resource/plugins/loomy/accounts',
+  /** 原生弹窗：密码或短信验证码直连 CPA 的 Loomy 登录接口。 */
+  loginKind: 'loomy',
   accountsPath: '/v0/management/loomy/overview',
   creditsPath: '/v0/management/loomy/overview',
   modelsPath: '/v0/management/loomy/models',

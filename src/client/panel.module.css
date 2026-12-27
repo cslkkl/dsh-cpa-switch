@@ -1291,3 +1291,49 @@
   color: var(--dsw-alias-label-secondary);
   white-space: pre-line;
 }
+
+/* DSH 原生登录弹窗：表单只复用主题 token；输入框由浏览器捕获，密码不落状态存储。 */
+.loginForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 320px;
+}
+.loginMethods {
+  display: flex;
+  gap: 6px;
+}
+.loginField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+.loginCodeRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.loginInput {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+}
+.loginError {
+  font-size: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.loginUserCode {
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 22px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-align: center;
+  user-select: all;
+}
