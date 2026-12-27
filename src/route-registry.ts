@@ -1694,9 +1694,32 @@ export function attachRouteRegistry(
      * `readCachedRoutes` 里的**结构性校验**保证（`parseCachedGroups`），
      * 它验的是「够不够格进缓存」，不复制 provider schema 的字面量类型。
      */
+    /**
+     * ⚠️ 缓存可能来自升级前的版本，里面还挂着**已经退出注册表**的渠道组
+     * （例如 `cpa-cpa-workbuddy`，0.27.0 已删除 WorkBuddy（CPA）渠道）。
+     * 不按当前注册表过滤就会把退役 provider 原样推回宿主；若它恰是唯一缓存组，
+     * 读渠道时又认不出它，`degrade` 会永远回推这份幽灵清单。
+     * 只保留当前仍在役的 provider id；行归属也只留仍在役的渠道。
+     */
+    const activeProviders = new Set(CHANNEL_IDS.map((id) => providerIdOf(id)))
+    const cachedGroups = restored.groups as readonly ChannelGroupProfile[]
+    const activeGroups = cachedGroups.filter((group) => activeProviders.has(group.id))
+    const activeChannelOf = new Map(
+      [...restored.channelOf].filter(([, channel]) => channelOf(channel) !== undefined),
+    )
+    if (activeGroups.length !== cachedGroups.length) {
+      const retired = cachedGroups
+        .filter((group) => !activeProviders.has(group.id))
+        .map((group) => group.id)
+      deps.logger?.info?.(
+        'cpa-panel: 启动缓存忽略已退出注册表的渠道组（%d）：%s',
+        retired.length,
+        retired.join(', '),
+      )
+    }
     const restoredSnapshot: GoodSnapshot = {
-      groups: restored.groups as readonly ChannelGroupProfile[],
-      channelOf: restored.channelOf,
+      groups: activeGroups,
+      channelOf: activeChannelOf,
     }
     lastGood = restoredSnapshot
     deps.logger?.info?.(
