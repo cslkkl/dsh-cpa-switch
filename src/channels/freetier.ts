@@ -51,7 +51,11 @@ export const FREETIER = {
       if (r.ok !== true) continue
       const ai = r.auth_index
       if (typeof ai !== 'string' || ai === '') continue
-      const remain = Number(r.remain ?? 0)
+      // 上游没给 remain（缺失 / null / 空串 / 非有限数）就是「不知道」—— 不编成 0。
+      const rawRemain = r.remain
+      if (rawRemain === null || rawRemain === undefined || rawRemain === '') continue
+      const remain = Number(rawRemain)
+      if (!Number.isFinite(remain)) continue
       const total = Number(r.total ?? 0)
       map.set(ai, {
         remain,

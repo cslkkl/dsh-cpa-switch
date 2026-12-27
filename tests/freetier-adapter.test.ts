@@ -37,6 +37,31 @@ describe('freetier 适配器', () => {
     expect(out[2]?.credits?.size).toBeUndefined()
   })
 
+  it('parseCredits 不把缺失 / null / 空的 remain 编成 0（额度保持未知）', () => {
+    const payload = {
+      ok: true,
+      results: [
+        { auth_index: 'a', ok: true, total: 100 },
+        { auth_index: 'b', ok: true, remain: null, total: 100 },
+        { auth_index: 'c', ok: true, remain: '', total: 100 },
+        { auth_index: 'd', ok: true, remain: 'abc', total: 100 },
+        { auth_index: 'e', ok: true, remain: '15', total: '100' },
+      ],
+    }
+    const pay = {
+      accounts: ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+        auth_index: id,
+        auth_id: `${id}.json`,
+        label: id,
+      })),
+    }
+    const out = normalizeAccounts('freetier', pay, payload)
+    for (const i of [0, 1, 2, 3]) expect(out[i]?.credits).toBeNull()
+    expect(out[4]?.credits?.remain).toBe(15)
+    expect(out[4]?.credits?.used).toBe(85)
+    expect(out[4]?.credits?.size).toBe(100)
+  })
+
   it('签到 / 任务的请求体用 account_ids（单号传 auth_index、全部传空数组）', () => {
     const body = channelOf('freetier')?.actionBody
     expect(body).toBeDefined()

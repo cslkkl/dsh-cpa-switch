@@ -1364,12 +1364,121 @@ describe('启动用持久缓存', () => {
     )
   }
 
+  /** 直接种一份 v2 缓存（用于模拟升级前留下的、含退役渠道组的历史缓存）。 */
+  function seedProviders(providers: unknown[], channels: Record<string, string>): void {
+    mkdirSync(join(home, 'storages'), { recursive: true })
+    writeFileSync(
+      cachePath(),
+      JSON.stringify({
+        version: 2,
+        port: 8317,
+        savedAt: '2026-10-05T00:00:00.000Z',
+        providers,
+        channels,
+      }),
+      'utf8',
+    )
+  }
+
+  /** 一份升级前缓存里的 provider 组。 */
+  function cachedGroup(
+    id: string,
+    displayName: string,
+    modelId: string,
+    modelName: string,
+  ): unknown {
+    return {
+      id,
+      profile: {
+        displayName,
+        api: 'openai-completions',
+        baseURL: 'http://127.0.0.1:8317/v1',
+        apiKeyEnv: 'CPA_API_KEY',
+        models: [{ id: modelId, name: modelName }],
+      },
+    }
+  }
+
   const FILES = [
     { name: 'q1', provider: 'qoder' },
     { name: 'w1', provider: 'workbuddy' },
   ]
   const MODELS = { q1: ['dfmodel'], w1: ['hy3'] }
   const CATALOG = ['dfmodel', 'hy3']
+
+  /**
+   * ⚠️ Capy Review #116（medium）：删掉 WorkBuddy（CPA）渠道后，旧缓存里的
+   * `cpa-cpa-workbuddy` 组还留在 `lastGood`，启动缓存推送会把它复活；
+   * 修后只推当前注册表里仍在役的组，并保留其余渠道。
+   */
+  it('⚠️ 已退出注册表的渠道不从启动缓存复活，仍保留在役渠道', async () => {
+    seedProviders(
+      [
+        cachedGroup(
+          'cpa-cpa-workbuddy',
+          'CPA Switch · WorkBuddy（CPA）',
+          'hy3',
+          'WorkBuddy（CPA）· hy3',
+        ),
+        cachedGroup('cpa-qoder', 'CPA Switch · Qoder', 'dfmodel', 'Qoder · dfmodel'),
+      ],
+      { hy3: 'cpa-workbuddy', dfmodel: 'qoder' },
+    )
+    const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
+    cpa.hangNext('', 99)
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const { host } = fakeHost(entry)
+
+    attachRouteRegistry(host, depsFor(cpa))
+    await until(() => {
+      expect(pushed.length).toBeGreaterThan(0)
+    })
+
+    expect(pushed[0]?.ourProviderIds).not.toContain('cpa-cpa-workbuddy')
+    expect(pushed[0]?.ourProviderIds).toContain('cpa-qoder')
+    expect(pushed[0]?.groups['cpa-qoder']?.ids).toEqual(['dfmodel'])
+    expect(pushed[0]?.ids).not.toContain('hy3')
+    expect(pushed[0]?.allProviderIds).toContain('cliproxy')
+  })
+
+  /** 只缓存了退役渠道时，启动缓存推送必须清掉旧 provider，不能永远回推幽灵组。 */
+  it('⚠️ 缓存里只有已退出注册表的渠道时，启动推送会撤下旧 provider', async () => {
+    seedProviders(
+      [
+        cachedGroup(
+          'cpa-cpa-workbuddy',
+          'CPA Switch · WorkBuddy（CPA）',
+          'hy3',
+          'WorkBuddy（CPA）· hy3',
+        ),
+      ],
+      { hy3: 'cpa-workbuddy' },
+    )
+    const baselineWithRetired = {
+      providers: {
+        ...BASELINE.providers,
+        'cpa-cpa-workbuddy': {
+          displayName: 'CPA Switch · WorkBuddy（CPA）',
+          api: 'openai-completions',
+          apiKeyEnv: 'CPA_API_KEY',
+          models: [{ id: 'hy3', name: 'WorkBuddy（CPA）· hy3' }],
+        },
+      },
+    }
+    const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
+    cpa.hangNext('', 99)
+    const { entry, pushed } = fakeEntry(baselineWithRetired)
+    const { host } = fakeHost(entry)
+
+    attachRouteRegistry(host, depsFor(cpa))
+    await until(() => {
+      expect(pushed.length).toBeGreaterThan(0)
+    })
+
+    expect(pushed[0]?.ourProviderIds).toEqual([])
+    expect(pushed[0]?.allProviderIds).not.toContain('cpa-cpa-workbuddy')
+    expect(pushed[0]?.allProviderIds).toContain('cliproxy')
+  })
 
   /**
    * **核心判据**：CPA 还读不到时，启动也要立刻推出缓存里的清单 ——
