@@ -24,8 +24,12 @@ export const MINIMAXOAUTH = {
     login: true,
   },
   aliasPrefix: 'minimax-oauth',
-  /** 「添加账号」在它自己的控制台里完成（这里只打开那个页面）。 */
-  loginConsolePath: '/management.html',
+  /**
+   * MiniMax 走 CPA 的标准 OAuth 登录：国内站 provider 是 `minimax-code`，
+   * 不是渠道 id `minimax-oauth`；「添加账号」直接拿授权页链接并轮询，不绕去
+   * CPA 管理控制台。
+   */
+  oauthProvider: 'minimax-code',
   providerAliases: ['minimax-code', 'minimax-code-global'],
   accountsPath: '/v0/management/auth-files',
   modelsPath: '/v0/management/plugins/cpa-minimax-oauth/models',

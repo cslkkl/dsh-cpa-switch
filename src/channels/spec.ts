@@ -16,6 +16,7 @@ import type {
   CreditEntry,
   CreditPackage,
   CreditUnit,
+  NativeLoginKind,
   QuotaNoticeId,
 } from '../contracts/domain.ts'
 
@@ -106,6 +107,13 @@ export interface ChannelSpec {
   readonly aliasPrefix: string
   /** 「添加账号」在插件自己的控制台页面里完成时，给那个页面路径（相对 CPA 根，如 /v0/resource/plugins/x/console）。 */
   readonly loginConsolePath?: string
+  /** DSH 原生登录弹窗的流程类型；设了它就不再打开 `loginConsolePath`。 */
+  readonly loginKind?: NativeLoginKind
+  /**
+   * 走 CPA 标准 OAuth 时，`auth-url` 要用的 provider 名；缺省等于渠道 id。
+   * 例如 MiniMax 插件的登录 provider 是 `minimax-code`，不是渠道 id `minimax-oauth`。
+   */
+  readonly oauthProvider?: string
   /**
    * 免费池的额度/限流机制说明 id。文案按语言放在 `src/client/locales.ts`，
    * 只写机制与通用规则，不写某台机器此刻的额度或登录状态。

@@ -44,13 +44,15 @@ export function createOauthOps(deps: OauthDeps): OauthOps {
   async function start(plugin: string): Promise<OpsResult> {
     const ready = await requireReady(deps.gateway)
     if (ready !== undefined) return ready
-    if (channelOf(plugin) === undefined) {
+    const channel = channelOf(plugin)
+    if (channel === undefined) {
       return { ok: false, error: 'unknown-provider' }
     }
+    const provider = channel.oauthProvider ?? plugin
 
     try {
       const data = (await deps.gateway.fetch(
-        `/v8/management/oauth/auth-url?provider=${encodeURIComponent(plugin)}`,
+        `/v8/management/oauth/auth-url?provider=${encodeURIComponent(provider)}`,
       )) as { url?: unknown; state?: unknown; error?: unknown } | undefined
 
       if (typeof data?.url !== 'string' || data.url === '') {
