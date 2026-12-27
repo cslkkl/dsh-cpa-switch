@@ -179,4 +179,32 @@ describe('renderAliasYaml', () => {
     expect(keys.get('oauth')).toBe(1)
     expect(keys.get('model-alias')).toBe(1)
   })
+
+  it('别名顶层键用 CPA auth 实际 provider 名（Capy #115：freehub / cpa-freetier-plugin / minimax-code*）', () => {
+    const rendered = renderAliasYaml(
+      buildAliasTable({
+        'big-pickle': ['free-model-hub', 'freetier-plugin', 'minimax-oauth', 'workbuddy'],
+      }),
+    )
+    const providerKeys = [...rendered.matchAll(/^ {8}([a-z0-9-]+):$/gm)].map((m) => m[1])
+    expect(providerKeys.sort()).toEqual([
+      'cpa-freetier-plugin',
+      'freehub',
+      'minimax-code',
+      'minimax-code-global',
+      'workbuddy',
+    ])
+    expect(rendered).toContain(
+      '        freehub:\n            - name: "big-pickle"\n              alias: "free-model-hub/big-pickle"',
+    )
+    expect(rendered).toContain(
+      '        cpa-freetier-plugin:\n            - name: "big-pickle"\n              alias: "freetier-plugin/big-pickle"',
+    )
+    expect(rendered).toContain(
+      '        minimax-code:\n            - name: "big-pickle"\n              alias: "minimax-oauth/big-pickle"',
+    )
+    expect(rendered).toContain(
+      '        minimax-code-global:\n            - name: "big-pickle"\n              alias: "minimax-oauth/big-pickle"',
+    )
+  })
 })

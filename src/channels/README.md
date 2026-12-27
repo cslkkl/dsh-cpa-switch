@@ -69,7 +69,8 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
   - 导出：`CHANNELS` / `CHANNEL_IDS` / `channelOf` / `loginViaOf` / `channelLabel` / `channelOrder` /
     `aliasPrefixOf` / `accountsPathOf` / `configPathOf` / `ACTION_PATHS` / `AUTO_CHECKIN_PATHS` /
     `ROUTE_PREFIXES` / `SCHEDULER_MODE` / `PROVIDER_PREFIX` / `PROVIDER_NAME` /
-    `providerIdOf` / `providerLabelOf` / 类型 `ChannelId`
+    `providerIdOf` / `providerLabelOf` / `cpaProviderNamesOf` / 类型 `ChannelId`
+  - `cpaProviderNamesOf` 是 CPA `oauth.model-alias` 顶层键的唯一来源：有 `providerAliases` 用上游实际 provider 名（`freehub` / `cpa-freetier-plugin` / `minimax-code*`），否则用规范 channel id；不是 `providerIdOf`（那是宿主模型选择器的 `cpa-*` 分组 id，两套身份不要混）
   - **托管渠道**：有 spec、进面板、进模型路由；**非托管渠道**（kimi / mimo）只登记展示名，
     且**不进模型路由** —— 供给面与 `ROUTE_PREFIXES` 都只认托管渠道，
     判据是「有没有 spec」，CPA 以后新增渠道自动被挡

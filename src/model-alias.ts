@@ -30,7 +30,7 @@
  * @module dsh-cpa-switch/model-alias
  */
 
-import { aliasPrefixOf, channelOfPrefix } from './channels/registry.ts'
+import { aliasPrefixOf, channelOfPrefix, cpaProviderNamesOf } from './channels/registry.ts'
 
 /** 别名表：`模型名 -> 渠道 -> 别名`。只收录**同名**模型。 */
 export interface AliasTable {
@@ -228,21 +228,31 @@ export function buildAliasTable(
  * 其余**静默丢失且不报错**）。子串断言全过，只有整份配置当 YAML 解析才抓得到。
  */
 export function renderAliasYaml(table: AliasTable, indent = '    '): string {
-  // 渠道 -> 别名列表（渠道只出现一次，模型按字典序挂在它下面）
-  const byChannel = new Map<string, string[]>()
+  /**
+   * CPA 的 provider 键 → 别名列表（每个键只出现一次，模型按字典序挂在它下面）。
+   *
+   * ⚠️ 键必须是 CPA auth 里实际的 `provider` 名（见 {@link cpaProviderNamesOf}），
+   * 不是本插件的规范 channel id：free-model-hub 的 auth provider 是 `freehub`，
+   * freetier-plugin 是 `cpa-freetier-plugin`，minimax-oauth 有国内/国际两个 provider。
+   * 用规范名写下去时 CPA 的 `OAuthModelAliasChannel(provider, authKind)` 永远查不到，
+   * 同名模型会继续跨渠道轮询。`alias` 字符串本身仍用本插件的规范前缀，供路由 id 匹配。
+   */
+  const byProvider = new Map<string, string[]>()
   for (const model of Object.keys(table.overlaps).sort()) {
     for (const channel of table.overlaps[model] ?? []) {
-      const list = byChannel.get(channel)
       const line = `            - name: "${model}"\n              alias: "${aliasFor(model, channel)}"`
-      if (list === undefined) byChannel.set(channel, [line])
-      else list.push(line)
+      for (const provider of cpaProviderNamesOf(channel)) {
+        const list = byProvider.get(provider)
+        if (list === undefined) byProvider.set(provider, [line])
+        else list.push(line)
+      }
     }
   }
-  if (byChannel.size === 0) return ''
+  if (byProvider.size === 0) return ''
   const lines: string[] = [`${indent}model-alias:`]
-  for (const channel of [...byChannel.keys()].sort()) {
-    lines.push(`${indent}    ${channel}:`)
-    lines.push((byChannel.get(channel) ?? []).join('\n'))
+  for (const provider of [...byProvider.keys()].sort()) {
+    lines.push(`${indent}    ${provider}:`)
+    lines.push((byProvider.get(provider) ?? []).join('\n'))
   }
   return lines.join('\n')
 }

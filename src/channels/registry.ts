@@ -97,6 +97,20 @@ export function providerIdOf(channel: string): string | undefined {
 }
 
 /**
+ * CPA 配置 / auth 里实际使用的 **provider 键**（`oauth.model-alias` 的顶层键）。
+ *
+ * 渠道 id 是本插件内部规范名，CPA 的 `OAuthModelAliasChannel()` 只把 auth 的
+ * `provider` 小写化后直接当键，并不认这些规范名；所以有 `providerAliases` 时
+ * 必须按上游实际名（freehub / cpa-freetier-plugin / minimax-code[-global]）写，
+ * 否则同名模型在 CPA 眼里从没被别名钉住，会继续跨渠道轮询。
+ */
+export function cpaProviderNamesOf(channel: string): readonly string[] {
+  const spec = channelOf(channel)
+  const aliases = spec?.providerAliases
+  return aliases !== undefined && aliases.length > 0 ? aliases : [spec?.id ?? channel]
+}
+
+/**
  * 某渠道的 provider **展示名**（选择器里的组标题）。
  *
  * 组名取「插件名 · 渠道展示名」而不是只写插件名：四个组若只写插件名则全同名，
