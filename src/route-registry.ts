@@ -1777,6 +1777,50 @@ export function attachRouteRegistry(
   }
 
   /**
+   * 可选目录补齐（非阻塞）：只查当前 ready snapshot 里实际有供给的两个新渠道。
+   *
+   * - `free-model-hub` / `freetier-plugin` 都不在 snapshot → 一个请求都不发；
+   * - 同一时刻只跑一条同步链；期间又有刷新需要补，合并成下一轮 targets；
+   * - 同步 changed>0 才 `refresh('caps-sync')`，下一轮用上新 caps；之后重复同步返回 0，
+   *   不会自激成刷新循环。`caps-sync` 不在 `RETRYABLE_TRIGGERS`，不会顺手排重读链。
+   */
+  type CatalogCapsTargets = { freeModelHub: boolean; freetierPlugin: boolean }
+  let capsSyncRunning = false
+  const capsSyncTargets: CatalogCapsTargets = { freeModelHub: false, freetierPlugin: false }
+  const queueCatalogCapsSync = (snapshot: ReadySnapshot): void => {
+    const has = (channel: string): boolean =>
+      Object.prototype.hasOwnProperty.call(snapshot.channels, channel)
+    const wantsFreeModelHub = has('free-model-hub')
+    const wantsFreetierPlugin = has('freetier-plugin')
+    if (!wantsFreeModelHub && !wantsFreetierPlugin) return
+    capsSyncTargets.freeModelHub ||= wantsFreeModelHub
+    capsSyncTargets.freetierPlugin ||= wantsFreetierPlugin
+    if (capsSyncRunning) return
+    capsSyncRunning = true
+    void (async () => {
+      try {
+        while (capsSyncTargets.freeModelHub || capsSyncTargets.freetierPlugin) {
+          const targets: CatalogCapsTargets = { ...capsSyncTargets }
+          capsSyncTargets.freeModelHub = false
+          capsSyncTargets.freetierPlugin = false
+          const filled = await syncPluginCatalogCaps(deps, targets)
+          if (filled > 0) {
+            deps.logger?.info?.(
+              'cpa-panel: 从新渠道目录补了 %d 条模型能力（窗口/输出上限/思考档位），安排一次刷新',
+              filled,
+            )
+            await refresh('caps-sync')
+          }
+        }
+      } catch (error) {
+        deps.logger?.warn?.('cpa-panel: syncPluginCatalogCaps failed: %o', error)
+      } finally {
+        capsSyncRunning = false
+      }
+    })()
+  }
+
+  /**
    * 由**已就绪的快照**算一份清单（纯计算，不再读任何东西）。
    *
    * ⚠️ **别名表在这里才建**（不在 `refresh` 里）：识别别名要用**目录里的实际 id**
@@ -1885,20 +1929,12 @@ export function attachRouteRegistry(
     }
 
     /**
-     * 新渠道插件目录里的上下文窗口/输出上限/是否支持思考 → 写进运行时补丁，
-     * 让下面的 buildProfileFrom 立刻用上（而不是等下一轮推送）。
+     * 可选插件目录（窗口 / 输出上限 / 思考档位）只做**后台**补齐：
+     * 不 await，先按当前运行时补丁 build + push 已经就绪的清单；
+     * 同步真有更新时再安排一次后续刷新，让下一轮用上新 caps。
+     * 只在 snapshot 里出现相关渠道时才发请求，避免无关/卡死的可选目录拖住全部渠道。
      */
-    try {
-      const filled = await syncPluginCatalogCaps(deps)
-      if (filled > 0) {
-        deps.logger?.info?.(
-          'cpa-panel: 从新渠道目录补了 %d 条模型能力（窗口/输出上限/思考档位）',
-          filled,
-        )
-      }
-    } catch (error) {
-      deps.logger?.warn?.('cpa-panel: syncPluginCatalogCaps failed: %o', error)
-    }
+    queueCatalogCapsSync(ready.snapshot)
 
     const outcome = buildProfileFrom(trigger, ready.snapshot)
     if (!('groups' in outcome)) {
@@ -2347,55 +2383,62 @@ export function attachRouteRegistry(
  * 从新渠道插件的模型目录同步上下文/输出上限/思考档位（运行时补丁）。
  * 两个目录都可能不存在（插件没装/版本不同）→ 各自 try/catch，失败不影响推路由。
  */
-async function syncPluginCatalogCaps(deps: RouteRegistryDeps): Promise<number> {
+async function syncPluginCatalogCaps(
+  deps: RouteRegistryDeps,
+  targets: { readonly freeModelHub: boolean; readonly freetierPlugin: boolean },
+): Promise<number> {
   let changed = 0
-  try {
-    const fm = (await deps.gateway.fetch('/v0/management/plugins/free-model-hub/models')) as {
-      models?: Record<string, unknown>[]
+  if (targets.freeModelHub) {
+    try {
+      const fm = (await deps.gateway.fetch('/v0/management/plugins/free-model-hub/models')) as {
+        models?: Record<string, unknown>[]
+      }
+      const entries = []
+      for (const m of Array.isArray(fm?.models) ? fm.models : []) {
+        const id = String(m.id ?? '')
+        const contextWindow = Number(m.context_length)
+        if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+        const efforts = Array.isArray(m.efforts) ? (m.efforts as unknown[]).map(String) : null
+        // 只有「关」词 none 与 high 都在目录词表里才声明档位；没有 efforts 词表或词表不兼容 → 不挂 Effort 行。
+        const canDeclare = efforts !== null && efforts.includes('none') && efforts.includes('high')
+        const maxOut = Number(m.max_output_tokens)
+        entries.push({
+          id,
+          contextWindow,
+          ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+          ...(m.supports_images === true ? { supportsImages: true } : {}),
+          ...(canDeclare ? {} : { reasoningEfforts: false as const }),
+        })
+      }
+      changed += syncChannelCatalogCaps('free-model-hub', entries)
+    } catch {
+      /* ignore */
     }
-    const entries = []
-    for (const m of Array.isArray(fm?.models) ? fm.models : []) {
-      const id = String(m.id ?? '')
-      const contextWindow = Number(m.context_length)
-      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
-      const efforts = Array.isArray(m.efforts) ? (m.efforts as unknown[]).map(String) : null
-      // 只有「关」词 none 与 high 都在目录词表里才声明档位；没有 efforts 词表或词表不兼容 → 不挂 Effort 行。
-      const canDeclare = efforts !== null && efforts.includes('none') && efforts.includes('high')
-      const maxOut = Number(m.max_output_tokens)
-      entries.push({
-        id,
-        contextWindow,
-        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
-        ...(m.supports_images === true ? { supportsImages: true } : {}),
-        ...(canDeclare ? {} : { reasoningEfforts: false as const }),
-      })
-    }
-    changed += syncChannelCatalogCaps('free-model-hub', entries)
-  } catch {
-    /* ignore */
   }
-  try {
-    const fp = (await deps.gateway.fetch(
-      '/v0/resource/plugins/cpa-freetier-plugin/api/status',
-    )) as {
-      models?: Record<string, unknown>[]
+  if (targets.freetierPlugin) {
+    try {
+      const fp = (await deps.gateway.fetch(
+        '/v0/resource/plugins/cpa-freetier-plugin/api/status',
+      )) as {
+        models?: Record<string, unknown>[]
+      }
+      const entries = []
+      for (const m of Array.isArray(fp?.models) ? fp.models : []) {
+        const id = String(m.id ?? '')
+        const contextWindow = Number(m.context)
+        if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+        const maxOut = Number(m.max)
+        entries.push({
+          id,
+          contextWindow,
+          ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+          ...(m.reasoning === false ? { reasoningEfforts: false as const } : {}),
+        })
+      }
+      changed += syncChannelCatalogCaps('freetier-plugin', entries)
+    } catch {
+      /* ignore */
     }
-    const entries = []
-    for (const m of Array.isArray(fp?.models) ? fp.models : []) {
-      const id = String(m.id ?? '')
-      const contextWindow = Number(m.context)
-      if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
-      const maxOut = Number(m.max)
-      entries.push({
-        id,
-        contextWindow,
-        ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
-        ...(m.reasoning === false ? { reasoningEfforts: false as const } : {}),
-      })
-    }
-    changed += syncChannelCatalogCaps('freetier-plugin', entries)
-  } catch {
-    /* ignore */
   }
   return changed
 }
