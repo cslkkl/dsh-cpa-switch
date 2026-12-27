@@ -385,6 +385,11 @@ function fakeCpa(input: {
    */
   models: Readonly<Record<string, readonly (string | { id?: unknown })[] | 'fail'>>
   catalog: readonly string[]
+  /** 两个可选渠道插件目录的返回（缺省空表）；也可以被 hangNext 拦住。 */
+  pluginCatalogs?: {
+    freeModelHub?: readonly Record<string, unknown>[]
+    freetierPlugin?: readonly Record<string, unknown>[]
+  }
 }): FakeCpa {
   const waiting: (() => void)[] = []
   const gate: { match: string; count: number }[] = []
@@ -454,6 +459,12 @@ function fakeCpa(input: {
           ? (catalogRounds[Math.min(supplyRounds - 1, catalogRounds.length - 1)] ?? [])
           : input.catalog
       return { data: ids.map((id) => ({ id })) }
+    }
+    if (path === '/v0/management/plugins/free-model-hub/models') {
+      return { models: [...(input.pluginCatalogs?.freeModelHub ?? [])] }
+    }
+    if (path === '/v0/resource/plugins/cpa-freetier-plugin/api/status') {
+      return { models: [...(input.pluginCatalogs?.freetierPlugin ?? [])] }
     }
     throw new Error(`unexpected path: ${path}`)
   }
@@ -3551,5 +3562,103 @@ describe('运行时补丁：新模型的窗口自动补', () => {
     expect((pushed.at(-1)?.rows ?? []).find((row) => row.id === 'glm-5.3')?.contextWindow).toBe(
       1_000_000,
     )
+  })
+})
+
+/**
+ * Capy Review #115（medium bug）：可选插件目录读取不能阻塞所有渠道的路由刷新。
+ * 两个新渠道的目录只应后台补齐；卡住时路由先按当前 caps 推；补齐 changed>0 再自动刷新一次。
+ */
+describe('可选插件目录能力同步不阻塞路由', () => {
+  let home = ''
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'cpa-optional-caps-'))
+    process.env.DSH_HOME = home
+    mkdirSync(join(home, 'cpa-panel', 'runtime', 'cpa'), { recursive: true })
+    writeFileSync(
+      join(home, 'cpa-panel', 'runtime', 'cpa', 'config.yaml'),
+      'config-version: 8\noauth:\n    auth-dir: "auth"\n',
+      'utf8',
+    )
+  })
+
+  afterEach(() => {
+    delete process.env.DSH_HOME
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  it('⚠️ 可选目录读挂起不阻塞推送；放行后后台补齐并自动刷新', async () => {
+    const cpa = fakeCpa({
+      files: [{ name: 'fh1', provider: 'free-model-hub' }],
+      models: { fh1: ['auto-window-probe'] },
+      catalog: ['auto-window-probe'],
+      pluginCatalogs: { freeModelHub: [{ id: 'auto-window-probe', context_length: 555_000 }] },
+    })
+    cpa.hangNext('/v0/management/plugins/free-model-hub/models', 99)
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
+
+    const first = await Promise.race([
+      refresh('boot'),
+      new Promise<'blocked'>((resolve) => setTimeout(() => resolve('blocked'), 1500)),
+    ])
+    expect(first).not.toBe('blocked')
+    expect(pushed.length).toBeGreaterThan(0)
+    expect(
+      pushed.at(-1)?.rows.find((row) => row.id === 'auto-window-probe')?.contextWindow,
+    ).toBeUndefined()
+    await until(() => {
+      expect(cpa.requestedPaths()).toContain('/v0/management/plugins/free-model-hub/models')
+    })
+
+    cpa.release()
+    await until(() => {
+      expect(pushed.at(-1)?.rows.find((row) => row.id === 'auto-window-probe')?.contextWindow).toBe(
+        555_000,
+      )
+    }, 2500)
+    await tick(100)
+  })
+
+  it('没有 free-model-hub / freetier-plugin 渠道时一个可选目录请求都不发', async () => {
+    const cpa = fakeCpa({
+      files: [{ name: 'q1', provider: 'qoder' }],
+      models: { q1: ['dfmodel'] },
+      catalog: ['dfmodel'],
+    })
+    const { entry } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
+
+    await refresh('boot')
+    await tick(100)
+    expect(cpa.requestedPaths().filter((path) => path.includes('/plugins/'))).toEqual([])
+  })
+
+  it('freetier-plugin 后台补齐 changed>0 后自动刷新，下一轮带上新窗口', async () => {
+    const cpa = fakeCpa({
+      files: [{ name: 'fp1', provider: 'freetier-plugin' }],
+      models: { fp1: ['ft-window-probe'] },
+      catalog: ['ft-window-probe'],
+      pluginCatalogs: {
+        freeModelHub: [{ id: 'irrelevant-model', context_length: 999_000 }],
+        freetierPlugin: [{ id: 'ft-window-probe', context: 777_000 }],
+      },
+    })
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
+
+    await refresh('boot')
+    expect(
+      pushed.at(-1)?.rows.find((row) => row.id === 'ft-window-probe')?.contextWindow,
+    ).toBeUndefined()
+    await until(() => {
+      expect(pushed.at(-1)?.rows.find((row) => row.id === 'ft-window-probe')?.contextWindow).toBe(
+        777_000,
+      )
+    }, 2500)
+    expect(cpa.requestedPaths()).not.toContain('/v0/management/plugins/free-model-hub/models')
+    expect(cpa.requestedPaths()).toContain('/v0/resource/plugins/cpa-freetier-plugin/api/status')
+    await tick(100)
   })
 })

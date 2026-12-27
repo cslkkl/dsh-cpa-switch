@@ -117,6 +117,8 @@ interface WriteCase {
   readonly run: (ops: Operations) => Promise<OpsResult>
   /** 期望作废的渠道（空串 = 全部）。 */
   readonly invalidates: string
+  /** 可选：额外断言实际发出的请求（方法 / 请求体等）。 */
+  readonly assertCalls?: (calls: readonly FetchCall[]) => void
 }
 
 const AUTH_FILES = '/v0/management/auth-files'
@@ -157,6 +159,64 @@ const WRITES: readonly WriteCase[] = [
     },
     run: async (ops) => await ops.actions.run('workbuddy', 'tasks', '0'),
     invalidates: 'workbuddy',
+  },
+  {
+    name: 'freetier 签到（单号 → account_ids 只含该 auth_index）',
+    setup: (cpa) => {
+      cpa.reply('/v0/management/plugins/freetier/checkin', {
+        results: [],
+        summary: { total: 1, success: 1, already: 0, fail: 0 },
+      })
+    },
+    run: async (ops) => await ops.actions.run('freetier', 'checkin', 'idx-1'),
+    invalidates: 'freetier',
+    assertCalls: (calls) => {
+      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/checkin')
+      expect(call?.init?.method).toBe('POST')
+      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: ['idx-1'] })
+    },
+  },
+  {
+    name: 'freetier 签到（渠道级 → account_ids 为空数组）',
+    setup: (cpa) => {
+      cpa.reply('/v0/management/plugins/freetier/checkin', {
+        results: [],
+        summary: { total: 2, success: 2, already: 0, fail: 0 },
+      })
+    },
+    run: async (ops) => await ops.actions.run('freetier', 'checkin', undefined),
+    invalidates: 'freetier',
+    assertCalls: (calls) => {
+      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/checkin')
+      expect(call?.init?.method).toBe('POST')
+      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: [] })
+    },
+  },
+  {
+    name: 'freetier 跑任务（单号 → account_ids 只含该 auth_index）',
+    setup: (cpa) => {
+      cpa.reply('/v0/management/plugins/freetier/tasks/autoall', { summary: {} })
+    },
+    run: async (ops) => await ops.actions.run('freetier', 'tasks', 'idx-1'),
+    invalidates: 'freetier',
+    assertCalls: (calls) => {
+      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/tasks/autoall')
+      expect(call?.init?.method).toBe('POST')
+      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: ['idx-1'] })
+    },
+  },
+  {
+    name: 'freetier 跑任务（渠道级 → account_ids 为空数组）',
+    setup: (cpa) => {
+      cpa.reply('/v0/management/plugins/freetier/tasks/autoall', { summary: {} })
+    },
+    run: async (ops) => await ops.actions.run('freetier', 'tasks', undefined),
+    invalidates: 'freetier',
+    assertCalls: (calls) => {
+      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/tasks/autoall')
+      expect(call?.init?.method).toBe('POST')
+      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: [] })
+    },
   },
   {
     name: '开机补签（跨渠道）',
@@ -313,6 +373,7 @@ describe('写成功必须作废读缓存', () => {
       expect(result.ok, `写操作没成功：${JSON.stringify(result)}`).toBe(true)
 
       expect(cpa.invalidations).toEqual([item.invalidates])
+      item.assertCalls?.(cpa.calls)
     })
   }
 })
