@@ -46,9 +46,13 @@ to GitHub Releases (configure a proxy where a direct connection does not work).
    the "Sidebar entry" switch at the bottom of the panel (off by default) — the entry then
    appears among the plugin icons in the left sidebar.
 
-3. **Add an account**: the "+ Add account" entry at the end of each channel's list. The four
-   managed channels use CPA's browser OAuth; natively integrated channels open their own console
-   for sign-in. Their models then appear in the chat model picker on their own.
+3. **Add an account**: the "+ Add account" entry at the end of each channel's list. WorkBuddy,
+   Trae, Qoder, ZCode and MiniMax use CPA's browser OAuth, opening the authorization page from a
+   DSH dialog and waiting for completion. Loomy password / SMS sign-in also lives in a native
+   DSH dialog. Free Tier OmniRush device authorization also runs in a native DSH dialog that shows
+   the user code and waits for approval. Only freetier, Free Model Hub and OMC still open their own
+   channel consoles. Their
+   models then appear in the chat model picker on their own.
 
 If it does not show up, or shows as "not running", see the active pitfalls in
 [AGENTS.md](AGENTS.md) (Chinese).

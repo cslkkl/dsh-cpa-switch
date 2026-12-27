@@ -69,7 +69,7 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 **免费模型（Free Tier）**（freetier-plugin）。
 它们和原渠道同一套 `ChannelSpec` / 同一套账号卡：**能做什么以[渠道注册表](../src/channels/registry.ts)与各 spec 的 `capabilities` 为准**，这里不再手抄会漂的能力表；规则只有一条——不支持的功能不显示按钮。
 
-- **添加账号 / 重新登录**：新渠道直接打开各自的 CPA 原生控制台（`loginConsolePath`），旧四渠道走 CPA OAuth。在控制台完成登录后切回 DSH 页签或窗口，账号列表会自动重新读取，不用手动点刷新。
+- **添加账号 / 重新登录**：旧四渠道与 MiniMax 走 CPA 标准的浏览器 OAuth（MiniMax 的登录 provider 是 `minimax-code`，映射见 `oauthProvider`）——DSH 弹窗直接打开授权页并轮询，直到 CPA 保存凭证。**Loomy** 用 DSH 原生弹窗（`loginKind: 'loomy'`）：密码或短信验证码登录，短信 `msgid` 只在宿主内存代持、不回传浏览器。**Free Tier（freetier-plugin）** 用 DSH 原生 OmniRush 设备码弹窗（`loginKind: 'omnirush'`）：展示 `user_code`、打开验证页并轮询，`device_code` 与页面访问 token 只在宿主。仅剩 freetier、free-model-hub、omc-free-tier 仍用各自的频道控制台（`loginConsolePath`，不是 CPA 管理首页）；从控制台返回时账号列表会自动重新读取。
 - **免费池机制说明**：免费额度 freetier 的余额来自单独的 `POST /quotas`；没有余额格的免费池渠道在页内用当前界面语言展示额度/限流机制。说明只讲通用规则，不写某台机器某次探测的余额或用尽状态，实际可用性以本次响应为准。
 - **登录态失效提示**：WorkBuddy 的 credits `accounts[]`、Trae 的 credits `results[]` 只要明确报 401、session dead、token expired、刷新令牌失效（独立的 `20101`）等认证错误，账号卡就显示「需重新登录」并给出入口。
 

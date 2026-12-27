@@ -435,7 +435,7 @@ shell 那一族的契约是**两处同名**：侧栏按钮按自有 `id` 派发�
 
 除原四个托管渠道外，免费额度（freetier）、免费模型中心（free-model-hub）、OMC 免费额度（omc-free-tier）、Loomy、MiniMax（minimax-oauth）、Free Tier（freetier-plugin）同用 `ChannelSpec` 与账号卡。**能力的唯一真源是[渠道注册表](../src/channels/registry.ts)与各 spec**；界面只按 `capabilities` 降级，文档不另抄能力矩阵。freetier 的额度是单独 `POST /quotas`（带请求体），不套 REST 的 `GET /credits` 假设。
 
-新渠道的添加/重登走各自原生控制台（`loginConsolePath`，宿主在 `/plugins` 里拼成 `loginConsoleUrl`）；没有该字段的渠道继续走 CPA OAuth。控制台里的登录不由 DSH 轮询，所以从控制台返回时（页面重新可见或窗口重新获焦）才强刷一次账号，避免空列表或过期重登提示一直挂着。
+添加/重登优先走 CPA 标准 OAuth：`ChannelSpec.oauthProvider` 可把渠道 id 映射到 CPA 的登录 provider 名（MiniMax 渠道 id 是 `minimax-oauth`，登录 provider 是 `minimax-code`），DSH 弹窗直接打开授权页并轮询 CPA 状态，凭证由 CPA 落盘，不经过 CPA 管理页面。Loomy 用 `loginKind: 'loomy'` 走 DSH 原生密码/短信弹窗：宿主 `ops/login` 转发 CPA 的 `/v0/management/loomy/send-code|add|login`，短信 `msgid` 只留在宿主内存并以一次性 flowId 关联，密码/验证码不回显、不落盘。Free Tier 用 `loginKind: 'omnirush'`：宿主读取插件 dashboard 的页面 token（只留内存）调用 OmniRush `start/poll`，`device_code` 由宿主内存表保管，浏览器只拿 `user_code`、验证链接并串行轮询；`approved` 后清缓存并刷新账号。只有登录依赖自身插件的渠道（freetier、free-model-hub、omc-free-tier）才设置 `loginConsolePath`，打开的是各自插件的登录控制台而非 CPA 管理首页；从控制台返回时（页面重新可见或窗口重新获焦）强刷一次账号，避免空列表或过期重登提示一直挂着。
 
 免费池没有余额格时展示的是**机制说明**而非余额读数。宿主只下发稳定 id（`quotaNotice`），文案在浏览器侧中英字典里；文案只写通用规则，不写「本机未登录」「本机实测已用尽」这类会随账号、网络、时间失效的观察。
 
