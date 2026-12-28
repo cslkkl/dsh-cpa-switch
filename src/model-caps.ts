@@ -491,6 +491,20 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'step-5-preview': { supportsImages: true, reasoningEfforts: false },
     'space-bunny': { contextWindow: 1_000_000, supportsImages: true },
   },
+  /**
+   * 讯飞 Loomy：出处是渠道自己的模型目录 `GET /v0/management/loomy/models`
+   * （2026-12-29 实读：chat 模型带 `vision` / `context` / `efforts` / `tools`）。
+   * 窗口取目录的 `context`；`vision: true` 的 chat 模型标 `supportsImages: true`，
+   * 其中 `deepseek-v4.1-flash-1214` 另经真实带图请求验证：200 且答出图片颜色。
+   * 不把 `vision: true` 但 `context: 0` 的 seedance / 图片生成模型列进来。
+   */
+  loomy: {
+    'GLM-5.3-Flash': { contextWindow: 1_048_576, supportsImages: true },
+    'Hy4-Flash': { contextWindow: 1_000_000, supportsImages: true },
+    'deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, supportsImages: true },
+    'qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'spark-x2.6': { contextWindow: 1_048_576 },
+  },
   zcode: {
     'glm-5.2': { contextWindow: 1_000_000, supportsImages: true },
     // 档位摘掉（2026-10-12 三重复测）：四种词（none/off/low/high）全部 200 且**思考 0 字**

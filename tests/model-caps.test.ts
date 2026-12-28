@@ -162,6 +162,20 @@ describe('supportsImages', () => {
     expect(capsOf('qoder', 'qmodel')?.supportsImages).toBe(true)
   })
 
+  it('Loomy 目录 vision:true 的 chat 模型带 true（deepseek-v4.1-flash-1214 实测带图 200）', () => {
+    for (const model of [
+      'deepseek-v4.1-flash-1214',
+      'Hy4-Flash',
+      'GLM-5.3-Flash',
+      'qwen3.8-flash',
+    ]) {
+      expect(capsOf('loomy', model)?.supportsImages, model).toBe(true)
+      expect(capsOf('loomy', model)?.contextWindow, model).toBeGreaterThan(0)
+    }
+    // 目录 vision:false 的模型不标
+    expect(capsOf('loomy', 'spark-x2.6')?.supportsImages).toBeUndefined()
+  })
+
   it('⚠️ 确认「不支持」的模型也不写字段（不写 false）', () => {
     // 不写 == false == 不确定，三者在宿主侧效果相同（都落 ["text"]）。
     // 表里只出现 true 一种标记，就没有「false 是确认不支持还是没查」的歧义。
