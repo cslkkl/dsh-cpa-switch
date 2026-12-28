@@ -145,10 +145,18 @@ describe('capsOf', () => {
     expect(capsOf('trae', 'glm-5.4')?.contextWindow).toBe(200_000)
     expect(capsOf('trae', 'Doubao-Seed-2.1-Turbo')?.contextWindow).toBe(256_000)
     expect(capsOf('trae', 'custom_model_gemini')?.contextWindow).toBe(300_000)
-    // MiniMax 插件 models.go / docs/clients.md：4 条 1M
-    for (const model of ['MiniMax-M4', 'DeepSeek-Flash', 'MiniMax-M3.1-Flash', 'MiniMax-M3']) {
-      expect(capsOf('minimax-oauth', model)?.contextWindow, model).toBe(1_000_000)
+    // MiniMax 上游目录默认窗口（1M 只是 context_window_options 的可选上限）
+    for (const model of ['MiniMax-M4', 'DeepSeek-Flash']) {
+      expect(capsOf('minimax-oauth', model)?.contextWindow, model).toBe(400_000)
+      expect(capsOf('minimax-oauth', model)?.supportedContextWindows, model).toEqual([
+        400_000, 1_000_000,
+      ])
     }
+    expect(capsOf('minimax-oauth', 'MiniMax-M3.1-Flash')?.contextWindow).toBe(512_000)
+    expect(capsOf('minimax-oauth', 'MiniMax-M3.1-Flash')?.supportedContextWindows).toEqual([
+      512_000, 1_000_000,
+    ])
+    expect(capsOf('minimax-oauth', 'MiniMax-M3')?.contextWindow).toBe(1_000_000)
     // Loomy `/loomy/models` 的 context
     expect(capsOf('loomy', 'lm/deepseek-v4.1-flash-1214')?.contextWindow).toBe(1_000_000)
     expect(capsOf('loomy', 'lm/GLM-5.3-Flash')?.contextWindow).toBe(1_048_576)

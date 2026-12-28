@@ -148,7 +148,9 @@ export function contextLabelOf(contextWindow: number | undefined): string | unde
  */
 export const MODEL_IDENTITY_NOTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'minimax-oauth': {
-    'DeepSeek-Flash': 'DeepSeek-Flash-1214（DeepSeek V4.1 Flash 1214）',
+    'DeepSeek-Flash': 'DeepSeek-Flash-1214（DeepSeek V4.1 Flash 1214）· 默认 400K / 可选 1M',
+    'MiniMax-M4': '默认 400K / 可选 1M（1M 更费额度）',
+    'MiniMax-M3.1-Flash': '默认 512K / 可选 1M（1M 更费额度）',
   },
   loomy: {
     'lm/Hy-Image-3.5-preview': '图像生成模型（无上下文窗口）',

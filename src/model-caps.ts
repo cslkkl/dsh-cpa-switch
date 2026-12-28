@@ -652,14 +652,22 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'step-5-preview': { contextWindow: 200_000, reasoningEfforts: false },
   },
   /**
-   * MiniMax OAuth：出处是插件源码 `models.go` / `docs/clients.md`（模型表）与上游目录
-   * `context_window_options` 取最大值：4 条都是 1,000,000 上下文；
-   * DeepSeek-Flash 的上游显示名是 `DeepSeek-Flash-1214`（默认 limit.context 400K、可选 1M）。
+   * MiniMax OAuth：上游 MiniMax Code 目录的 **默认窗口** 是 `limit.context`，1M 是
+   * `context_window_options` 里的可选项（`higher_usage`，更费额度）。
+   * - DeepSeek-Flash / MiniMax-M4：默认 400K，可选 400K / 1M
+   * - MiniMax-M3.1-Flash：默认 512K，可选 512K / 1M
+   * - MiniMax-M3：上游目录未给默认值证据，按插件 models.go 的 1M 兜底
+   * 插件 catalog.go 取 `max(limit.context, windows...)`，向 CPA 报的是上限 1M；
+   * 但它的请求路径没有选择窗口的参数，所以 DSH/路由按**默认窗口**取，避免误以为默认就是 1M。
+   * DeepSeek-Flash 的上游显示名是 `DeepSeek-Flash-1214`。
    */
   'minimax-oauth': {
-    'MiniMax-M4': { contextWindow: 1_000_000 },
-    'DeepSeek-Flash': { contextWindow: 1_000_000 },
-    'MiniMax-M3.1-Flash': { contextWindow: 1_000_000 },
+    'MiniMax-M4': { contextWindow: 400_000, supportedContextWindows: [400_000, 1_000_000] },
+    'DeepSeek-Flash': { contextWindow: 400_000, supportedContextWindows: [400_000, 1_000_000] },
+    'MiniMax-M3.1-Flash': {
+      contextWindow: 512_000,
+      supportedContextWindows: [512_000, 1_000_000],
+    },
     'MiniMax-M3': { contextWindow: 1_000_000 },
   },
 }
