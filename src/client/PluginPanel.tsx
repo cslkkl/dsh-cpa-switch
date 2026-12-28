@@ -52,6 +52,14 @@ const QUOTA_NOTICE_KEYS: Record<QuotaNoticeId, LocaleKey> = {
   'freetier-plugin': 'quotaNoticeFreetierPlugin',
 }
 
+/** 各渠道的签到时间与额度机制说明（直接写在面板上，用户不用翻文档）。 */
+const CHECKIN_NOTE_KEYS: Record<string, LocaleKey> = {
+  workbuddy: 'checkinMechanismWorkbuddy',
+  trae: 'checkinMechanismTrae',
+  loomy: 'checkinMechanismLoomy',
+  'minimax-oauth': 'checkinMechanismMinimax',
+}
+
 /** 宿主 `/plugins` 上报的一个渠道。 */
 export interface PluginMeta {
   readonly id: string
@@ -679,6 +687,10 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
         {/* 重验提示：安静地在末尾加四个字，不动其它任何布局 */}
         {accountsResource.revalidating && <span className={css.hint}>{t('refreshing')}</span>}
       </div>
+
+      {CHECKIN_NOTE_KEYS[plugin] !== undefined && (
+        <div className={css.quotaNote}>{t(CHECKIN_NOTE_KEYS[plugin])}</div>
+      )}
 
       {meta.quotaNotice !== undefined && (
         <div className={css.quotaNote}>{t(QUOTA_NOTICE_KEYS[meta.quotaNotice])}</div>

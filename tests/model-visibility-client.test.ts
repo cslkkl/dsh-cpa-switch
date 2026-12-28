@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CHANNEL_MODEL_OUTAGE,
+  contextLabelOf,
   healthHintOf,
   hiddenInChannelOf,
   hiddenNamesOf,
   isKnownOutage,
   modelHealthOf,
+  modelNoteOf,
   modelRowsOf,
   candidateRowsOf,
   sectionStateOf,
@@ -95,6 +97,41 @@ describe('模型可见性 · 判定', () => {
     expect(hiddenInChannelOf({ hidden: { workbuddy: [1, 'ok', null] } }, 'workbuddy')).toEqual([
       'ok',
     ])
+  })
+})
+
+describe('模型上下文与身份注记', () => {
+  it('候选行带上下文窗口并透传到界面行', () => {
+    const choices = candidateRowsOf({
+      rows: [
+        {
+          id: 'lm/deepseek-v4.1-flash-1214',
+          bare: 'lm/deepseek-v4.1-flash-1214',
+          label: 'lm/deepseek-v4.1-flash-1214',
+          contextWindow: 1_000_000,
+        },
+        { id: 'x', bare: 'x' },
+      ],
+    })
+    expect(choices[0]?.contextWindow).toBe(1_000_000)
+    expect(choices[1]?.contextWindow).toBeUndefined()
+    const rows = modelRowsOf(choices, [])
+    expect(rows[0]?.contextWindow).toBe(1_000_000)
+    expect(rows[1]?.contextWindow).toBeUndefined()
+  })
+
+  it('上下文紧凑文案：1M / 960K / 300K，缺省 undefined', () => {
+    expect(contextLabelOf(1_000_000)).toBe('1M')
+    expect(contextLabelOf(1_048_576)).toBe('1M')
+    expect(contextLabelOf(960_000)).toBe('960K')
+    expect(contextLabelOf(300_000)).toBe('300K')
+    expect(contextLabelOf(200_000)).toBe('200K')
+    expect(contextLabelOf(undefined)).toBeUndefined()
+  })
+
+  it('MiniMax DeepSeek-Flash 的上游身份注记（DeepSeek-Flash-1214）', () => {
+    expect(modelNoteOf('minimax-oauth', 'DeepSeek-Flash')).toContain('DeepSeek-Flash-1214')
+    expect(modelNoteOf('loomy', 'DeepSeek-Flash')).toBeUndefined()
   })
 })
 

@@ -402,6 +402,8 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     //（CPA 直连 /v1/chat/completions 差分对照）。改判据见 tests/model-caps.test.ts。
     'glm-5.3': { contextWindow: 1_000_000, supportsImages: true },
     'glm-5.3-flash': { contextWindow: 1_000_000, supportsImages: true },
+    // 2026-12-28 快照（`.workbuddy-catalog.json`）：contextWindow 1000000 / supportsImages true
+    'glm-5.4': { contextWindow: 1_000_000, supportsImages: true },
     'glm-5.1': { contextWindow: 200_000, supportsImages: true },
     'glm-5.0': { contextWindow: 1_000_000, supportsImages: true },
     'glm-5v-turbo': { contextWindow: 200_000, supportsImages: true },
@@ -435,14 +437,21 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
      * 这才是这个模型的真实行为。
      */
     'kimi-k3.1-pro': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    // 2026-12-28 快照：contextWindow 1000000 / supportsImages true
+    'kimi-k3.2-flash': { contextWindow: 1_000_000, supportsImages: true },
     'minimax-m3': { contextWindow: 512_000, supportsImages: true },
     // 同一份 WorkBuddy 渠道目录（`contextWindow: 1000000` / `supportsImages: true`）——
     // 与 `kimi-k3.1-pro` 是**同一类漏登记**：目录里有、表里没有 ⇒ 界面显示兜底 262144。
     'minimax-m3.1-flash': { contextWindow: 1_000_000, supportsImages: true },
+    // 2026-12-28 快照：MiniMax-M4 / M4-Highspeed 均 contextWindow 1000000 / supportsImages true
+    'minimax-m4': { contextWindow: 1_000_000, supportsImages: true },
+    'minimax-m4-highspeed': { contextWindow: 1_000_000, supportsImages: true },
     // 同上（`Xiaomi MiMo-V2.6-Pro`，目录给 1M/128K/带图）。
     // ⚠️ 这条是 2026-11-05 由 `scripts/audit-model-caps.mjs` 体检出来的
     // —— 它上线后一直落兜底，而没有任何报错。
     'mimo-v2.6-pro': { contextWindow: 1_000_000, supportsImages: true },
+    // 2026-12-28 快照：Qwen4-Max contextWindow 1000000 / supportsImages true
+    'qwen4-max': { contextWindow: 1_000_000, supportsImages: true },
     'minimax-m2.7': { contextWindow: 200_000 },
     'minimax-m2.5': { contextWindow: 204_800 },
     // ⚠️ 混元 2.0 的 Thinking 变体可能有差异 —— 官方文档给的是混元 2.0，
@@ -503,6 +512,8 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'lm/GLM-5.3-Flash': { contextWindow: 1_048_576, supportsImages: true },
     'lm/Hy4-Flash': { contextWindow: 1_000_000, supportsImages: true },
     'lm/deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, supportsImages: true },
+    // auth-files/models 里同显示名（DeepSeek V4.1 Flash 1214）的另一条 id 形态。
+    'lm/DeepSeek-V4.1-Flash': { contextWindow: 1_000_000, supportsImages: true },
     'lm/qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
     'lm/spark-x2.6': { contextWindow: 1_048_576 },
   },
@@ -606,22 +617,50 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
    * 两条证据轴独立：有档位出处不等于有窗口出处（见 {@link ModelCaps.contextWindow}）。
    */
   trae: {
-    'deepseek-v4.1-flash': { contextWindow: 1_000_000, supportsImages: true },
+    // 窗口出处：Trae 插件持久化的 model_cache（`get_detail_param.context_window_tokens.dev`，
+    // 两个凭据 2026-12-23 快照一致；除 Doubao-Seed-2.1-Turbo 256K / Gemini 300K 外均为 200K）。
+    // 2026-12-29 复核：之前表里写的 1M 与当前上游目录不一致，已按上游值改正。
+    'deepseek-v4.1-flash': { contextWindow: 200_000, supportsImages: true },
     // 档位摘掉：off=[865,572,530] high=[337,371,436] —— 关不掉，且「开」比「关」还少。
     'glm-5.2': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
-    'glm-5.3': { contextWindow: 1_000_000 },
+    'glm-5.3': { contextWindow: 200_000 },
     // 档位摘掉：off=[347,404,335] high=[203,151,198] —— 关不掉。
-    'glm-5.3-flash': { reasoningEfforts: false },
+    'glm-5.3-flash': { contextWindow: 200_000, reasoningEfforts: false },
     // 档位摘掉：off=[877,797,753] high=[545,497,529] —— 关不掉。
     'kimi-k2.6': { contextWindow: 256_000, supportsImages: true, reasoningEfforts: false },
-    'minimax-m3': { contextWindow: 1_000_000, supportsImages: true },
-    // ── 以下只带档位标记（窗口按渠道口径走兜底，不填）──
+    'minimax-m3': { contextWindow: 200_000, supportsImages: true },
+    custom_model_gemini: { contextWindow: 300_000 },
+    'DeepSeek-V4-Pro-Official': { contextWindow: 200_000 },
+    'glm-5.3-flashx': { contextWindow: 200_000 },
+    'glm-5.4': { contextWindow: 200_000 },
+    'kimi-k3': { contextWindow: 200_000 },
+    'kimi-k3.1-pro': { contextWindow: 200_000 },
+    'kimi-k3.1-pro-highspeed': { contextWindow: 200_000 },
+    'kimi-k3.2-flash': { contextWindow: 200_000 },
+    'mimo-v2.6-flash': { contextWindow: 200_000 },
+    'mimo-v2.6-pro': { contextWindow: 200_000 },
+    'minimax-m3.1-flash': { contextWindow: 200_000 },
+    'minimax-m4': { contextWindow: 200_000 },
+    'minimax-m4-highspeed': { contextWindow: 200_000 },
+    'qwen3.8-max': { contextWindow: 200_000 },
+    'qwen4-max': { contextWindow: 200_000 },
     // 档位摘掉：off=[155,122,148] high=[164,200,167] —— 关不掉。
     'Doubao-Seed-2.1-Pro': { reasoningEfforts: false },
     // 档位摘掉：off=[578,557,553] high=[709,598,661] —— 关不掉。
-    'Doubao-Seed-2.1-Turbo': { reasoningEfforts: false },
+    'Doubao-Seed-2.1-Turbo': { contextWindow: 256_000, reasoningEfforts: false },
     // 档位摘掉：off=[189,188,537] high=[149,134,172] —— 关不掉。
-    'step-5-preview': { reasoningEfforts: false },
+    'step-5-preview': { contextWindow: 200_000, reasoningEfforts: false },
+  },
+  /**
+   * MiniMax OAuth：出处是插件源码 `models.go` / `docs/clients.md`（模型表）与上游目录
+   * `context_window_options` 取最大值：4 条都是 1,000,000 上下文；
+   * DeepSeek-Flash 的上游显示名是 `DeepSeek-Flash-1214`（默认 limit.context 400K、可选 1M）。
+   */
+  'minimax-oauth': {
+    'MiniMax-M4': { contextWindow: 1_000_000 },
+    'DeepSeek-Flash': { contextWindow: 1_000_000 },
+    'MiniMax-M3.1-Flash': { contextWindow: 1_000_000 },
+    'MiniMax-M3': { contextWindow: 1_000_000 },
   },
 }
 

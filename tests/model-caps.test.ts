@@ -123,9 +123,6 @@ describe('capsOf', () => {
     const flagOnly = [
       // Trae 平台模型：窗口无渠道侧出处，按口径走兜底
       ['trae', 'Doubao-Seed-2.1-Pro'],
-      ['trae', 'Doubao-Seed-2.1-Turbo'],
-      ['trae', 'glm-5.3-flash'],
-      ['trae', 'step-5-preview'],
       ['workbuddy', 'step-5-preview'],
     ] as const
     for (const [channel, model] of flagOnly) {
@@ -134,6 +131,27 @@ describe('capsOf', () => {
       expect(caps?.reasoningEfforts, `${channel}.${model}`).toBe(false)
       expect(caps?.contextWindow, `${channel}.${model} 不该有窗口出处`).toBeUndefined()
     }
+  })
+
+  it('上下文窗口与上游目录一致（2026-12-29 核对）', () => {
+    // WorkBuddy `.workbuddy-catalog.json` 快照
+    expect(capsOf('workbuddy', 'glm-5.4')?.contextWindow).toBe(1_000_000)
+    expect(capsOf('workbuddy', 'kimi-k3.2-flash')?.contextWindow).toBe(1_000_000)
+    expect(capsOf('workbuddy', 'minimax-m4')?.contextWindow).toBe(1_000_000)
+    expect(capsOf('workbuddy', 'minimax-m4-highspeed')?.contextWindow).toBe(1_000_000)
+    expect(capsOf('workbuddy', 'qwen4-max')?.contextWindow).toBe(1_000_000)
+    // Trae 插件持久化 model_cache（get_detail_param.context_window_tokens.dev）
+    expect(capsOf('trae', 'deepseek-v4.1-flash')?.contextWindow).toBe(200_000)
+    expect(capsOf('trae', 'glm-5.4')?.contextWindow).toBe(200_000)
+    expect(capsOf('trae', 'Doubao-Seed-2.1-Turbo')?.contextWindow).toBe(256_000)
+    expect(capsOf('trae', 'custom_model_gemini')?.contextWindow).toBe(300_000)
+    // MiniMax 插件 models.go / docs/clients.md：4 条 1M
+    for (const model of ['MiniMax-M4', 'DeepSeek-Flash', 'MiniMax-M3.1-Flash', 'MiniMax-M3']) {
+      expect(capsOf('minimax-oauth', model)?.contextWindow, model).toBe(1_000_000)
+    }
+    // Loomy `/loomy/models` 的 context
+    expect(capsOf('loomy', 'lm/deepseek-v4.1-flash-1214')?.contextWindow).toBe(1_000_000)
+    expect(capsOf('loomy', 'lm/GLM-5.3-Flash')?.contextWindow).toBe(1_048_576)
   })
 })
 
@@ -187,8 +205,10 @@ describe('supportsImages', () => {
   it('⚠️ 无来源的模型不标（不猜）', () => {
     // zcode 的 glm-4.5-air 维护者明确「未知，暂不标记」
     expect(capsOf('zcode', 'glm-4.5-air')?.supportsImages).toBeUndefined()
-    // trae 那 11 条平台模型没有渠道侧证据
-    expect(capsOf('trae', 'custom_model_gemini')).toBeUndefined()
+    // trae 的 kimi-k2.7-code 不在当前目录、没有渠道侧证据
+    expect(capsOf('trae', 'kimi-k2.7-code')).toBeUndefined()
+    // custom_model_gemini 现在有上游窗口（300K），但没有渠道侧看图证据，不标 supportsImages
+    expect(capsOf('trae', 'custom_model_gemini')?.supportsImages).toBeUndefined()
   })
 
   it('⚠️ WorkBuddy 侧 glm-5.3 / glm-5.3-flash 实测带真视觉 → 标 ✅（2026-10-30 反证）', () => {

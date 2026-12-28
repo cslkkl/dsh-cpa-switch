@@ -279,6 +279,14 @@ export const zh = {
   totalPool: '额度池',
   autoCheckin: '自动签到',
   autoCheckinHint: '开启后由对应渠道插件按自己的时间表自动签到',
+  checkinMechanismWorkbuddy:
+    '签到：默认每天 09:00（本机时区）±3 小时随机错开；CN 每号 +100 积分，国际站 Free 25 / Pro 50 / Pro+ 100 / Ultra 200。套餐额度按周期重置，额外积分包按各自到期日失效。',
+  checkinMechanismTrae:
+    '签到：每天 09:00（本机时区）自动签到；当前免费套餐 +50 积分/天，奖励入积分池、调用从同一池子扣。上游只给剩余，不显示总额与已用。',
+  checkinMechanismLoomy:
+    '签到：默认每天 00:10 后自动签到，领 5000 每日额度（每天发放、先扣这里、用不完不结转，约 00:05 清零）。\n永久积分 = 初始 5000 + 新手任务 10000 + 邀请码双方各 5000（每号限填一次），不清零、不过期、用完即止；当日池用完才扣永久积分；当前 prefer_daily 开启时，每日额度用完的号暂停到次日。\n`days_left` 是短信登录会话剩余（14 天硬过期），与积分无关；存了密码的账号自动续期。',
+  checkinMechanismMinimax:
+    '签到：默认每天北京时间 00:00 自动签到，+400 积分/天（免费积分），按批次 30 天有效；无手动签到、不参与启动补签。DeepSeek-Flash 即 DeepSeek-Flash-1214（DeepSeek V4.1 Flash 1214）。',
   loading: '读取中…',
   refreshing: '刷新中…',
   loadFailed: '读取失败',
@@ -314,6 +322,10 @@ export const zh = {
   modelsTitle: '模型',
   modelsLead: '只把常用的模型留在选择器里，其余收起。',
   modelsHint: '没勾的模型照常可用，只是不出现在选择器里；点「保存」生效。',
+  modelContext: '上下文 {window}',
+  modelContextUnknown: '上下文 —',
+  modelContextHint: '该模型的上下文窗口；“—”表示上游未给出或未校准',
+  modelIdentityHint: '上游模型显示名/对应关系',
   modelsEmpty: '这个渠道还没有模型，先在 CPA 里加一个号。',
   modelsSelectAll: '全选',
   modelsSelectNone: '全不选',
@@ -578,6 +590,14 @@ export const en: Record<LocaleKey, string> = {
   totalPool: 'Pool',
   autoCheckin: 'Auto check-in',
   autoCheckinHint: 'Runs the channel plugin’s own automatic check-in schedule',
+  checkinMechanismWorkbuddy:
+    'Check-in: daily around 09:00 local time, randomized within ±3h per account; CN +100 credits per account, international Free 25 / Pro 50 / Pro+ 100 / Ultra 200. Plan credits reset per cycle; extra credit packs expire on their own dates.',
+  checkinMechanismTrae:
+    'Check-in: automatic daily at 09:00 local time; currently +50 credits/day on the free plan, added to and spent from the same credits pool. Upstream only reports remaining credits.',
+  checkinMechanismLoomy:
+    'Check-in: automatic after 00:10 daily for a 5,000 daily pool (granted daily, spent first, no roll-over, reset around 00:05).\nPermanent credits = 5,000 initial + 10,000 one-time starter tasks + 5,000 from each side of an invite code (one use per account); they never expire and are used only after the daily pool. With prefer_daily on, an account whose daily pool is spent is parked until the next day.\n`days_left` is the SMS login session lifetime, not credits; password accounts auto-renew.',
+  checkinMechanismMinimax:
+    'Check-in: automatic daily at 00:00 Beijing time; +400 free credits/day, valid for 30 days per batch; no manual check-in and excluded from startup catch-up. DeepSeek-Flash is DeepSeek-Flash-1214 (DeepSeek V4.1 Flash 1214).',
   loading: 'Loading…',
   refreshing: 'Refreshing…',
   loadFailed: 'Could not load',
@@ -591,6 +611,11 @@ export const en: Record<LocaleKey, string> = {
   /** See the Chinese table: value first, mechanism in `modelsHint`. */
   modelsLead: 'Keep the chat model picker down to the models you actually use.',
   modelsHint: 'Unchecked models still work; they just stay out of the picker. Applies on Save.',
+  modelContext: 'Context {window}',
+  modelContextUnknown: 'Context —',
+  modelContextHint:
+    'Context window for this model; “—” means the upstream does not state one or it is uncalibrated',
+  modelIdentityHint: 'Upstream model display name / identity',
   modelsEmpty: 'This channel has no models yet — add an account in CPA first.',
   modelsSelectAll: 'Select all',
   modelsSelectNone: 'Select none',

@@ -30,7 +30,7 @@ import type { ReactNode } from 'react'
 import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import type { Translate } from './locales.ts'
-import { healthHintOf } from './model-visibility.ts'
+import { contextLabelOf, healthHintOf, modelNoteOf } from './model-visibility.ts'
 import css from './panel.module.css'
 import { useModelVisibility } from './use-model-visibility.ts'
 
@@ -155,6 +155,20 @@ export function ModelVisibility(props: ModelVisibilityProps): ReactNode {
                   />
                   <span className={css.modelRowLabel} title={row.bare}>
                     {row.label}
+                  </span>
+                  {/*
+                   * 模型身份注记（如 MiniMax 的 DeepSeek-Flash 上游显示名 DeepSeek-Flash-1214）
+                   * 与上下文窗口：都贴在行上，用户不用翻文档就知道这个模型是什么、能装多少。
+                   */}
+                  {modelNoteOf(plugin, row.bare) !== undefined && (
+                    <span className={css.hint} title={t('modelIdentityHint')}>
+                      {modelNoteOf(plugin, row.bare)}
+                    </span>
+                  )}
+                  <span className={css.hint} title={t('modelContextHint')}>
+                    {row.contextWindow === undefined
+                      ? t('modelContextUnknown')
+                      : t('modelContext', { window: contextLabelOf(row.contextWindow) ?? '—' })}
                   </span>
                   {/*
                    * 探测结论贴在行尾。

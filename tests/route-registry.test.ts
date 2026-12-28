@@ -2032,8 +2032,8 @@ describe('思考档位声明', () => {
   it('⚠️ 只有档位标记的模型：摘了档位、窗口一个字段都不写', async () => {
     const cpa = fakeCpa({
       files: [{ name: 't1', provider: 'trae' }],
-      models: { t1: ['step-5-preview'] },
-      catalog: ['step-5-preview'],
+      models: { t1: ['Doubao-Seed-2.1-Pro'] },
+      catalog: ['Doubao-Seed-2.1-Pro'],
     })
     const { entry, pushed } = fakeEntry(BASELINE)
 
@@ -2042,7 +2042,7 @@ describe('思考档位声明', () => {
       withReasoning(cpa, () => true),
     )('boot')
 
-    const row = (pushed.at(-1)?.rows ?? []).find((item) => item.id === 'step-5-preview')
+    const row = (pushed.at(-1)?.rows ?? []).find((item) => item.id === 'Doubao-Seed-2.1-Pro')
     expect(row).toBeDefined()
     // 档位摘掉
     expect(row?.reasoningEfforts).toBeUndefined()
@@ -2363,7 +2363,7 @@ describe('思考档位声明', () => {
 
       expect(pushed.at(-1)?.ids).toEqual(['trae/glm-5.2'])
       expect(refresh.candidatesOf('trae')).toEqual([
-        { id: 'trae/glm-5.2', bare: 'glm-5.2', label: 'glm-5.2' },
+        { id: 'trae/glm-5.2', bare: 'glm-5.2', label: 'glm-5.2', contextWindow: 1_000_000 },
       ])
     })
   })
@@ -3232,20 +3232,23 @@ describe('按渠道分组', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  /** 四个渠道各有点模型（trae 与 workbuddy 共用 `glm-5.3` → 拆别名）。 */
+  /** 各渠道各有点模型（trae 与 workbuddy 共用 `glm-5.3` → 拆别名）。 */
   const FILES = [
     { name: 'w1', provider: 'workbuddy' },
     { name: 't1', provider: 'trae' },
     { name: 'q1', provider: 'loomy' },
     { name: 'z1', provider: 'minimax-oauth' },
+    // freetier 共用 provider，凭据名必须带 raccoon- 前缀才算小浣熊
+    { name: 'raccoon-r1.json', provider: 'freetier' },
   ]
   const MODELS = {
     w1: ['glm-5.3', 'hy3'],
     t1: ['glm-5.3', 'kimi-k3'],
     q1: ['dfmodel'],
     z1: ['glm-5.3'],
+    'raccoon-r1.json': ['raccoon-r1-model'],
   }
-  const CATALOG = ['glm-5.3', 'hy3', 'kimi-k3', 'dfmodel']
+  const CATALOG = ['glm-5.3', 'hy3', 'kimi-k3', 'dfmodel', 'raccoon-r1-model']
 
   /** 老版本留下的骨架：只有 `cpa`（升级上来的机器就是这个样子）。 */
   const LEGACY_SKELETON = {

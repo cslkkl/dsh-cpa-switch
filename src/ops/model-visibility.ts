@@ -67,6 +67,8 @@ export interface CandidateRow {
    * 的 `CandidateRow`）。本域只做搬运，不自己拼这个名字。
    */
   readonly label: string
+  /** 上下文窗口（来自路由侧校准表/运行时补丁；没有出处时缺省）。 */
+  readonly contextWindow?: number
 }
 
 /** 模型可见性域。 */
@@ -129,6 +131,7 @@ export function createModelVisibilityOps(deps: ModelVisibilityDeps = {}): ModelV
         id: row.id,
         bare: row.bare,
         label: row.label,
+        ...(row.contextWindow === undefined ? {} : { contextWindow: row.contextWindow }),
       })),
     }
   }

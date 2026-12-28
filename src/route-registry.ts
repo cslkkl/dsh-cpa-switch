@@ -788,12 +788,20 @@ function buildCpaRouteProfile(
    * 全是同一个词 —— 用户没法分辨自己在勾哪个模型。它必须与推送行的 `name` 同源
    * （{@link displayNameOf}），否则两份显示名必然漂开。
    */
-  const candidates: RowCandidate[] = rows.map((row) => ({
-    id: row.id,
-    bare: row.bare,
-    label: displayNameOf(row),
-    channel: row.channel,
-  }))
+  const candidates: RowCandidate[] = rows.map((row) => {
+    // 与 toModel 同一口径：表优先，表里没有才看运行时补丁；给面板的模型清单标上上下文窗口。
+    const caps = capsOf(row.channel, row.bare)
+    const contextWindow =
+      caps?.contextWindow ??
+      (caps === undefined ? capsOverrideOf(row.channel, row.bare)?.contextWindow : undefined)
+    return {
+      id: row.id,
+      bare: row.bare,
+      label: displayNameOf(row),
+      channel: row.channel,
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+    }
+  })
   const kept =
     isHidden === undefined ? rows : rows.filter((row) => !isHidden(row.channel, row.bare))
   if (kept.length === 0) {
@@ -1367,6 +1375,8 @@ export interface CandidateRow {
    * 零报错。两侧同源见 {@link displayNameOf}。
    */
   readonly label: string
+  /** 上下文窗口（来自校准表或运行时补丁；没有出处时缺省，面板显示「—」）。 */
+  readonly contextWindow?: number
 }
 
 /** 进程内流传的候选行：比交出去的多一个渠道（分组要用）。 */
@@ -1403,7 +1413,12 @@ function groupCandidates(rows: readonly RowCandidate[]): Map<string, CandidateRo
   for (const row of rows) {
     if (row.channel === '') continue
     const list = grouped.get(row.channel)
-    const item: CandidateRow = { id: row.id, bare: row.bare, label: row.label }
+    const item: CandidateRow = {
+      id: row.id,
+      bare: row.bare,
+      label: row.label,
+      ...(row.contextWindow === undefined ? {} : { contextWindow: row.contextWindow }),
+    }
     if (list === undefined) grouped.set(row.channel, [item])
     else list.push(item)
   }

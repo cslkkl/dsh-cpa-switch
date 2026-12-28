@@ -22,6 +22,8 @@ export interface ModelChoice {
   readonly bare: string
   /** 展示名（上游给的，可能缺）。 */
   readonly name?: string | undefined
+  /** 上下文窗口（宿主按校准表/运行时补丁算好；没有出处时缺省）。 */
+  readonly contextWindow?: number | undefined
 }
 
 /** 一个渠道的模型清单 + 每个模型当前是否出现在选择器里。 */
@@ -31,6 +33,8 @@ export interface ModelRow {
   readonly label: string
   /** `true` = 出现在选择器里（界面上的勾选态）。 */
   readonly shown: boolean
+  /** 上下文窗口；缺省 = 上游没给/未校准，界面显示「—」。 */
+  readonly contextWindow?: number | undefined
 }
 
 /**
@@ -50,12 +54,14 @@ export function candidateRowsOf(result: unknown): ModelChoice[] {
   if (!Array.isArray(rows)) return []
   const out: ModelChoice[] = []
   for (const row of rows) {
-    const item = row as { id?: unknown; bare?: unknown; label?: unknown }
+    const item = row as { id?: unknown; bare?: unknown; label?: unknown; contextWindow?: unknown }
     if (typeof item.id !== 'string' || typeof item.bare !== 'string') continue
+    const contextWindow = Number(item.contextWindow)
     out.push({
       id: item.id,
       bare: item.bare,
       ...(typeof item.label === 'string' ? { name: item.label } : {}),
+      ...(Number.isFinite(contextWindow) && contextWindow > 0 ? { contextWindow } : {}),
     })
   }
   return out
@@ -116,7 +122,47 @@ export function modelRowsOf(
     shown:
       !hiddenInChannel.includes(model.bare) &&
       !(channel !== undefined && isKnownOutage(channel, model.bare)),
+    ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
   }))
+}
+
+/**
+ * 上下文窗口的紧凑文案：1,000,000 → `1M`，960,000 → `960K`，300,000 → `300K`。
+ * 保留常见 1024 进制值也归到 `1M`（1,048,576 → 1M）。
+ */
+export function contextLabelOf(contextWindow: number | undefined): string | undefined {
+  if (contextWindow === undefined || !Number.isFinite(contextWindow) || contextWindow <= 0)
+    return undefined
+  if (contextWindow >= 1_000_000) {
+    const m = contextWindow / 1_000_000
+    return `${Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/u, '')}M`
+  }
+  if (contextWindow >= 1_000) return `${Math.round(contextWindow / 1_000)}K`
+  return String(contextWindow)
+}
+
+/**
+ * 渠道里「上游展示名与 id 不同」的模型身份注记（只写上游明确给过的显示名）。
+ * MiniMax：`DeepSeek-Flash` 的上游 display_name 是 `DeepSeek-Flash-1214`
+ * （即 DeepSeek V4.1 Flash 1214；来自 MiniMax Code 目录与 auth-files/models）。
+ */
+export const MODEL_IDENTITY_NOTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'minimax-oauth': {
+    'DeepSeek-Flash': 'DeepSeek-Flash-1214（DeepSeek V4.1 Flash 1214）',
+  },
+  loomy: {
+    'lm/Hy-Image-3.5-preview': '图像生成模型（无上下文窗口）',
+    'lm/doubao-seedream-5-lite': '图像生成模型（无上下文窗口）',
+    'lm/seedance-2-0': '视频生成模型（无上下文窗口）',
+    'lm/seedance-2-0-fast': '视频生成模型（无上下文窗口）',
+    'lm/seedance-2-5': '视频生成模型（无上下文窗口）',
+  },
+}
+
+/** 该模型的别名/身份注记；没有就返回 `undefined`。 */
+export function modelNoteOf(channel: string | undefined, bare: string): string | undefined {
+  if (channel === undefined) return undefined
+  return MODEL_IDENTITY_NOTES[channel]?.[bare]
 }
 
 /**
