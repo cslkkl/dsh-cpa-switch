@@ -69,10 +69,16 @@ describe('能力与路径必须对得上', () => {
     }
   })
 
-  it('每条路径都写着**自己**的渠道 id（抓复制粘贴写错渠道）', () => {
+  it('每条路径都写着**自己**的渠道 id 或所用上游插件名（抓复制粘贴写错渠道）', () => {
     for (const channel of CHANNEL_SPECS) {
+      /**
+       * 聚合插件（freetier → 小浣熊）的路径写的是上游插件 id；渠道 spec 的
+       * providerAliases 就是这份上游名。除它之外仍必须是本渠道自己的名字。
+       */
+      const names = [channel.id, ...(channel.providerAliases ?? [])]
       const paths = [
         ...(channel.creditsPath === undefined ? [] : [channel.creditsPath]),
+        ...(channel.configPath === undefined ? [] : [channel.configPath]),
         channel.modelsPath,
         ...Object.values(channel.actions),
         ...(channel.autoCheckin === undefined
@@ -81,7 +87,7 @@ describe('能力与路径必须对得上', () => {
         ...(channel.schoolPath === undefined ? [] : [channel.schoolPath]),
       ]
       for (const path of paths) {
-        expect(path).toContain(channel.id)
+        expect(names.some((name) => path.includes(name))).toBe(true)
       }
     }
   })
@@ -101,7 +107,9 @@ describe('派生表覆盖全部托管渠道', () => {
 
   it('同构路径由注册表给模板，且与本文件里的渠道 id 一致', () => {
     for (const id of CHANNEL_IDS) {
-      expect(configPathOf(id)).toBe(`/v0/management/plugins/${id}/config`)
+      expect(configPathOf(id)).toBe(
+        channelOf(id)?.configPath ?? `/v0/management/plugins/${id}/config`,
+      )
       expect(accountsPathOf(id)).toBe(
         channelOf(id)?.accountsPath ?? `/v0/management/plugins/${id}/accounts`,
       )

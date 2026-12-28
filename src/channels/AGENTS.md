@@ -8,7 +8,7 @@ channels/ 特有约束：
   `pnpm check:layering` 的 `channels-pure` 规则会拦。
 - **一个渠道一个文件**：新增渠道 = 新增一个 spec + 在注册表里挂上，**不改别处** ——
   面板、路由、模型别名、生成配置都从注册表派生。
-- **spec 只写差异**：四个渠道同构的路径（`/accounts`、`/config`）做成注册表里的模板，
+- **spec 只写差异**：同构的路径（`/accounts`、`/config`）做成注册表里的模板，
   别在每个 spec 里各抄一遍。
 - **上游数据只搬运不编造**：上游没给的字段就是 `undefined`，绝不填 0
   （见[架构说明](../../docs/ARCHITECTURE.md)的 F40）。

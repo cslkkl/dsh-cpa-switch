@@ -127,19 +127,10 @@ export function modelRowsOf(
 }
 
 /**
- * 上下文窗口的紧凑文案：1,000,000 → `1M`，960,000 → `960K`，300,000 → `300K`。
- * 保留常见 1024 进制值也归到 `1M`（1,048,576 → 1M）。
+ * 上下文窗口的紧凑文案在 [format.ts](format.ts)（大数缩写只此一处实现）；
+ * 这里转出，调用方与既有测试无需改导入路径。
  */
-export function contextLabelOf(contextWindow: number | undefined): string | undefined {
-  if (contextWindow === undefined || !Number.isFinite(contextWindow) || contextWindow <= 0)
-    return undefined
-  if (contextWindow >= 1_000_000) {
-    const m = contextWindow / 1_000_000
-    return `${Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/u, '')}M`
-  }
-  if (contextWindow >= 1_000) return `${Math.round(contextWindow / 1_000)}K`
-  return String(contextWindow)
-}
+export { contextLabelOf } from './format.ts'
 
 /**
  * 渠道里「上游展示名与 id 不同」的模型身份注记（只写上游明确给过的显示名）。

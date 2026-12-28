@@ -168,6 +168,7 @@ describe('runBoot', () => {
       'claim:trae',
       'claim:loomy',
       'claim:minimax-oauth',
+      'claim:raccoon',
       'restoreIntent',
       'startupCheckin',
       'push:boot',

@@ -1,9 +1,12 @@
 /**
  * 自动签到开关的读写契约。
  *
- * Loomy 的开关字段是 `auto_checkin`，写接口是 `POST /loomy/settings`；
- * WorkBuddy 与 MiniMax 仍是 PATCH。写方法不统一这件事没有任何编译期信号，
- * 所以在这里逐条钉住：写对路径、写对方法、写对字段、回读值说了算。
+ * 四个渠道的路径、字段、写方法都不统一：
+ * - WorkBuddy：读 cpa-workbuddy settings 的嵌套 `config.auto_checkin_enabled`，写 PUT；
+ * - Trae / MiniMax：PATCH `/config`（字段缺省时按默认开启）；
+ * - Loomy：POST `/loomy/settings`。
+ * 写方法不统一这件事没有任何编译期信号，所以在这里逐条钉住：
+ * 写对路径、写对方法、写对字段、回读值说了算。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -119,40 +122,152 @@ describe('Loomy 自动签到开关', () => {
   })
 })
 
-describe('其余渠道的自动签到写方法保持不变', () => {
-  const cases: readonly {
-    channel: string
-    readFrom: string
-    write: string
-    field: string
-  }[] = [
-    {
-      channel: 'workbuddy',
-      readFrom: '/v0/management/plugins/workbuddy/accounts',
-      write: '/v0/management/plugins/workbuddy/config',
-      field: 'checkin_auto',
-    },
-    {
-      channel: 'minimax-oauth',
-      readFrom: '/v0/management/plugins/cpa-minimax-oauth/config',
-      write: '/v0/management/plugins/cpa-minimax-oauth/config',
-      field: 'auto-checkin',
-    },
-  ]
+describe('WorkBuddy 自动签到开关', () => {
+  const SETTINGS = '/v0/management/plugins/cpa-workbuddy/settings'
 
-  for (const item of cases) {
-    it(`${item.channel} 仍用 PATCH + ${item.field}`, async () => {
-      const cpa = makeCpa()
-      cpa.reply(item.readFrom, () => ({ [item.field]: false }))
-      cpa.reply(item.write, () => ({ status: 'ok' }))
-
-      const result = await opsFor(cpa.gateway).scheduling.setAutoCheckin(item.channel, false)
-      expect(result.ok).toBe(true)
-      const write = cpa.calls.find((call) => call.path === item.write)
-      expect(write?.init?.method).toBe('PATCH')
-      expect(JSON.parse(String(write?.init?.body))).toEqual({ [item.field]: false })
+  it('读嵌套 config.auto_checkin_enabled，写 PUT settings，不再碰旧 workbuddy 插件', async () => {
+    let auto = true
+    const cpa = makeCpa()
+    cpa.reply(SETTINGS, (init: CpaRequestInit | undefined) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { auto_checkin_enabled?: boolean }
+        auto = body.auto_checkin_enabled === true
+        return { status: 'ok' }
+      }
+      return { config: { auto_checkin_enabled: auto, auto_checkin_time: '09:00' } }
     })
-  }
+
+    const ops = opsFor(cpa.gateway)
+    expect(await ops.scheduling.getAutoCheckin('workbuddy')).toEqual({ ok: true, enabled: true })
+
+    const off = await ops.scheduling.setAutoCheckin('workbuddy', false)
+    expect(off).toEqual({ ok: true, enabled: false })
+    expect(cpa.invalidations).toEqual(['workbuddy'])
+    const write = cpa.calls.find((call) => call.path === SETTINGS && call.init?.method === 'PUT')
+    expect(write?.init?.method).toBe('PUT')
+    expect(JSON.parse(String(write?.init?.body))).toEqual({ auto_checkin_enabled: false })
+    expect(cpa.calls.some((call) => call.path.includes('/plugins/workbuddy/'))).toBe(false)
+  })
+
+  it('账号列表也从 settings 嵌套字段带出 autoCheckin', async () => {
+    const cpa = makeCpa()
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/dashboard', {
+      accounts: [
+        {
+          auth_index: 'idx-wb',
+          name: 'wb-1.json',
+          label: 'WorkBuddy · 甲',
+          status: 'active',
+          disabled: false,
+        },
+      ],
+    })
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/credits', {
+      accounts: [
+        {
+          auth_index: 'idx-wb',
+          quota: { remaining: 100, used: 20, total: 120 },
+        },
+      ],
+    })
+    cpa.reply('/v0/management/auth-files', { files: [] })
+    cpa.reply(SETTINGS, { config: { auto_checkin_enabled: false } })
+
+    const result = await opsFor(cpa.gateway).accounts.list('workbuddy')
+    expect(result.ok).toBe(true)
+    const data = (
+      result as {
+        data?: { autoCheckin?: unknown; accounts?: { credits?: { remain?: number } }[] }
+      }
+    ).data
+    expect(data?.autoCheckin).toBe(false)
+    expect(data?.accounts?.[0]?.credits?.remain).toBe(100)
+  })
+})
+
+describe('Trae 自动签到开关', () => {
+  const CONFIG = '/v0/management/plugins/trae/config'
+
+  it('配置缺 checkin_auto 时默认开启；写 PATCH checkin_auto 并回读', async () => {
+    let cfg: Record<string, unknown> = { enabled: true }
+    const cpa = makeCpa()
+    cpa.reply(CONFIG, (init: CpaRequestInit | undefined) => {
+      if (init?.method === 'PATCH') {
+        cfg = { ...cfg, ...(JSON.parse(String(init.body)) as Record<string, unknown>) }
+        return { status: 'ok' }
+      }
+      return cfg
+    })
+
+    const ops = opsFor(cpa.gateway)
+    expect(await ops.scheduling.getAutoCheckin('trae')).toEqual({ ok: true, enabled: true })
+
+    const off = await ops.scheduling.setAutoCheckin('trae', false)
+    expect(off).toEqual({ ok: true, enabled: false })
+    const write = cpa.calls.find((call) => call.path === CONFIG && call.init?.method === 'PATCH')
+    expect(write?.init?.method).toBe('PATCH')
+    expect(JSON.parse(String(write?.init?.body))).toEqual({ checkin_auto: false })
+    expect(await ops.scheduling.getAutoCheckin('trae')).toEqual({ ok: true, enabled: false })
+  })
+
+  it('账号列表在配置没有该键时也回传 autoCheckin=true', async () => {
+    const cpa = makeCpa()
+    cpa.reply('/v0/management/plugins/trae/accounts', {
+      accounts: [
+        {
+          auth_index: 'idx-trae',
+          auth_id: 'trae-1.json',
+          nickname: 'Trae甲',
+          status: 'active',
+          disabled: false,
+        },
+      ],
+    })
+    cpa.reply('/v0/management/plugins/trae/credits', {
+      results: [
+        {
+          auth_index: 'idx-trae',
+          credits_pool_remain: 100,
+          credits_pool_known: true,
+          checked_in: true,
+        },
+      ],
+    })
+    cpa.reply('/v0/management/auth-files', { files: [] })
+    cpa.reply(CONFIG, { enabled: true })
+
+    const result = await opsFor(cpa.gateway).accounts.list('trae')
+    expect(result.ok).toBe(true)
+    const data = (
+      result as {
+        data?: { autoCheckin?: unknown; accounts?: { credits?: { remain?: number } }[] }
+      }
+    ).data
+    expect(data?.autoCheckin).toBe(true)
+    expect(data?.accounts?.[0]?.credits?.remain).toBe(100)
+  })
+})
+
+describe('MiniMax 自动签到开关仍用 PATCH + auto-checkin', () => {
+  const CONFIG = '/v0/management/plugins/cpa-minimax-oauth/config'
+
+  it('写 PATCH config 并回读；关闭后 enabled=false', async () => {
+    let cfg: Record<string, unknown> = { 'auto-checkin': true, enabled: true }
+    const cpa = makeCpa()
+    cpa.reply(CONFIG, (init: CpaRequestInit | undefined) => {
+      if (init?.method === 'PATCH') {
+        cfg = { ...cfg, ...(JSON.parse(String(init.body)) as Record<string, unknown>) }
+        return { status: 'ok' }
+      }
+      return cfg
+    })
+
+    const result = await opsFor(cpa.gateway).scheduling.setAutoCheckin('minimax-oauth', false)
+    expect(result).toEqual({ ok: true, enabled: false })
+    const write = cpa.calls.find((call) => call.path === CONFIG && call.init?.method === 'PATCH')
+    expect(write?.init?.method).toBe('PATCH')
+    expect(JSON.parse(String(write?.init?.body))).toEqual({ 'auto-checkin': false })
+  })
 })
 
 describe('MiniMax 账号列表仍从插件 config 读自动签到与逐账号额度', () => {

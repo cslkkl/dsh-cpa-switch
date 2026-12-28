@@ -226,6 +226,7 @@ describe('GET /plugins 的响应体形状', () => {
     readonly unit?: unknown
     readonly capabilities?: unknown
     readonly providerId?: unknown
+    readonly dailyCreditsUrl?: unknown
   }
 
   async function pluginsBody(): Promise<{
@@ -269,6 +270,17 @@ describe('GET /plugins 的响应体形状', () => {
       expect(typeof plugin.capabilities).toBe('object')
       // ⚠️ 别把 `id`（渠道 id）与 `providerId`（分组身份）混成一个字段
       expect(plugin.id).not.toBe(plugin.providerId)
+    }
+  })
+
+  it('小浣熊带官方每日积分入口，其它渠道不带', async () => {
+    const body = await pluginsBody()
+    const plugins = body.plugins ?? []
+    const raccoon = plugins.find((plugin) => plugin.id === 'raccoon')
+    expect(raccoon?.dailyCreditsUrl).toBe('https://www.xiaohuanxiong.com/work')
+    for (const plugin of plugins) {
+      if (plugin.id === 'raccoon') continue
+      expect(plugin.dailyCreditsUrl).toBeUndefined()
     }
   })
 })

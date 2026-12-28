@@ -30,7 +30,20 @@ import {
   managedOfflineDir,
   managedPluginsDir,
 } from './paths.ts'
-import type { SourceKey } from './paths.ts'
+import type { SourceKey, SourceMirror } from './paths.ts'
+
+/**
+ * 查询 GitHub latest release 需要的来源字段。
+ *
+ * 放宽于 `SOURCES` 的完整来源：按渠道更新插件时每个插件有自己的仓库/资产模式，
+ * 但复用同一份 release 解析（含 digest 读取）；
+ * 不能为它们造带 targetDir/wipeOnReplace 的伪 `SOURCES` 条目。
+ */
+export interface ReleaseSource {
+  readonly latestApi: string
+  readonly mirrors: readonly SourceMirror[]
+  readonly assetPattern: RegExp
+}
 
 /** 一个可下载的 Release 资产。 */
 export interface Asset {
@@ -65,7 +78,7 @@ export function humanSize(bytes: number): string {
 }
 
 /** 查 latest release 里符合模式的资产。 */
-export async function findAsset(source: (typeof SOURCES)[SourceKey]): Promise<Asset> {
+export async function findAsset(source: ReleaseSource): Promise<Asset> {
   /**
    * 依次问主源与镜像 —— **每一源都要真的给二进制**（判据见
    * [paths.ts](paths.ts) 的 `mirrors` 注释：只给源码 tag 的镜像不算）。
@@ -97,7 +110,7 @@ export async function findAsset(source: (typeof SOURCES)[SourceKey]): Promise<As
  * 两个源的响应形状必须一致，分开写就会有一边漏 `digest`（而漏掉的表现是
  * **静默跳过 sha256 校验**）。
  */
-async function queryRelease(endpoint: string, source: (typeof SOURCES)[SourceKey]): Promise<Asset> {
+async function queryRelease(endpoint: string, source: ReleaseSource): Promise<Asset> {
   const data = (await getJson(endpoint, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'dsh-cpa-switch' },
     signal: AbortSignal.timeout(30000),

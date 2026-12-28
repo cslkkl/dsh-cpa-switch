@@ -67,22 +67,44 @@ export interface RawPackage {
 /**
  * 自动签到开关的路径定义。
  *
- * ⚠️ **读和写不是同一个接口**：
- * - **读**：`checkin_auto` 在 `/accounts` 的**顶层**。未显式设置过时 `/config`
- *   里根本没有这个键，所以读 `/config` 会永远拿到 `undefined`、开关永远显示
- *   「关」（而真实值恰好是 false 时看不出 bug）。
- * - **写**：`PATCH /v0/management/plugins/<id>/config`，body `{checkin_auto: bool}`。
+ * ⚠️ **读和写不一定是同一个接口，字段名和方法也因渠道而异**：
+ * - WorkBuddy / cpa-workbuddy：读 `settings.config.auto_checkin_enabled`，写 `PUT settings`；
+ * - Trae / MiniMax：读 `/config`（字段缺省时取插件默认值），写 PATCH `/config`；
+ * - Loomy：读 `activities.auto_checkin`，写 POST `/settings`。
  *
- * ⚠️ 曾经写成 `POST /checkin/config` —— 那个路径**根本不存在**（404），
- * 所以「切换自动签到」从来没成功过。正确路径是 PATCH `/config`。
+ * 写方法缺省 PATCH，`readPath` 用于从嵌套响应里读布尔值。
  */
 export interface AutoCheckinPath {
-  /** 读：从该路径的响应顶层取 {@link AutoCheckinPath.field}（不一定是 `/accounts`）。 */
+  /** 读：从该路径的响应取自动签到值（路径见 {@link AutoCheckinPath.readPath}）。 */
   readonly readFrom: string
   readonly write: string
+  /** 写请求体的字段名；读的默认顶层字段名也用它。 */
   readonly field: string
-  /** 写方法；缺省 PATCH（workbuddy / minimax 用 PATCH，loomy 用 POST）。 */
-  readonly method?: 'PATCH' | 'POST'
+  /** 读嵌套字段时的键路径；缺省 `[field]`（如 cpa-workbuddy: `['config', 'auto_checkin_enabled']`）。 */
+  readonly readPath?: readonly string[]
+  /** 写方法；缺省 PATCH（cpa-workbuddy 用 PUT，loomy 用 POST）。 */
+  readonly method?: 'PATCH' | 'POST' | 'PUT'
+  /** 响应里没有该字段时的默认值（Trae / MiniMax 的开关默认开）。 */
+  readonly defaultEnabled?: boolean
+}
+
+/**
+ * 从自动签到读接口的响应里取布尔值。
+ *
+ * - 响应不是对象 / 读接口失败 → `undefined`（不知道，不编默认值）；
+ * - 响应里没有该字段 → `defaultEnabled`（只有插件文档明确「默认开」的渠道才设）；
+ * - 字段不是布尔 → `defaultEnabled`。
+ */
+export function autoCheckinValueOf(path: AutoCheckinPath, payload: unknown): boolean | undefined {
+  if (payload === null || typeof payload !== 'object') return undefined
+  let current: unknown = payload
+  for (const key of path.readPath ?? [path.field]) {
+    if (current === null || typeof current !== 'object' || !(key in current)) {
+      return path.defaultEnabled
+    }
+    current = (current as Record<string, unknown>)[key]
+  }
+  return typeof current === 'boolean' ? current : path.defaultEnabled
 }
 
 /** 一个模型分组（`ops/accounts` 的 `models()` 交给面板的形状）。 */
@@ -90,6 +112,36 @@ export interface ModelGroup {
   readonly label?: unknown
   readonly count?: number
   readonly models: { id?: unknown; name?: unknown }[]
+}
+
+/**
+ * 渠道插件自管的 OAuth 流程（不是 CPA 标准的 `/v8/management/oauth/*`）。
+ *
+ * 有的渠道复用聚合插件，登录由插件自己的宿主管理接口负责：起授权拿
+ * `{url, state}`，再按 `state` 轮询 `{status}`。路径都是相对 CPA 根的完整
+ * 管理接口（带查询串）；`statusPath` / `cancelPath` 里的 `{state}` 会被替换为
+ * URL 编码后的 state。
+ */
+export interface OauthFlowSpec {
+  readonly startPath: string
+  readonly statusPath: string
+  /**
+   * 取消接口；省略表示该流程没有服务端取消（前端停止轮询即可），
+   * `ops/oauth` 不会向 CPA 发 DELETE。
+   */
+  readonly cancelPath?: string
+  /**
+   * 本机授权回调由本插件代收时，交给渠道插件完成换票的管理接口。
+   *
+   * 设了它，`ops/oauth` 会把 `startPath` 返回的授权 URL 里的回调地址改到
+   * 自己的临时本机端口；收到回调后 `POST {state, url}` 到这里（即渠道插件
+   * 自带的「粘贴本机回调链接」入口）。有些插件的本机回调监听是固定端口的
+   * 单例，取消/失败后会留下旧 state，重试必报 state 校验失败；由本插件代收
+   * 就不受它影响。
+   */
+  readonly callbackSubmitPath?: string
+  /** 授权 URL 里回调地址的查询参数名；缺省 `redirect`。 */
+  readonly callbackRedirectParam?: string
 }
 
 /** 一个渠道的适配器。 */
@@ -117,18 +169,41 @@ export interface ChannelSpec {
    */
   readonly oauthProvider?: string
   /**
+   * 非 CPA 标准 OAuth：改走渠道插件自己的起授权 / 查进度接口。
+   * 设了它就不再使用 `oauthProvider` 与 `/v8/management/oauth/*`。
+   */
+  readonly oauthFlow?: OauthFlowSpec
+  /**
    * 免费池的额度/限流机制说明 id。文案按语言放在 `src/client/locales.ts`，
    * 只写机制与通用规则，不写某台机器此刻的额度或登录状态。
    */
   readonly quotaNotice?: QuotaNoticeId
+  /**
+   * 需要到官方页面完成的领取入口（如小浣熊每日积分）。
+   *
+   * 面板只在机制说明下方渲染一个外链（新标签页打开），**不会代领，也不绕过
+   * 上游验证码**。省略表示该渠道没有这样的官方入口。
+   */
+  readonly dailyCreditsUrl?: string
   /** auth-files 里这个渠道凭据的 provider 名和渠道 id 不一样时的别名（如 freehub / cpa-freetier-plugin）。 */
   readonly providerAliases?: readonly string[]
   /** 覆盖默认的 `/v0/management/plugins/<id>/accounts`（新插件不一定同构）。 */
   readonly accountsPath?: string
+  /** 覆盖默认的 `/v0/management/plugins/<id>/config`（聚合插件共用上游插件的配置页）。 */
+  readonly configPath?: string
   /** 有的渠道账号字段不同（如 loomy 用 file 而不是 auth_id）：可在这里先改名。 */
   readonly mapAccount?: (raw: Record<string, unknown>) => AccountPayload
   /** 从共享的 auth-files 列表里只留本渠道的凭证。 */
   readonly accountFilter?: (raw: Record<string, unknown>) => boolean
+  /**
+   * 从 CPA 的 `/auth-files` 列表里只留本渠道的凭据。
+   *
+   * 与 {@link ChannelSpec.accountFilter} 分开：前者过滤的是渠道自己的
+   * `/accounts`（或 `/status`）账号，这里过滤的是宿主统一的 auth-files 元数据。
+   * 两者字段形状不同，共用一个 provider 的聚合插件（如 freetier）必须按文件名 /
+   * vendor 字段再认领一次，否则同插件其它厂商的号会被算进本渠道。
+   */
+  readonly authFileFilter?: (file: Record<string, unknown>) => boolean
   /**
    * 余额接口（不带 auth_index 时一次给全部）。
    *
@@ -146,6 +221,17 @@ export interface ChannelSpec {
   ) => CreditEntry | undefined
   /** 模型目录从 auth-files/models 逐凭据读取（插件没有自己的模型管理路由时用）。 */
   readonly modelsFromCredentials?: boolean
+  /**
+   * 渠道插件的模型能力目录（响应 `{models:[…]}`，每条可带 `context_length` /
+   * `max_output_tokens` / `supports_images`）。
+   *
+   * 路由侧在运行时用它给人工校准表里没有的模型补上下文窗口等（写进
+   * `cpa-model-caps-overrides.json`），补完下一轮推送/面板勾选清单就用上；
+   * 人工校准表已有的条目永不被它覆盖。省略表示该渠道没有这样的目录。
+   */
+  readonly modelCapsPath?: string
+  /** 模型能力目录里只保留本渠道的条目（聚合插件如 freetier 同目录混其它厂商）。 */
+  readonly modelCapsFilter?: (model: Record<string, unknown>) => boolean
   /** 余额接口要 POST 时（如 freetier 的 /quotas）给方法和请求体；省略默认 GET。 */
   readonly creditsRequest?: { readonly method: 'POST'; readonly body: string }
   /**

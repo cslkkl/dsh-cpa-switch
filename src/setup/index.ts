@@ -34,9 +34,16 @@ export {
   sourcePresent,
   verify,
 } from './download.ts'
-export type { Asset, Downloaded, SetupStatus, VerifyResult } from './download.ts'
-export { installSource } from './install.ts'
-export type { InstallDeps, InstallOutcome, SetupStep } from './install.ts'
+export type { Asset, Downloaded, ReleaseSource, SetupStatus, VerifyResult } from './download.ts'
+export { installChannelPlugin, installSource } from './install.ts'
+export type {
+  ChannelPluginInstallOptions,
+  ChannelPluginInstallOutcome,
+  ChannelPluginInstallSource,
+  InstallDeps,
+  InstallOutcome,
+  SetupStep,
+} from './install.ts'
 export {
   CONFIG_VERSION,
   STREAM_HEAD_TIMEOUT,
@@ -45,6 +52,7 @@ export {
   looksLikeBcrypt,
   patchAccessApiKeys,
   patchModelAlias,
+  patchPluginEnabled,
   patchServerHost,
   patchStreamHeadTimeout,
   readConfigVersion,

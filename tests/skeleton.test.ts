@@ -281,6 +281,26 @@ describe('骨架 · 接的是「还没有内容」的三处，且读屏说得出
   })
 })
 
+describe('CPA 不可用 · 不摆骨架', () => {
+  it('⚠️ 状态明确不可用时数据区直接显示「无法连接」，不再挂账号面板 / 路由区', () => {
+    expect(panel).toContain('connectionUnavailableOf(status, statusResource.error)')
+    expect(panel).toContain("t('cannotConnect')")
+    expect(panel).toMatch(/!cpaUnavailable &&\s*activeMeta === undefined &&\s*\(\s*<SkeletonPanel/)
+    expect(panel).toMatch(
+      /!cpaUnavailable &&\s*activeMeta !== undefined &&\s*activeMeta\.external !== true &&/,
+    )
+  })
+
+  it('⚠️ CPA 没在跑时不预取账号（每条 /accounts 都会触发一次宿主拉起 + 启动超时）', () => {
+    expect(panel).toContain('if (status?.running !== true) return')
+  })
+
+  it('账号读失败若是 cpa-unavailable，也翻成「无法连接」而不是露原始错误码', () => {
+    expect(pluginPanel).toContain("accountsResource.error === 'cpa-unavailable'")
+    expect(pluginPanel).toContain("t('cannotConnect')")
+  })
+})
+
 /*
  * 与「数据到达不位移」同一条纪律，但主角不是骨架，而是**加载后才出现的一行读数**。
  */

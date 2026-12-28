@@ -29,7 +29,11 @@
     （`asset` / `tag` / `sha256` / `size` / `origin` 逐行 `k=v`）。网络侧全失败时用它
     重装**同版本**，由 `InstallOutcome.offline` 标记、界面说明「不是新版」
 - **`install.ts`** —— **把一个来源装到磁盘上**（下载 / 校验 / 解压 / 备份 / 记录）。
-  - 导出：`installSource` / 类型 `InstallOutcome` / `InstallDeps` / `SetupStep`
+  - 导出：`installSource` / `installChannelPlugin` / 类型 `InstallOutcome` /
+    `ChannelPluginInstallSource` / `ChannelPluginInstallOutcome` / `ChannelPluginInstallOptions` /
+    `InstallDeps` / `SetupStep`
+  - `installChannelPlugin` 是按渠道更新/补装用的单插件替换：只动 `<pluginId>.dll`，
+    sha256 不匹配一个字节不动，失败还原旧件；它**不清空** plugins/，也不碰 CPA 进程
   - 「要不要跳过」是**参数**（`force`）而不是流程里的分支：`prepare` 传 `false`
     （只补缺件），面板的「更新」传 `true`（覆盖替换）
   - ⚠️ **覆盖替换必须先备份、失败必须还原**：替换是「旧件挪走 → 新件落地」，
@@ -53,6 +57,11 @@
   - 导出：`prepare` / 类型 `PrepareInput` / `PrepareResult`
   - ⚠️ **「已有就跳过」不在这里** —— 它在 `install.ts` 里（见上）；本文件只管顺序与配置
   - ⚠️ 配置只在**文件不存在**时写 —— 用户手改过的不能被覆盖
+  - 旧 `plugins` 合集包（`mmqz`，已 404）失败后**按渠道补装缺失的 DLL**（上游列表是
+    `src/channel-plugin-updates.ts`；含 `freetier` → 小浣熊）；Trae 无独立上游，跳过不算失败。
+    全新机器因此能装上 WorkBuddy / Loomy / MiniMax / freetier，旧来源失败不再让首次安装整体失败
+  - 已有 `config.yaml` 时，只给**本次新出现**的 DLL 补 `plugins.configs.<id>.enabled: true`
+    （`patchPluginEnabled`）；原本就在磁盘上的插件不动，避免撤销用户显式停用
 - **`session.ts`** —— 环境准备的**运行态**：谁在跑、跑到哪了。
   - 导出：`SetupSession` / 类型 `SetupRunResult` / `SetupSessionDeps`
   - 三条语义：`inspect`（只读）/ `run`（一键准备）/ `autoInstall`（开机补装、失败不冒泡），
@@ -61,7 +70,7 @@
 - **`config.ts`** —— `config.yaml` 生成与密钥派生。
   - 导出：`CONFIG_VERSION` / `STREAM_HEAD_TIMEOUT` / `readConfigVersion` / `renderConfig` /
     `patchModelAlias` / `patchServerHost` / `patchStreamHeadTimeout` /
-    `patchAccessApiKeys` / `writeConfig` / `generateSecretKey` /
+    `patchPluginEnabled` / `patchAccessApiKeys` / `writeConfig` / `generateSecretKey` /
     `generateApiKey` / `looksLikeBcrypt` / `readSecretKeyFromConfig`
   - ⚠️ `CONFIG_VERSION` 是上游的**硬校验**值（不是 `8` 就拒绝启动，没有降级兼容）。
     它与 CPA 的**软件版本号没有映射关系** —— 上游不存在「版本 → 代际」的表，
@@ -70,6 +79,8 @@
     这份清单**由调用方给**（`prepare()` 传磁盘上的 dll，见 `listPluginIds`），
     不再是一份会漂的手写常量
   - ⚠️ `readSecretKeyFromConfig` **必须挡掉 bcrypt 哈希** —— 那是校验用的，拿去当 Bearer 必然 401
+  - `patchPluginEnabled(pluginId)`：给已有配置的 `plugins.configs` 补新插件的 `enabled: true`；
+    已有同名块（含显式 `enabled: false`）一字节不动，缩进跟随既有子键，找不到 `configs:` 就放弃
   - ⚠️ 别名表只能在 **CPA 起来之后**才算得出，所以 `renderConfig` 写的那份没有别名；
     `patchModelAlias` 是起来之后补写的那条路（只追加、找不到 `oauth:` 段就放弃）
   - ⚠️ `patchServerHost` 是**老机器安全默认**的补齐路（`boot` 在 CPA 未运行时调）：

@@ -24,6 +24,7 @@ import { TRAE } from './trae.ts'
 import { WORKBUDDY } from './workbuddy.ts'
 import { LOOMY } from './loomy.ts'
 import { MINIMAXOAUTH } from './minimax-oauth.ts'
+import { RACCOON } from './raccoon.ts'
 
 /**
  * 托管渠道，按面板与路由的展示顺序。
@@ -32,7 +33,7 @@ import { MINIMAXOAUTH } from './minimax-oauth.ts'
  * 而组顺序决定选择器里分组的先后。插在中间不会报错，只会让用户已经记住的位置
  * 整体挪一格 —— 那是纯噪音的变更。
  */
-export const CHANNELS = [WORKBUDDY, TRAE, LOOMY, MINIMAXOAUTH] as const
+export const CHANNELS = [WORKBUDDY, TRAE, LOOMY, MINIMAXOAUTH, RACCOON] as const
 
 /** 渠道 id 的联合类型 —— **由清单推导**，不再手写一遍。 */
 export type ChannelId = (typeof CHANNELS)[number]['id']
@@ -163,6 +164,11 @@ export function quotaNoticeOf(id: string): QuotaNoticeId | undefined {
   return channelOf(id)?.quotaNotice
 }
 
+/** 某渠道需要到官方页面完成的领取入口（如小浣熊每日积分）；没有则 undefined。 */
+export function dailyCreditsUrlOf(id: string): string | undefined {
+  return channelOf(id)?.dailyCreditsUrl
+}
+
 export function nativeLoginKindOf(id: string): NativeLoginKind | undefined {
   return channelOf(id)?.loginKind
 }
@@ -174,6 +180,49 @@ export function channelIdOfProvider(provider: unknown): string | undefined {
   const direct = channelOf(raw)
   if (direct !== undefined) return direct.id
   return CHANNEL_SPECS.find((c) => c.providerAliases?.includes(raw) === true)?.id
+}
+
+/**
+ * 一条 auth-files 凭据是否属于某渠道。
+ *
+ * 聚合插件（freetier）的所有厂商共用 provider 键，只有 `provider` 认不出具体渠道；
+ * 渠道 spec 用 `authFileFilter` 按文件名/vendor 再筛一次。没有该过滤器的渠道沿用
+ * `accountFilter`（MiniMax 用它按 provider 前缀认领自己的凭据）。
+ */
+export function authFileMatchesChannel(channel: string, file: object): boolean {
+  const spec = channelOf(channel)
+  if (spec === undefined) return false
+  const filter = spec.authFileFilter ?? spec.accountFilter
+  return filter === undefined ? true : filter(file as Record<string, unknown>)
+}
+
+/**
+ * auth-files 里一条凭据 → 托管渠道 id。
+ *
+ * **先看渠道显式声明的 `authFileFilter`**，再按 provider 映射（叠加渠道自己的
+ * `authFileFilter ?? accountFilter`）。认不出或不属于任何托管渠道返回 `undefined`
+ * —— 这些凭据既不能进模型路由，也不能被启用/删除/重登识别操作。
+ *
+ * ⚠️ 为什么不能先要求 provider 映射得上：聚合插件写出的 auth-files `provider`
+ * 不一定等于声明的别名。实测（2026-12-29，freetier v0.1.86 的真实 OAuth 账号）
+ * 小浣熊账号在 `/auth-files` 里是 `provider: "freehub"`（旧 free-model-hub 的
+ * provider 键），文件内 `vendor: "raccoon"`、文件名为 `raccoon-<uid>.json`。
+ * 若先过 provider 映射，这类账号会被整条漏掉 —— 表现为模型列表为空、模型不进
+ * 路由、启用/删除/重登都找不到它（且没有任何报错）。`authFileFilter` 是渠道
+ * 自己声明的一手归属证据，命中即认领；没有该过滤器的渠道仍只走 provider 映射。
+ */
+export function channelIdOfAuthFile(
+  file: { provider?: unknown; name?: unknown; vendor?: unknown } | undefined,
+): string | undefined {
+  if (file === undefined) return undefined
+  for (const spec of CHANNEL_SPECS) {
+    if (spec.authFileFilter !== undefined && spec.authFileFilter(file as Record<string, unknown>)) {
+      return spec.id
+    }
+  }
+  const id = channelIdOfProvider(file?.provider)
+  if (id === undefined) return undefined
+  return authFileMatchesChannel(id, file) ? id : undefined
 }
 
 export function loginViaOf(id: string): 'cpa' | 'none' {
@@ -231,9 +280,9 @@ export function accountsPathOf(id: string): string {
   return channelOf(id)?.accountsPath ?? `/v0/management/plugins/${id}/accounts`
 }
 
-/** 某渠道的 `/config` 路径（四个渠道插件同构）。 */
+/** 某渠道的 `/config` 路径（默认按渠道 id 拼；聚合插件用 `configPath` 覆盖）。 */
 export function configPathOf(id: string): string {
-  return `/v0/management/plugins/${id}/config`
+  return channelOf(id)?.configPath ?? `/v0/management/plugins/${id}/config`
 }
 
 /** 写操作路径表：`渠道 -> 动作 -> 路径`。缺失的动作表示该渠道不支持。 */

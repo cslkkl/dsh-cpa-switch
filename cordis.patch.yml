@@ -81,6 +81,10 @@
         displayName: CPA Switch · MiniMax
         apiKeyEnv: CPA_API_KEY
         api: openai-completions
+      cpa-raccoon:
+        displayName: CPA Switch · 商汤小浣熊
+        apiKeyEnv: CPA_API_KEY
+        api: openai-completions
       cpa-freetier-plugin:
         displayName: CPA Switch · 免费模型（Free Tier）
         apiKeyEnv: CPA_API_KEY

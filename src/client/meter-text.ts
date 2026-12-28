@@ -105,10 +105,13 @@ export interface TotalInput {
     readonly remain?: number | undefined
     readonly used?: number | undefined
     readonly size?: number | undefined
+    /** 双池渠道（Loomy）才有；缺字段 = 该渠道不分池，不参与这两格的累加。 */
+    readonly permanent?: number | undefined
+    readonly daily?: number | undefined
   } | null
 }
 
-/** 三个合计 + 各自**真有数**的账号个数。 */
+/** 合计 + 各自**真有数**的账号个数。 */
 export interface CreditsTotal {
   readonly remain: number
   readonly remainCount: number
@@ -116,15 +119,25 @@ export interface CreditsTotal {
   readonly usedCount: number
   readonly size: number
   readonly sizeCount: number
+  /** 永久池合计（只有上报了该数的账号参与）。 */
+  readonly permanent: number
+  readonly permanentCount: number
+  /** 每日池合计（同上）。 */
+  readonly daily: number
+  readonly dailyCount: number
 }
 
 /**
- * 汇总三个数：剩余 / 已用 / 额度池。
+ * 汇总：剩余 / 已用 / 额度池，外加**双池渠道**的永久池 / 每日池。
  *
  * ⚠️ **缺的字段不参与累加** —— 上游不给就是 `undefined`，不是 0。
  * 把 `undefined` 当 0 加进去，合计会变成一个偏小的假数（trae 完全没有 `used`，
  * 加进去等于说「它用了 0」）。所以每格各配一个 `xxxCount`：为 0 时界面填 `—`，
  * **不填 0**（`PluginPanel` 与 `AccountCard` 都按这个判据渲染）。
+ *
+ * `permanent` / `daily` 同理：只有 Loomy 这类把额度拆成两个池的渠道会上报，
+ * 计数为 0 表示「这个渠道没有池的概念」，界面据此**换显示别的格**，
+ * 而不是画一个 `—` 占着（见 `PluginPanel` 的汇总槽位判定）。
  *
  * ⚠️ 判据是 `typeof === 'number' && Number.isFinite`，与 `meterDecision` 的
  * `hasUsed` 同一把尺子 —— 两处各写一遍迟早会漂。
@@ -138,6 +151,10 @@ export function sumCredits(accounts: readonly TotalInput[]): CreditsTotal {
   let usedCount = 0
   let size = 0
   let sizeCount = 0
+  let permanent = 0
+  let permanentCount = 0
+  let daily = 0
+  let dailyCount = 0
 
   for (const account of accounts) {
     const c = account.credits
@@ -152,9 +169,28 @@ export function sumCredits(accounts: readonly TotalInput[]): CreditsTotal {
       size += c.size
       sizeCount += 1
     }
+    if (typeof c.permanent === 'number' && Number.isFinite(c.permanent)) {
+      permanent += c.permanent
+      permanentCount += 1
+    }
+    if (typeof c.daily === 'number' && Number.isFinite(c.daily)) {
+      daily += c.daily
+      dailyCount += 1
+    }
   }
 
-  return { remain, remainCount, used, usedCount, size, sizeCount }
+  return {
+    remain,
+    remainCount,
+    used,
+    usedCount,
+    size,
+    sizeCount,
+    permanent,
+    permanentCount,
+    daily,
+    dailyCount,
+  }
 }
 
 /**

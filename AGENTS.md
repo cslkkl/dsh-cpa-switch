@@ -136,8 +136,9 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
 - [ ] **Trae 侧 12 条既无窗口也无图像能力** —— 按「渠道侧证据不足」留空走兜底；
       别搬其它渠道的值 → [channels 手册](src/channels/README.md)。
 - [ ] **清理已删渠道的残留** —— 可选目录 cap sync（只服务已删的 `free-model-hub` /
-      `freetier-plugin`，现属死代码）、`QuotaNoticeId` 与客户端免费池文案（含 OmniRush 字样）、
-      `loginConsolePath`，以及 spec / model-caps 里对 qoder、zcode 等退役渠道的旧举例与校准项 →
+      `freetier-plugin`，现属死代码）、`QuotaNoticeId` 里已死的 `free-model-hub` /
+      `freetier-plugin` 两项与客户端免费池文案（含 OmniRush 字样）、`loginConsolePath`，
+      以及 spec / model-caps 里对 qoder、zcode 等退役渠道的旧举例与校准项 →
       [channels 手册](src/channels/README.md)。
 - [ ] **研究方向**（额度显示位置、每代理独立用号、调度维护界面…）→ [docs/PLAN.md](docs/PLAN.md)；
       结构类改动先在 §2.9 立项：**先补判据再动结构**。
@@ -156,6 +157,12 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
 
 **跨模块的静默失败**
 
+- **auth-files 的 `provider` 认不出聚合插件里的厂商** —— 实测（2026-12-29）freetier 的小浣熊账号
+  在 `/auth-files` 里 `provider` / `type` 是 `freehub`（旧 free-model-hub 的键），`auth_id` 不带
+  `.json`（凭据文件名带）。归属必须**先**过渠道自己的 `authFileFilter`（`channelIdOfAuthFile`），
+  `auth_id` 要由 spec 的 `mapAccount` 归一成凭据文件名；否则模型列表/路由、重登提示、
+  启用/删除、优先级会静默漏掉账号 → [channels 手册](src/channels/README.md)、
+  [决策记录](.agents/notes/2026-12-29-raccoon-freetier.md)。
 - **两把钥匙不同轴：`gateway.fetch` 默认带管理密钥，`/v1/*` 只认调用密钥** ——
   `CPA_API_KEY` 与 `CPA_ADMIN_KEY` 互不通用（本机实测：管理密钥 200 管理接口 /
   401 推理接口，调用密钥反之）。要打 `/v1`（`/v1/models`、`/v1/chat/completions`）

@@ -111,8 +111,18 @@ describe('关的拼写按渠道给', () => {
     expect(reasoningEffortsOf(true, 'zcode')).toEqual({ off: 'none', high: 'high' })
   })
 
+  /**
+   * Loomy 网关 2026-12-29 逐模型实测：`off` → 400 `level "off" not supported,
+   * valid levels: none, low, medium, high, xhigh`；`none` → 200。
+   * 症状是「选关就整轮失败」，与 zcode 那条同类，所以必须钉住。
+   */
+  it('⚠️ loomy 用 none —— 它的网关词表里没有 off（实测 400）', () => {
+    expect(reasoningEffortsOf(true, 'loomy')).toEqual({ off: 'none', high: 'high' })
+    expect(offSpellingOf('loomy')).toBe('none')
+  })
+
   it('其余渠道保持 off（实测它们接受 off 且与 none 等效）', () => {
-    for (const channel of ['workbuddy', 'qoder', 'trae', '']) {
+    for (const channel of ['workbuddy', 'qoder', '']) {
       expect(reasoningEffortsOf(true, channel)).toEqual({ off: 'off', high: 'high' })
     }
   })

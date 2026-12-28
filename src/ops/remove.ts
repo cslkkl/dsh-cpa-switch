@@ -39,7 +39,7 @@
  * @module dsh-cpa-switch/ops/remove
  */
 
-import { channelOf } from '../channels/registry.ts'
+import { channelIdOfAuthFile, channelOf } from '../channels/registry.ts'
 import type { LoggerLike } from '../credentials.ts'
 import type { CpaGateway } from '../gateway.ts'
 import { readAccountIntent, updateAccountIntent } from '../state.ts'
@@ -102,7 +102,8 @@ export function createRemoveOps(deps: RemoveDeps): RemoveOps {
        */
       const files = filesOf(await deps.gateway.fetch('/v0/management/auth-files'))
       const target = files.find(
-        (file) => file.provider === plugin && String(file.auth_index) === String(authIndex),
+        (file) =>
+          channelIdOfAuthFile(file) === plugin && String(file.auth_index) === String(authIndex),
       )
       if (target === undefined || typeof target.name !== 'string' || target.name === '') {
         return { ok: false, error: 'auth-not-found' }
@@ -120,7 +121,7 @@ export function createRemoveOps(deps: RemoveDeps): RemoveOps {
        */
       const after = filesOf(await deps.gateway.fetch('/v0/management/auth-files'))
       const stillThere = after.some(
-        (file) => file.provider === plugin && String(file.name) === name,
+        (file) => channelIdOfAuthFile(file) === plugin && String(file.name) === name,
       )
       if (stillThere) {
         deps.logger?.warn?.('cpa-panel: 删除后回读仍能看到 %s —— 报告失败', name)

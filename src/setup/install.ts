@@ -23,22 +23,38 @@
  * @module dsh-cpa-switch/setup/install
  */
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { rememberInstall } from '../state.ts'
-import { SOURCES, managedCpaDir, managedExePath, managedOverridesDir } from './paths.ts'
+import {
+  SOURCES,
+  managedCpaDir,
+  managedExePath,
+  managedOverridesDir,
+  managedPluginsDir,
+} from './paths.ts'
 import type { SourceKey } from './paths.ts'
 import {
   download,
   extract,
   findAsset,
+  findFile,
   readOfflineArchive,
   removeDir,
   sourcePresent,
   verify,
 } from './download.ts'
-import type { Asset, Downloaded } from './download.ts'
+import type { Asset, Downloaded, ReleaseSource } from './download.ts'
 
 /** 一个安装步骤（宿主 `onStep` 回传它给面板）。 */
 export interface SetupStep {
@@ -312,5 +328,129 @@ export async function installSource(
     verified: check.skipped !== true,
     ...(overrides.length > 0 ? { overrides } : {}),
     ...(offline ? { offline: true } : {}),
+  }
+}
+
+/** 一个按渠道更新的单插件来源（仓库、资产模式、插件 id）。 */
+export interface ChannelPluginInstallSource extends ReleaseSource {
+  /** 插件 id，也是压缩包里要找的 DLL 文件名（去掉 `.dll`）。 */
+  readonly pluginId: string
+}
+
+/** 单插件更新的结果。 */
+export interface ChannelPluginInstallOutcome {
+  readonly ok: boolean
+  readonly tag?: string
+  readonly name?: string
+  readonly verified?: boolean
+  readonly error?: string
+}
+
+/** 单插件更新的选项（复用安装注入点；可传入已经查到的资产，避免重复打 GitHub）。 */
+export interface ChannelPluginInstallOptions extends InstallDeps {
+  readonly asset?: Asset | undefined
+  readonly onStep?: (step: SetupStep) => void
+}
+
+/**
+ * 安装（或更新）**单个渠道插件**：下载 → 校验 → 解压到临时目录 → 只替换该插件的 DLL。
+ *
+ * 与 {@link installSource} 的 `plugins` 来源不同：那个来源是旧合集包，替换时会清空
+ * 整个 `plugins/` 再解压；现在四个渠道是各自独立的插件，清空会把其它渠道一起删掉。
+ *
+ * 不变量：
+ * - 校验不过一个字节不动；
+ * - 只动 `<pluginId>.dll`，其它 DLL 原样保留；
+ * - 写入失败把旧 DLL 放回（先备份到临时目录）；
+ * - 压缩包里的其它文件（README / LICENSE / .h）不落入 `plugins/`，避免脏目录。
+ *
+ * 本层仍然**不碰 CPA 进程** —— 停 CPA 由调用方（`ops/plugin-update.ts`）负责。
+ */
+export async function installChannelPlugin(
+  source: ChannelPluginInstallSource,
+  options: ChannelPluginInstallOptions = {},
+): Promise<ChannelPluginInstallOutcome> {
+  const query = options.findAsset ?? findAsset
+  const fetchTo = options.download ?? download
+  const unzip = options.extract ?? extract
+  const step = (phase: string, detail: Record<string, unknown> = {}): void => {
+    options.onStep?.({ phase, key: source.pluginId, ...detail })
+  }
+
+  let asset: Asset
+  if (options.asset !== undefined) {
+    asset = options.asset
+  } else {
+    step('query')
+    try {
+      asset = await query(source)
+    } catch (error) {
+      return {
+        ok: false,
+        error: `release 查询失败：${error instanceof Error ? error.message : String(error)}`,
+      }
+    }
+  }
+  step('download', { name: asset.name, size: asset.size })
+
+  let downloaded: Downloaded
+  try {
+    downloaded = await fetchTo(asset)
+  } catch (error) {
+    return {
+      ok: false,
+      error: `下载失败：${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+
+  const check = verify(downloaded, asset.digest)
+  if (!check.ok) {
+    return {
+      ok: false,
+      error: `sha256 不匹配（期望 ${check.expected}，实际 ${check.actual}）`,
+    }
+  }
+
+  const staging = mkdtempSync(join(tmpdir(), 'dsh-cpa-switch-plugin-'))
+  try {
+    step('extract')
+    const extracted = await unzip(downloaded.path, staging)
+    if (!extracted.ok) {
+      return { ok: false, error: `解压失败：${String(extracted.error)}` }
+    }
+    const dll = findFile(staging, `${source.pluginId}.dll`)
+    if (dll === '') {
+      return { ok: false, error: `压缩包里找不到 ${source.pluginId}.dll` }
+    }
+
+    const destDir = managedPluginsDir()
+    mkdirSync(destDir, { recursive: true })
+    const dest = join(destDir, `${source.pluginId}.dll`)
+    const backup = join(staging, 'previous.dll')
+    const hadPrevious = existsSync(dest)
+    if (hadPrevious) copyFileSync(dest, backup)
+    try {
+      copyFileSync(dll, dest)
+    } catch (error) {
+      if (hadPrevious) {
+        try {
+          copyFileSync(backup, dest)
+        } catch {
+          /* 放不回去已经是最坏情况，下面如实报错，旧件仍在临时目录被清理前存在 */
+        }
+      }
+      return {
+        ok: false,
+        error: `写入 ${source.pluginId}.dll 失败：${error instanceof Error ? error.message : String(error)}`,
+      }
+    }
+    return {
+      ok: true,
+      tag: asset.tag,
+      name: asset.name,
+      verified: check.skipped !== true,
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
   }
 }

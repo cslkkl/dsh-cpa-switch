@@ -35,7 +35,7 @@ export const TRAE = {
     credits: true,
     checkin: true,
     tasks: false,
-    autoCheckin: false,
+    autoCheckin: true,
     school: false,
     import: false,
     login: true,
@@ -47,6 +47,13 @@ export const TRAE = {
     checkin: '/v0/management/plugins/trae/checkin',
     refresh: '/v0/management/plugins/trae/refresh',
     release: '/v0/management/plugins/trae/release',
+  },
+  /** `checkin_auto` 是 Trae 插件自己的每日自动签到（默认 true；配置缺省时不落键）。 */
+  autoCheckin: {
+    readFrom: '/v0/management/plugins/trae/config',
+    write: '/v0/management/plugins/trae/config',
+    field: 'checkin_auto',
+    defaultEnabled: true,
   },
   /**
    * 解析余额。

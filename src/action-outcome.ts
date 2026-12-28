@@ -47,7 +47,16 @@ function firstNonEmpty(...values: readonly unknown[]): string {
  */
 export function normalizeActionOutcome(payload: unknown): ActionOutcome {
   const root = (payload ?? {}) as Record<string, unknown>
-  const results = Array.isArray(root.results) ? (root.results as Record<string, unknown>[]) : []
+  /**
+   * Loomy 的签到/任务返回 `{items:[…]}`（不是 `results[]`）；cpa-workbuddy 是
+   * `results[]`；旧三渠道也是 `results[]`。这里统一收──否则 Loomy 的「全部签到」
+   * 会 total=0，界面上连「已签到」都报不出来。
+   */
+  const results = Array.isArray(root.results)
+    ? (root.results as Record<string, unknown>[])
+    : Array.isArray(root.items)
+      ? (root.items as Record<string, unknown>[])
+      : []
   const summary =
     (Array.isArray(root.summary)
       ? undefined
@@ -59,8 +68,94 @@ export function normalizeActionOutcome(payload: unknown): ActionOutcome {
   let already = 0
   let failed = 0
 
+  const nameOf = (item: Record<string, unknown>): string =>
+    firstNonEmpty(
+      item.nickname,
+      item.label,
+      item.name,
+      item.phone,
+      item.file,
+      item.auth_index,
+      '(unknown)',
+    )
+
   for (const item of results) {
-    credits += num(item.total_credits)
+    const outcome = str(item.outcome)
+    /**
+     * cpa-workbuddy 的 DailyActionResult 用 `outcome` 表达结果：
+     * `claimed`（本次领到）/ `done`（今日已签）/ `inactive` / `ineligible` / `failed`。
+     * 它没有 success / skipped / total_credits / summary —— 不认这组字段就是
+     * 把每个成功签到都报成「失败」。
+     */
+    if (outcome !== '') {
+      if (outcome === 'claimed') {
+        // 只有 claimed 的 credit 是本次净增量；done 上的 credit 是「今日额度」，
+        // 不是本次新到账 —— 加进去会把「已签到」误报成「+900」。
+        credits += num(item.credit)
+        succeeded += 1
+        continue
+      }
+      if (outcome === 'done') {
+        already += 1
+        continue
+      }
+      failed += 1
+      failures.push({
+        nickname: nameOf(item),
+        reason: firstNonEmpty(item.message, item.reason, outcome),
+      })
+      continue
+    }
+    /**
+     * Loomy 签到：`{ok, already, skipped, error, phone, file}`。
+     * `ok:true + already:true` 是「今天已签过」；`ok:true + already:false` 才本次领取。
+     * 没有 success / skipped 标志，也没有 summary。
+     */
+    if (typeof item.ok === 'boolean' && typeof item.already === 'boolean') {
+      if (item.skipped === true) {
+        already += 1
+        continue
+      }
+      if (item.ok === true) {
+        if (item.already === true) already += 1
+        else succeeded += 1
+        continue
+      }
+      failed += 1
+      failures.push({
+        nickname: nameOf(item),
+        reason: firstNonEmpty(item.error, item.message, item.reason, ''),
+      })
+      continue
+    }
+    /**
+     * Loomy 任务领取：`{phone, file, claimed:[…], points, failed:[…], error?}`。
+     * 没有 success 标志；`claimed` 为空且没有失败 = 今天已领过/没有可领任务。
+     */
+    if (
+      Object.prototype.hasOwnProperty.call(item, 'claimed') ||
+      Object.prototype.hasOwnProperty.call(item, 'points')
+    ) {
+      credits += num(item.points)
+      const claimed = Array.isArray(item.claimed) ? item.claimed : []
+      const failedList = Array.isArray(item.failed)
+        ? item.failed.filter((entry): entry is string => typeof entry === 'string')
+        : []
+      const error = str(item.error)
+      if (error !== '') {
+        failed += 1
+        failures.push({ nickname: nameOf(item), reason: error })
+      } else if (failedList.length > 0) {
+        failed += 1
+        failures.push({ nickname: nameOf(item), reason: failedList.join('；') })
+      } else if (claimed.length > 0) {
+        succeeded += 1
+      } else {
+        already += 1
+      }
+      continue
+    }
+    credits += num(item.total_credits) + (item.total_credits === undefined ? num(item.credit) : 0)
     // `skipped` 优先于 `success`：已签到的账号 `success` 也可能是 true。
     // Trae 0.12.82 只回 `already_checked_in: true`（没有 skipped / summary），
     // 同样表示今日已签，不能落进失败分支。
@@ -79,11 +174,11 @@ export function normalizeActionOutcome(payload: unknown): ActionOutcome {
     failed += 1
     failures.push({
       /**
-       * 名字的四级兜底。**必须落到一个非空值** —— 界面靠它指名道姓，空名字
+       * 名字的兜底链。**必须落到一个非空值** —— 界面靠它指名道姓，空名字
        * 等于白报。ZCode 的 `nickname` 实测就是空串，所以这条不是理论风险。
        */
-      nickname: firstNonEmpty(item.nickname, item.name, item.auth_index, '(unknown)'),
-      reason: firstNonEmpty(item.reason, item.message, ''),
+      nickname: nameOf(item),
+      reason: firstNonEmpty(item.reason, item.message, item.error, ''),
     })
   }
 

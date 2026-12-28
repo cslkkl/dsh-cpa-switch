@@ -20,7 +20,13 @@
  * @module dsh-cpa-switch/ops/enable
  */
 
-import { accountsPathOf, channelOf, configPathOf } from '../channels/registry.ts'
+import {
+  accountsPathOf,
+  channelIdOfAuthFile,
+  channelOf,
+  configPathOf,
+} from '../channels/registry.ts'
+import { normalizeAccounts } from '../channels/normalize.ts'
 import type { LoggerLike } from '../credentials.ts'
 import type { CpaGateway } from '../gateway.ts'
 import { disabledDriftOf } from '../intent-drift.ts'
@@ -87,6 +93,24 @@ function filesOf(data: unknown): AuthFile[] {
   return Array.isArray(files) ? (files as AuthFile[]) : []
 }
 
+/**
+ * 插件 `/accounts` 原始返回 → 凭据文件名 → 昵称。
+ *
+ * 用 channels 的归一化（各渠道自己的 mapAccount / displayName），不直接读原始
+ * `auth_id`：freetier 的 `/status` 给的是 `auth_id: "raccoon-8904527"`（不带
+ * `.json`），而 auth-files 的 `name` 是 `raccoon-8904527.json` —— 直接用原始
+ * auth_id 作键会查不到昵称、掉回文件名兜底（面板卡片却显示「用户60b4f74a」）。
+ * 归一化后 `authId` 与凭据文件名逐字相同，两边才对得上。
+ */
+function nicknameIndex(plugin: string, accountsData: unknown): Map<string, string> {
+  const byId = new Map<string, string>()
+  for (const account of normalizeAccounts(plugin, accountsData, undefined)) {
+    const authId = account.authId
+    if (typeof authId === 'string' && authId !== '') byId.set(authId, account.nickname)
+  }
+  return byId
+}
+
 /** 组装启用域。 */
 export function createEnableOps(deps: EnableDeps): EnableOps {
   /**
@@ -114,7 +138,7 @@ export function createEnableOps(deps: EnableDeps): EnableOps {
    */
   async function readCredentials(plugin: string): Promise<AuthFile[]> {
     const data = await deps.gateway.fetch('/v0/management/auth-files')
-    return filesOf(data).filter((file) => file.provider === plugin)
+    return filesOf(data).filter((file) => channelIdOfAuthFile(file) === plugin)
   }
 
   /** 改一个文件的启用态。body 里的 `disabled` 就是 `!enabled`，在这里算好。 */
@@ -308,34 +332,11 @@ export function createEnableOps(deps: EnableDeps): EnableOps {
         deps.gateway.fetch(accountsPathOf(plugin)).catch(() => undefined),
       ])
 
-      /** auth_id → 昵称。 */
-      const nicknameById = new Map<string, string>()
-      const accountsPayload = accountsData as
-        | {
-            accounts?: {
-              auth_id?: unknown
-              name?: unknown
-              nickname?: unknown
-              label?: unknown
-            }[]
-          }
-        | undefined
-      for (const account of accountsPayload?.accounts ?? []) {
-        const id = account.auth_id ?? account.name
-        if (id !== undefined && id !== null) {
-          nicknameById.set(
-            String(id),
-            typeof account.nickname === 'string'
-              ? account.nickname
-              : typeof account.label === 'string'
-                ? account.label
-                : '',
-          )
-        }
-      }
+      /** auth_id（= 凭据文件名）→ 昵称。 */
+      const nicknameById = nicknameIndex(plugin, accountsData)
 
       const items = filesOf(filesData)
-        .filter((file) => file.provider === plugin)
+        .filter((file) => channelIdOfAuthFile(file) === plugin)
         .map((file) => ({
           file: file.name,
           nickname:
@@ -374,33 +375,10 @@ export function createEnableOps(deps: EnableDeps): EnableOps {
         deps.gateway.fetch(accountsPathOf(plugin)).catch(() => undefined),
       ])
 
-      /** auth_id → 昵称（昵称只能从插件接口拿，`/auth-files` 的 label 不可靠）。 */
-      const nicknameById = new Map<string, string>()
-      const accountsPayload = accountsData as
-        | {
-            accounts?: {
-              auth_id?: unknown
-              name?: unknown
-              nickname?: unknown
-              label?: unknown
-            }[]
-          }
-        | undefined
-      for (const account of accountsPayload?.accounts ?? []) {
-        const id = account.auth_id ?? account.name
-        if (id !== undefined && id !== null) {
-          nicknameById.set(
-            String(id),
-            typeof account.nickname === 'string'
-              ? account.nickname
-              : typeof account.label === 'string'
-                ? account.label
-                : '',
-          )
-        }
-      }
+      /** auth_id（= 凭据文件名）→ 昵称（昵称只能从插件接口拿，`/auth-files` 的 label 不可靠）。 */
+      const nicknameById = nicknameIndex(plugin, accountsData)
 
-      const files = filesOf(filesData).filter((file) => file.provider === plugin)
+      const files = filesOf(filesData).filter((file) => channelIdOfAuthFile(file) === plugin)
       const BASE = 100
       const STEP = 10
       const rank = new Map(order.map((nickname, index) => [String(nickname), BASE - index * STEP]))

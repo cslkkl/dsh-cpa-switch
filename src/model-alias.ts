@@ -207,7 +207,22 @@ export function buildAliasTable(
 }
 
 /**
- * 把别名表渲染成 `oauth.model-alias` 段（缩进 4，对齐 CPA 自己的风格）。
+ * 把别名表渲染成 `oauth.model-alias` 段。
+ *
+ * `indent` 是 `model-alias:` 相对 `oauth:` 的缩进，**必须与 oauth 内其它子键一致**：
+ * CPA 8.1.x 的配置用 2 空格，早期回写格式是 4 空格（`renderConfig` 也写 2 空格）。
+ * 2026-12-29 实踩：把默认的 4 空格段插进 2 空格的 `oauth:` 后，整份 YAML 非法，
+ * CPA 报 `yaml: line 128: did not find expected key` 拒绝启动。段内各层按
+ * `indent` 等步长展开，避免出现「外层 2 空格、内层写死 4 空格」的缩进跳变：
+ *
+ * ```yaml
+ * oauth:
+ *   auth-dir: "..."
+ *   model-alias:        # indent = '  '
+ *     workbuddy:
+ *       - name: "glm-5.3"
+ *         alias: "wb/glm-5.3"
+ * ```
  *
  * ⚠️ **必须按「渠道」分组，不能按「模型」分组。**
  *
@@ -237,10 +252,14 @@ export function renderAliasYaml(table: AliasTable, indent = '    '): string {
    * 用规范名写下去时 CPA 的 `OAuthModelAliasChannel(provider, authKind)` 永远查不到，
    * 同名模型会继续跨渠道轮询。`alias` 字符串本身仍用本插件的规范前缀，供路由 id 匹配。
    */
+  const unit = indent === '' ? '  ' : indent
+  const providerIndent = `${unit}${unit}`
+  const itemIndent = `${providerIndent}${unit}`
+  const aliasIndent = `${itemIndent}  `
   const byProvider = new Map<string, string[]>()
   for (const model of Object.keys(table.overlaps).sort()) {
     for (const channel of table.overlaps[model] ?? []) {
-      const line = `            - name: "${model}"\n              alias: "${aliasFor(model, channel)}"`
+      const line = `${itemIndent}- name: "${model}"\n${aliasIndent}alias: "${aliasFor(model, channel)}"`
       for (const provider of cpaProviderNamesOf(channel)) {
         const list = byProvider.get(provider)
         if (list === undefined) byProvider.set(provider, [line])
@@ -249,9 +268,9 @@ export function renderAliasYaml(table: AliasTable, indent = '    '): string {
     }
   }
   if (byProvider.size === 0) return ''
-  const lines: string[] = [`${indent}model-alias:`]
+  const lines: string[] = [`${unit}model-alias:`]
   for (const provider of [...byProvider.keys()].sort()) {
-    lines.push(`${indent}    ${provider}:`)
+    lines.push(`${providerIndent}${provider}:`)
     lines.push((byProvider.get(provider) ?? []).join('\n'))
   }
   return lines.join('\n')

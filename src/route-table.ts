@@ -18,6 +18,7 @@ import { json } from './cpa.ts'
 import {
   CHANNEL_IDS,
   CHANNELS,
+  dailyCreditsUrlOf,
   loginConsolePathOf,
   loginViaOf,
   nativeLoginKindOf,
@@ -122,6 +123,25 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       },
     },
     {
+      /**
+       * 按渠道检查/更新上游插件（WorkBuddy / Trae / Loomy / MiniMax 各自独立的仓库）。
+       *
+       * - `GET`：读 CPA 插件清单拿已装版本，再查各自 GitHub latest；返回 entries[]；
+       * - `POST {channels?}`：停 CPA 后只替换「有更新」的那几个 DLL（不清空 plugins/）。
+       *
+       * 与旧的 `/plugins-update`（旧合集包，上游已 404）分开：旧路径保留，面板改用本路径。
+       */
+      path: '/api/v1/cpa/channel-plugins-update',
+      methods: ['GET', 'POST'],
+      handle: async (request) => {
+        if (request.method === 'POST') {
+          const body = await readBody(request)
+          return json(await ops.pluginUpdate.updateChannels(body.channels))
+        }
+        return json(await ops.pluginUpdate.checkChannels())
+      },
+    },
+    {
       path: '/api/v1/cpa/status',
       methods: ['GET'],
       handle: async () => {
@@ -222,6 +242,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
             loginKind: nativeLoginKindOf(channel.id),
             /** 免费池没有余额可显示：返回稳定 id，面板按界面语言取机制说明。 */
             quotaNotice: quotaNoticeOf(channel.id),
+            /** 官方每日积分领取入口；面板渲染为外链，只负责跳转，不代领。 */
+            dailyCreditsUrl: dailyCreditsUrlOf(channel.id),
             /**
              * 有它 = 「添加账号」去这个插件自己的控制台页面（新渠道各有各的登录方式：
              * 开发商 OAuth、密码/SMS、人机验证……，通用的 CPA auth-url 流程不通用）。
@@ -314,11 +336,18 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
             return json(await ops.login.loomyPassword(body.phone, body.password))
           if (action === 'loomy-sms-login')
             return json(await ops.login.loomySms(body.flowId, body.code))
-          return json(await ops.oauth.cancel(typeof body.state === 'string' ? body.state : ''))
+          return json(
+            await ops.oauth.cancel(
+              typeof body.state === 'string' ? body.state : '',
+              typeof body.plugin === 'string' ? body.plugin : undefined,
+            ),
+          )
         }
         const url = new URL(request.url)
         const state = url.searchParams.get('state')
-        if (state !== null) return json(await ops.oauth.status(state))
+        if (state !== null) {
+          return json(await ops.oauth.status(state, url.searchParams.get('plugin') ?? undefined))
+        }
         return json(await ops.oauth.start(url.searchParams.get('plugin') ?? ''))
       },
     },

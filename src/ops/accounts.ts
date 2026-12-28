@@ -7,11 +7,11 @@
  * @module dsh-cpa-switch/ops/accounts
  */
 
-import { channelIdOfProvider, accountsPathOf, channelOf, loginViaOf } from '../channels/registry.ts'
+import { accountsPathOf, channelIdOfAuthFile, channelOf, loginViaOf } from '../channels/registry.ts'
 import { disabledDriftOf } from '../intent-drift.ts'
 import { bareModelNameOf } from '../model-alias.ts'
 import { normalizeAccounts } from '../channels/normalize.ts'
-import type { ModelGroup } from '../channels/spec.ts'
+import { autoCheckinValueOf, type ModelGroup } from '../channels/spec.ts'
 import { applyLedger } from '../checkin-ledger.ts'
 import { needsReloginOf } from '../relogin.ts'
 import { cacheKeys, type CpaGateway } from '../gateway.ts'
@@ -53,8 +53,8 @@ function reloginLookup(
   const byName = new Map<string, boolean>()
   for (const raw of files as AuthFileRef[]) {
     if (typeof raw?.name !== 'string' || raw.name === '') continue
-    // 只认本渠道的号：`auth-files` 一次给全部渠道
-    if (channelIdOfProvider(raw.provider) !== plugin) continue
+    // 只认本渠道的号：`auth-files` 一次给全部渠道（聚合插件再按 authFileFilter 分厂商）
+    if (channelIdOfAuthFile(raw) !== plugin) continue
     byName.set(raw.name, needsReloginOf(raw.note))
   }
 
@@ -237,7 +237,9 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
           autoCheckin:
             channel.autoCheckin === undefined
               ? baseRecord?.checkin_auto
-              : autoData?.[channel.autoCheckin.field] === true,
+              : autoData === undefined
+                ? undefined
+                : autoCheckinValueOf(channel.autoCheckin, autoData),
           accounts,
           intentDrift,
         },
@@ -258,8 +260,9 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
       if (channel.modelsFromCredentials === true) {
         const fileData = (await deps.gateway.fetch('/v0/management/auth-files')) as
           { files?: Record<string, unknown>[] } | undefined
-        const files = (fileData?.files ?? []).filter((raw) =>
-          channel.accountFilter === undefined ? true : channel.accountFilter(raw),
+        /** 与路由/重登同一判据：provider 映射之外，聚合插件还要按文件名分厂商。 */
+        const files = (fileData?.files ?? []).filter(
+          (raw) => channelIdOfAuthFile(raw) === channel.id,
         )
         const lists = await Promise.all(
           files.map(async (raw) => {

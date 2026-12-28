@@ -53,6 +53,36 @@ describe('normalizeAccounts', () => {
     expect(account?.credits?.packages[1]?.cycleEnd).toBe('')
   })
 
+  /**
+   * Loomy 把额度拆成**永久池 + 每日池**（`permanent` / `daily`），且**不给** used / size。
+   *
+   * 面板顶部那两格靠这两个数换成「永久积分 / 每日积分」—— 上游本来就没给
+   * 「已用 / 额度池」，那两格在 Loomy 上恒为 `—`（维护者 2026-12-29 反馈）。
+   */
+  it('解析 loomy 的永久 / 每日双池，且不编 used / size', () => {
+    const base = {
+      accounts: [{ auth_index: 'a1', file: 'loomy-1.json', phone: '133****3371', state: 'ok' }],
+    }
+    const credits = {
+      accounts: [{ auth_index: 'a1', permanent: 5000, daily: 4956, available: 9956, points_at: 1 }],
+    }
+    const [account] = normalizeAccounts('loomy', base, credits)
+    expect(account?.credits?.remain).toBe(9956)
+    expect(account?.credits?.permanent).toBe(5000)
+    expect(account?.credits?.daily).toBe(4956)
+    expect(account?.credits?.used).toBeUndefined()
+    expect(account?.credits?.size).toBeUndefined()
+  })
+
+  it('⚠️ loomy 上游缺池字段时留 undefined，不编 0（否则汇总格会显示假数）', () => {
+    const base = { accounts: [{ auth_index: 'a1', file: 'loomy-1.json', state: 'ok' }] }
+    const credits = { accounts: [{ auth_index: 'a1', available: 100 }] }
+    const [account] = normalizeAccounts('loomy', base, credits)
+    expect(account?.credits?.remain).toBe(100)
+    expect(account?.credits?.permanent).toBeUndefined()
+    expect(account?.credits?.daily).toBeUndefined()
+  })
+
   it('解析 trae 的 credits_pool 结构，并带上可靠签到信号', () => {
     const payload = {
       results: [

@@ -141,7 +141,12 @@ export function renderConfig(input: RenderConfigInput): string {
       '      enabled: true',
       ...(id === 'workbuddy' ? [`      stream_head_timeout: ${String(STREAM_HEAD_TIMEOUT)}`] : []),
     ])
-  const aliasBlock = input.aliases === undefined ? [] : renderAliasYaml(input.aliases).split('\n')
+  /**
+   * ⚠️ renderConfig 的 oauth 子键是 2 空格（见下面 `auth-dir`），别名段必须同缩进。
+   * 以前省略第二个参数 → 默认 4 空格 → 生成的配置自带缩进跳变、CPA 拒绝启动。
+   */
+  const aliasBlock =
+    input.aliases === undefined ? [] : renderAliasYaml(input.aliases, '  ').split('\n')
   const accessBlock =
     typeof input.apiKey === 'string' && input.apiKey !== ''
       ? ['', 'access:', '  api-keys:', `    - "${input.apiKey}"`]
@@ -202,14 +207,75 @@ export function patchModelAlias(aliases: AliasTable): boolean {
   } catch {
     return false
   }
-  const OAUTH_HEAD = /^oauth:[ \t]*$/mu
-  if (!OAUTH_HEAD.test(content)) return false
-  // 已有 model-alias 段就整段替换，避免重复追加。
-  const existing = /^[ \t]+model-alias:[ \t]*\n(?:(?:[ \t]+|-[ \t]|$).*\n)*/mu
-  const patched = content
-    .replace(existing, '')
-    .replace(OAUTH_HEAD, `oauth:\n${renderAliasYaml(aliases)}`)
-  return writeConfig(patched)
+  const lines = content.split('\n')
+  const head = lines.findIndex((line) => /^oauth:[ \t]*\r?$/.test(line))
+  if (head === -1) return false
+
+  /** oauth 段范围：到下一个**顶格**非注释行（或文件尾）。 */
+  let sectionEnd = lines.length
+  for (let i = head + 1; i < lines.length; i++) {
+    if (/^[^\s#]/.test(lines[i] ?? '')) {
+      sectionEnd = i
+      break
+    }
+  }
+
+  /**
+   * 缩进必须跟随 oauth 里**已有子键**，不能写死 4 空格。
+   *
+   * 2026-12-29 实踩：2 空格配置里插进 4 空格的 `model-alias:`，`auth-dir:` /
+   * `providers:` 仍是 2 空格 → YAML 报 `did not find expected key`、CPA 拒绝启动。
+   * 取段内非注释键的**最小**缩进：即使拿到的是已经写坏的配置（别名 4 空格、
+   * 兄弟键 2 空格），也能识别出真正该对齐的层级是 2 空格，从而顺手修好。
+   */
+  let indent = ''
+  for (let i = head + 1; i < sectionEnd; i++) {
+    const matched = /^([ \t]+)(?![ \t]*#)\S/.exec(lines[i] ?? '')
+    if (matched?.[1] !== undefined && (indent === '' || matched[1].length < indent.length)) {
+      indent = matched[1]
+    }
+  }
+  if (indent === '') indent = '  ' // 空 oauth 段：与 renderConfig 的 2 空格一致
+
+  /**
+   * 已有 `model-alias:` 就整段替换，避免重复追加。
+   *
+   * ⚠️ 只删「它自己这一层 + 更深缩进」的行；旧正则是「任何带缩进的行都吃」，
+   * 一旦 model-alias 后面跟着同段兄弟键（`auth-dir:` / `providers:`），就会把它们
+   * 一起删掉。遇到同层或更浅的兄弟键立即停；列表项允许与键同层（`- ` 开头）。
+   */
+  for (let i = head + 1; i < sectionEnd; i++) {
+    const matched = /^([ \t]+)model-alias:[ \t]*\r?$/.exec(lines[i] ?? '')
+    if (matched?.[1] === undefined) continue
+    const aliasIndent = matched[1]
+    let blockEnd = i + 1
+    while (blockEnd < sectionEnd) {
+      const line = lines[blockEnd] ?? ''
+      if (line.trim() === '') {
+        blockEnd++
+        continue
+      }
+      const nextIndent = /^([ \t]*)/.exec(line)?.[1] ?? ''
+      if (nextIndent.length > aliasIndent.length) {
+        blockEnd++
+        continue
+      }
+      if (nextIndent.length === aliasIndent.length && line.trimStart().startsWith('-')) {
+        blockEnd++
+        continue
+      }
+      break
+    }
+    // 块尾空行属于段间分隔，不跟着删。
+    while (blockEnd > i + 1 && (lines[blockEnd - 1] ?? '').trim() === '') blockEnd--
+    lines.splice(i, blockEnd - i)
+    break
+  }
+
+  const block = renderAliasYaml(aliases, indent)
+  if (block === '') return false
+  lines.splice(head + 1, 0, ...block.split('\n'))
+  return writeConfig(lines.join('\n'))
 }
 
 /**
@@ -362,6 +428,93 @@ export function patchStreamHeadTimeout(): boolean {
   }
   lines.splice(insertAt, 0, `${indent}stream_head_timeout: ${String(STREAM_HEAD_TIMEOUT)}`)
   return writeConfig(lines.join('\n'))
+}
+
+/**
+ * 把新装的渠道插件补进**已有**配置的 `plugins.configs.<pluginId>.enabled: true`。
+ *
+ * 为什么需要：`renderConfig` 只在配置文件不存在时写；老机器上新增一个渠道插件
+ * （如小浣熊复用的 `freetier`）后，DLL 虽然在 `plugins/` 下，但 CPA 对未列出的
+ * 插件默认 `enabled: false` —— 面板会看到 404，而 CPA 本身一切正常。
+ *
+ * 纪律与其它 patch 相同：只补缺失的块、**已有该插件块就一字节不动**
+ * （含用户显式 `enabled: false` 的决定）、找不到 `plugins.configs` 锚点就放弃。
+ * 缩进跟随 `configs:` 段内既有子键（CPA 回写整份配置后可能是 4 空格）。
+ *
+ * ⚠️ **调用时机必须是 CPA 未运行时**（与 {@link patchServerHost} 同理）：
+ * 更新流程在停掉 CPA 之后才换 DLL，自然满足；启动时不要调用。
+ *
+ * @returns 是否真的改写了文件。
+ */
+export function patchPluginEnabled(pluginId: string): boolean {
+  if (!/^[A-Za-z0-9._-]+$/u.test(pluginId)) return false
+  let content: string
+  try {
+    content = readFileSync(managedConfigPath(), 'utf8')
+  } catch {
+    return false
+  }
+  const eol = content.includes('\r\n') ? '\r\n' : '\n'
+  const lines = content.split(/\r?\n/u)
+
+  const pluginsHead = lines.findIndex((line) => /^plugins:[ \t]*$/u.test(line))
+  if (pluginsHead < 0) return false
+  let pluginsEnd = lines.length
+  for (let i = pluginsHead + 1; i < lines.length; i++) {
+    if (/^[^\s#]/u.test(lines[i] ?? '')) {
+      pluginsEnd = i
+      break
+    }
+  }
+
+  let configsHead = -1
+  let configsIndent = ''
+  for (let i = pluginsHead + 1; i < pluginsEnd; i++) {
+    const match = /^([ \t]+)configs:[ \t]*$/u.exec(lines[i] ?? '')
+    if (match !== null) {
+      configsHead = i
+      configsIndent = match[1] ?? ''
+      break
+    }
+  }
+  if (configsHead < 0) return false
+
+  let configsEnd = pluginsEnd
+  for (let i = configsHead + 1; i < pluginsEnd; i++) {
+    const line = lines[i] ?? ''
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue
+    const indent = /^([ \t]*)/u.exec(line)?.[1] ?? ''
+    if (indent.length <= configsIndent.length) {
+      configsEnd = i
+      break
+    }
+  }
+
+  /** 段内已有同名插件块（不管 enabled 是什么）→ 尊重现状，不动。 */
+  const existing = lines.slice(configsHead + 1, configsEnd).some((line) => {
+    const match = /^([ \t]+)([A-Za-z0-9._-]+):[ \t]*(?:#.*)?$/u.exec(line)
+    return match !== null && (match[1]?.length ?? 0) > configsIndent.length && match[2] === pluginId
+  })
+  if (existing) return false
+
+  /** 子键缩进跟随段内第一个非注释键；空段退回 `configs:` 缩进 + 两格。 */
+  let childIndent = `${configsIndent}  `
+  for (let i = configsHead + 1; i < configsEnd; i++) {
+    const line = lines[i] ?? ''
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue
+    const indent = /^([ \t]*)/u.exec(line)?.[1] ?? ''
+    if (indent.length > configsIndent.length) {
+      childIndent = indent
+      break
+    }
+  }
+
+  let insertAt = configsHead + 1
+  for (let i = configsHead + 1; i < configsEnd; i++) {
+    if ((lines[i] ?? '').trim() !== '') insertAt = i + 1
+  }
+  lines.splice(insertAt, 0, `${childIndent}${pluginId}:`, `${childIndent}  enabled: true`)
+  return writeConfig(lines.join(eol))
 }
 
 /**

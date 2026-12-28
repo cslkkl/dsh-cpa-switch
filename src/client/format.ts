@@ -62,3 +62,24 @@ export function fmt(value: unknown): string {
    */
   return (value / MEGA).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M'
 }
+
+/** 千那一档（与 {@link MEGA} 同处一份缩写实现）。 */
+const KILO = 1000
+
+/**
+ * 上下文窗口的紧凑文案：1,000,000 → `1M`，960,000 → `960K`，300,000 → `300K`。
+ *
+ * 与 {@link fmt} 同属「大数缩写」，放同一处满足
+ * `tests/format.test.ts` 的「缩写只有一处实现」守卫（除本文件外不许出现百万常数）。
+ * 模型可见性测试仍从 `model-visibility.ts` 导入（那边转出）。
+ */
+export function contextLabelOf(contextWindow: number | undefined): string | undefined {
+  if (contextWindow === undefined || !Number.isFinite(contextWindow) || contextWindow <= 0)
+    return undefined
+  if (contextWindow >= MEGA) {
+    const m = contextWindow / MEGA
+    return `${Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/u, '')}M`
+  }
+  if (contextWindow >= KILO) return `${Math.round(contextWindow / KILO)}K`
+  return String(contextWindow)
+}

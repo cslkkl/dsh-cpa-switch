@@ -103,6 +103,7 @@ describe('driftGuardPass：一轮问所有渠道，只报改了几条', () => {
       'trae',
       'loomy',
       'minimax-oauth',
+      'raccoon',
     ])
   })
 

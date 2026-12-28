@@ -160,6 +160,15 @@ describe('renderAliasYaml', () => {
     expect(many.split('\n').filter((l) => l.trim() === 'model-alias:')).toHaveLength(1)
   })
 
+  it('传入 2 空格缩进时整段按 2 空格展开（不能内层写死 4 空格）', () => {
+    const compact = renderAliasYaml(buildAliasTable({ 'glm-5.3': ['workbuddy', 'trae'] }), '  ')
+    expect(compact).toContain('  model-alias:')
+    expect(compact).toContain('    trae:\n      - name: "glm-5.3"\n        alias: "trae/glm-5.3"')
+    expect(compact).toContain(
+      '    workbuddy:\n      - name: "glm-5.3"\n        alias: "wb/glm-5.3"',
+    )
+  })
+
   it('渲染结果嵌进 config 后仍是一个合法的 YAML 映射（无重复键）', () => {
     const rendered = renderAliasYaml(
       buildAliasTable({

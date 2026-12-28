@@ -1244,7 +1244,7 @@
   border-color: var(--dsw-alias-state-error-primary);
 }
 
-/* 渠道页签：一行 4 个，多的换行（10 个渠道 → 4/4/2）；选中态是按钮自己的圆角高亮，
+/* 渠道页签：一行 5 个（当前五个托管渠道恰好一行），再多换行；选中态是按钮自己的圆角高亮，
    不再用会把指示框算歪的单一 SegmentedControl。 */
 .channelTabs {
   display: flex;
@@ -1260,7 +1260,7 @@
 }
 .channelRow {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   background: var(--dsw-alias-bg-layer-1);
@@ -1290,6 +1290,11 @@
   line-height: 1.6;
   color: var(--dsw-alias-label-secondary);
   white-space: pre-line;
+}
+
+/* 机制说明下方的官方入口行（如小浣熊每日积分）：只放一个外链，左对齐即可。 */
+.quotaAction {
+  margin: 0 0 8px;
 }
 
 /* DSH 原生登录弹窗：表单只复用主题 token；输入框由浏览器捕获，密码不落状态存储。 */

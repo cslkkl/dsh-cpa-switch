@@ -44,7 +44,7 @@ export const zh = {
    *
    * ⚠️ 为什么不直接 `import` 那个 JSON：分层规则 `client-no-host` 只放行
    * `../contracts/`，而浏览器包也不该跨目录取文件。所以这里是**手抄的副本**，
-   * 由 `tests/locales.test.ts` 钉住两者逐字相等 —— 与 `cordis.patch.yml` 那四行
+   * 由 `tests/locales.test.ts` 钉住两者逐字相等 —— 与 `cordis.patch.yml` 那五行
    * 骨架同一个口径（YAML 无法 import TS，就用判据钉）。
    */
   tab: 'CPA 切换器',
@@ -268,6 +268,18 @@ export const zh = {
   pluginUpdateDoneOfflineStopped:
     '上游不可达，已从本地离线归档重装 {tag}（不是新版）。CPA 已停止，需要时手动重新启动',
   pluginUpdateRunFailed: '更新失败，已还原到上一版',
+  channelPluginsCurrent: '渠道插件已是最新（{detail}）',
+  channelPluginsAvailable: '渠道插件可更新（{detail}）',
+  channelPluginsCheckFailed: '渠道插件更新检查失败：{detail}',
+  channelPluginsEntryUpdate: '{label} {installed} → {latest}',
+  channelPluginsEntryUnknown: '{label} 已装版本未知 · 上游 {latest}',
+  channelPluginsEntryCurrent: '{label} {tag}',
+  channelPluginsEntryFailed: '{label} 查不到上游版本：{reason}',
+  channelPluginsUnavailable: '{label} 无可用上游更新源',
+  channelPluginsRunDone: '渠道插件已更新到 {tags}',
+  channelPluginsRunDoneStopped: '渠道插件已更新到 {tags}。CPA 已停止，需要时手动重新启动',
+  channelPluginsRunPartial: '部分渠道插件更新失败：{detail}',
+  channelPluginsRunFailed: '渠道插件更新失败：{reason}',
   exhausted: '已耗尽',
   remain: '可用',
   used: '已用',
@@ -277,6 +289,9 @@ export const zh = {
   totalUsed: '已用',
   /** 额度池。单位并进这一格显示（`13,683 积分`），所以不再有独立的「单位」格。 */
   totalPool: '额度池',
+  /** 双池渠道（Loomy）的汇总格：上游不给「已用 / 额度池」，这两格改显示两个池。 */
+  totalPermanent: '永久积分',
+  totalDaily: '每日积分',
   autoCheckin: '自动签到',
   autoCheckinHint: '开启后由对应渠道插件按自己的时间表自动签到',
   checkinMechanismWorkbuddy:
@@ -291,6 +306,7 @@ export const zh = {
   refreshing: '刷新中…',
   loadFailed: '读取失败',
   loadFailedWith: '读取失败：{reason}',
+  cannotConnect: '无法连接',
   /**
    * 汇总三格在**额度读不到**时的那两句话。
    *
@@ -424,7 +440,7 @@ export const zh = {
    */
   actionDoneWithCredits: '签到 {count} 个账号，+{credits} {unit}',
   actionDone: '签到 {count} 个账号',
-  actionAlready: '今日已签到',
+  actionAlready: '全部已签到',
   actionPartial: '签到 {ok} 个，{failed} 个失败',
   actionAllFailed: '签到失败',
   /** 失败明细：`{name}（{reason}）`，多个用 `actionListSep` 连起来。 */
@@ -451,6 +467,11 @@ export const zh = {
     '「免费模型中心」额度机制（不是积分，没有余额格可看）：\n· Kilo 免费池（kilo/kilo-auto/free 等）：匿名免登录，按出口 IP 共享请求额度。官方没有公布具体次数或剩余次数查询接口；第三方提到的匿名约 200 请求/小时/IP 仅作参考。以实际返回 429（error.code=PROMOTION_MODEL_LIMIT_REACHED，x-should-retry:false）为准，用完等它自行恢复。\n· OpenCode Zen 免费池（big-pickle 等 *-free）：按网络限免；用尽返回 429 FreeUsageLimitError，等额度恢复后重试。\n· 免费池可能记录 prompt 用于改进服务，别发敏感内容。这些模型花费恒为 ¥0。',
   quotaNoticeFreetierPlugin:
     '「免费模型（Free Tier）」额度机制（不是积分）：\n· Kilo 免费池（kilo-auto/free、openrouter/free、nvidia/*:free 等）：匿名免登录，按出口 IP 共享请求额度；官方没公布具体次数或剩余次数查询接口，第三方提到的约 200 请求/小时/IP 仅作参考；以实际返回 429 为准。\n· OpenCode Zen 免费模型（*-free 等）：按网络限免，用尽返回 429 FreeUsageLimitError。\n· OmniRush 那批（gpt-6-sol / gpt-6-astra 等）：需要先在控制台配置可用的 OmniRush 账号；能不能用取决于你的账号与上游本次响应。\n· 免费池可能记录 prompt 用于改进服务，别发敏感内容。这些模型花费恒为 ¥0。',
+  quotaNoticeRaccoon:
+    '「商汤小浣熊」非官方接入说明（请先读完再登录）：\n· 账号风险：本渠道由第三方 CPA 插件 freetier 模拟官方客户端调用，并非商汤官方支持。商汤可能把外部调用判为异常：轻则临时限制（HTTP 429 / 200109，通常数小时后自行解除），重则账号所有对话被拒（403 / 200114，连官方桌面端与网页也一样）。请使用可承受风险的账号，不要用主号或重要账号；每个用户各自登录自己的账号，不要共享凭据，风险由使用者自行承担。\n· 添加账号：点「添加账号」会直接拉起小浣熊的 OAuth 授权页，在浏览器完成授权即可（不经过 FreeTier 2API 控制台）；登录成功后才会有账号与模型。\n· 每日积分：每天 00:00 发放（免费版 300 积分/天，Pro 500，企业 1000/人/天；以账号套餐与上游当日实际发放为准）；需在当天 24:00 前到官方网页（xiaohuanxiong.com/work）或官方客户端的「资源用量 › 积分明细」点「每日积分领取」，并完成阿里云验证码。领取后到账，有效期 7 天；当天未领取的额度在 24:00 作废。面板下方的「去官方领取每日积分」只打开官方网页，领取和验证码仍需你手动完成。freetier 的「小浣熊每日积分」任务（默认开、每天 08:00）只会读取 setting_info 尝试触发并检查 point_grant_popups；实测当前账号只返回可领取 300 积分、弹窗为空，不会自动入账，不能代替官方端手动领取和验证码。\n· 一次性登录奖励：桌面端登录奖励每号只能领一次，不是每日积分也不是每日签到；本面板不代领，可由 freetier 自己的任务流程处理。\n· 本面板不提供签到/一键任务，也没有自动签到开关：freetier 对小浣熊没有每日签到（/checkin 会跳过）。\n· 调用消耗账号积分；可用模型与额度以上游实际返回为准。',
+  claimDailyOfficial: '去官方领取每日积分',
+  claimDailyOfficialHint:
+    '打开官方网页 xiaohuanxiong.com/work；登录后在「资源用量 › 积分明细」点「每日积分领取」，并完成验证码（本面板不会自动领取）。',
   loomyMethodPassword: '密码登录',
   loomyMethodSms: '短信验证码',
   loomyPhone: '手机号',
@@ -581,6 +602,19 @@ export const en: Record<LocaleKey, string> = {
   pluginUpdateDoneOfflineStopped:
     'Upstream unreachable — reinstalled {tag} from the local offline archive (not a new version). CPA is stopped — start it again when you need it',
   pluginUpdateRunFailed: 'Update failed; the previous version was restored',
+  channelPluginsCurrent: 'Channel plugins are up to date ({detail})',
+  channelPluginsAvailable: 'Channel plugins can be updated ({detail})',
+  channelPluginsCheckFailed: 'Could not check channel plugins: {detail}',
+  channelPluginsEntryUpdate: '{label} {installed} → {latest}',
+  channelPluginsEntryUnknown: '{label} installed version unknown · upstream {latest}',
+  channelPluginsEntryCurrent: '{label} {tag}',
+  channelPluginsEntryFailed: '{label}: could not check upstream ({reason})',
+  channelPluginsUnavailable: '{label} has no usable upstream update source',
+  channelPluginsRunDone: 'Channel plugins updated to {tags}',
+  channelPluginsRunDoneStopped:
+    'Channel plugins updated to {tags}. CPA is stopped — start it again when you need it',
+  channelPluginsRunPartial: 'Some channel plugins failed to update: {detail}',
+  channelPluginsRunFailed: 'Channel plugin update failed: {reason}',
   exhausted: 'Exhausted',
   remain: 'Available',
   used: 'Used',
@@ -588,6 +622,9 @@ export const en: Record<LocaleKey, string> = {
   totalRemain: 'Remaining',
   totalUsed: 'Used',
   totalPool: 'Pool',
+  /** 双池渠道（Loomy）的汇总格，见中文表。 */
+  totalPermanent: 'Permanent',
+  totalDaily: 'Daily',
   autoCheckin: 'Auto check-in',
   autoCheckinHint: 'Runs the channel plugin’s own automatic check-in schedule',
   checkinMechanismWorkbuddy:
@@ -602,6 +639,7 @@ export const en: Record<LocaleKey, string> = {
   refreshing: 'Refreshing…',
   loadFailed: 'Could not load',
   loadFailedWith: 'Could not load: {reason}',
+  cannotConnect: 'Unable to connect',
   creditsUnreadable: 'Credits unavailable',
   creditsUnreadableHint:
     'Click "{action}" in the toolbar to retry; if it keeps happening, check the account status for this channel in CPA',
@@ -662,7 +700,7 @@ export const en: Record<LocaleKey, string> = {
   panelRetry: 'Retry',
   actionDoneWithCredits: 'Checked in {count} accounts, +{credits} {unit}',
   actionDone: 'Checked in {count} accounts',
-  actionAlready: 'Already checked in today',
+  actionAlready: 'All accounts already checked in today',
   actionPartial: 'Checked in {ok}, {failed} failed',
   actionAllFailed: 'Check-in failed',
   actionFailureItem: '{name} ({reason})',
@@ -677,6 +715,11 @@ export const en: Record<LocaleKey, string> = {
     'Free Model Hub quota rules (not credits; there is no balance meter):\n· Kilo free pool (kilo, kilo-auto/free, etc.): anonymous, no sign-in; one request allowance is shared per egress IP. The operator publishes no exact request limit or remaining-quota endpoint. Third-party figures around 200 requests/hour/IP are only a reference. Treat an actual 429 (error.code=PROMOTION_MODEL_LIMIT_REACHED, x-should-retry:false) as the limit and wait for recovery.\n· OpenCode Zen free pool (big-pickle and other *-free models): allowance depends on the network; exhaustion returns 429 FreeUsageLimitError, so retry after it recovers.\n· Free pools may log prompts to improve their service; do not send sensitive content. These models cost ¥0.',
   quotaNoticeFreetierPlugin:
     'Free Tier quota rules (not credits):\n· Kilo free pool (kilo-auto/free, openrouter/free, nvidia/*:free, etc.): anonymous, no sign-in; the request allowance is shared per egress IP. No official request limit or remaining-quota endpoint is published. Third-party figures around 200 requests/hour/IP are only a reference; an actual 429 is authoritative.\n· OpenCode Zen free models (*-free, etc.): allowance depends on the network; exhaustion returns 429 FreeUsageLimitError.\n· OmniRush models (gpt-6-sol, gpt-6-astra, etc.): configure a working OmniRush account in the console first; availability depends on your account and the current upstream response.\n· Free pools may log prompts to improve their service; do not send sensitive content. These models cost ¥0.',
+  quotaNoticeRaccoon:
+    'SenseTime Raccoon (商汤小浣熊) — unofficial integration, read before signing in:\n· Account risk: this channel uses the third-party CPA plugin freetier to call Raccoon while pretending to be the official client. It is not supported by SenseTime. Raccoon may treat external calls as abuse: a temporary restriction (HTTP 429 / 200109, usually lifted within hours) or, worse, all conversations rejected (403 / 200114, including in the official desktop and web clients). Use an account you can afford to lose, never your main or important account; each user must sign in with their own account and must not share credentials. You bear the risk.\n· Adding an account: “Add account” launches Raccoon’s OAuth authorization page directly in your browser (no FreeTier 2API console needed); accounts and models appear only after sign-in succeeds.\n· Daily credits: issued daily at 00:00 (free: 300 credits/day, Pro: 500, enterprise: 1,000/user/day; the account plan and the amount actually returned by upstream that day prevail). Claim them before 24:00 the same day under “Usage › Credit details” → “Claim daily credits” in the official client or at xiaohuanxiong.com/work, passing the Aliyun CAPTCHA. Claimed credits arrive immediately and remain valid for 7 days; unclaimed credits expire at the end of the day. The “Claim daily credits on the official site” button below only opens the official page; claiming and the CAPTCHA still require you to act there. freetier’s “Raccoon daily credits” task (on by default, runs at 08:00) only reads setting_info and checks point_grant_popups; on this account it returned 300 claimable credits with no grant popup, so it does not auto-credit and cannot replace the manual claim and CAPTCHA in the official client.\n· One-off sign-in reward: the desktop sign-in reward can be claimed only once per account; it is neither daily credits nor a daily check-in. This panel does not claim it for you; freetier’s own task flow may handle the one-off reward.\n· This panel has no check-in or run-tasks button for Raccoon, and no auto check-in switch: freetier has no daily check-in for Raccoon (/checkin skips it).\n· Calls spend the account’s credits; available models and balances depend on the upstream response.',
+  claimDailyOfficial: 'Claim daily credits on the official site',
+  claimDailyOfficialHint:
+    'Opens xiaohuanxiong.com/work; after signing in, click “Claim daily credits” under Usage › Credit details and pass the CAPTCHA (this panel does not claim automatically).',
   loomyMethodPassword: 'Password',
   loomyMethodSms: 'SMS code',
   loomyPhone: 'Phone number',

@@ -140,3 +140,23 @@ export function statusView(t: Translate, status: StatusInput): StatusView {
     ? { dot: 'done', text: t('statusRunning', { port }) }
     : { dot: 'error', text: t('statusStopped', { port }) }
 }
+
+/**
+ * 面板数据区是否该直接显示「无法连接」。
+ *
+ * `/accounts` 在宿主侧会走 `runtime.ensure()`（必要时拉起 CPA + 等启动超时）——
+ * CPA 明确起不来时，每个账号读都要等满那一段，前端如果照旧挂骨架，用户会
+ * 在「未运行 / 配置错误」的横幅下面看到一片永远在加载的卡片（2026-12-29 实机）。
+ * 所以**已知不可达时直接给结论**，不挂账号面板、也不预取账号。
+ *
+ * - `/status` 已读成功且 `running !== true` → 已知不可达；
+ * - `/status` 自己读失败 → 连状态都问不到，同样按不可达；
+ * - `/status` 还在加载（`undefined` 且无 error） → 不抢答，交给原来的骨架流程。
+ */
+export function connectionUnavailableOf(
+  status: StatusInput | undefined,
+  statusError: string | undefined,
+): boolean {
+  if (statusError !== undefined) return true
+  return status !== undefined && status.running !== true
+}

@@ -8,6 +8,7 @@ import {
   CONFIG_VERSION,
   looksLikeBcrypt,
   patchAccessApiKeys,
+  patchModelAlias,
   patchServerHost,
   patchStreamHeadTimeout,
   readConfigVersion,
@@ -159,9 +160,19 @@ describe('renderConfig 的 model-alias 段', () => {
 
   it('model-alias 挂在 oauth 段下', () => {
     const oauthIndex = yaml.indexOf('\noauth:\n')
-    const aliasIndex = yaml.indexOf('    model-alias:')
+    const aliasIndex = yaml.indexOf('  model-alias:')
     expect(oauthIndex).toBeGreaterThanOrEqual(0)
     expect(aliasIndex).toBeGreaterThan(oauthIndex)
+  })
+
+  it('⚠️ model-alias 与 auth-dir 同级缩进（2 空格），不制造缩进跳变', () => {
+    const lines = yaml.split('\n')
+    const oauth = lines.indexOf('oauth:')
+    const alias = lines.findIndex((line) => line.trim() === 'model-alias:')
+    const authDir = lines.findIndex((line) => line.trim().startsWith('auth-dir:'))
+    expect(alias).toBeGreaterThan(oauth)
+    expect(lines[alias]).toBe('  model-alias:')
+    expect(lines[authDir]).toBe('  auth-dir: "~/.cli-proxy-api"')
   })
 
   it('没给别名表就不写这一段（无同名模型时是多余配置）', () => {
@@ -177,6 +188,167 @@ describe('renderConfig 的 model-alias 段', () => {
       aliases: buildAliasTable({ 'hy4-preview': ['workbuddy'] }),
     })
     expect(empty).not.toContain('model-alias')
+  })
+})
+
+/**
+ * 已有配置补写别名段：这是 2026-12-29 真机事故的回归用例。
+ *
+ * `oauth:` 里 `auth-dir` / `providers` 是 2 空格，而别名段曾按 4 空格插入 →
+ * 整份 YAML 非法，CPA `failed to load config` 拒绝启动；更早的正则删旧段时
+ * 还会把缩进更深的兄弟键一并吞掉。这里把 2 空格、4 空格、已写坏三种形状都钉住。
+ */
+describe('patchModelAlias', () => {
+  let home: string
+  const configPath = (): string => join(home, 'cpa-panel', 'runtime', 'cpa', 'config.yaml')
+
+  beforeEach(() => {
+    home = mkdtemp()
+    mkdirSync(join(home, 'cpa-panel', 'runtime', 'cpa'), { recursive: true })
+  })
+  afterEach(() => {
+    delete process.env.DSH_HOME
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  /** 隔离 DSH_HOME（现读）并返回临时目录。 */
+  function mkdtemp(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'cpa-setup-alias-'))
+    process.env.DSH_HOME = dir
+    return dir
+  }
+
+  const seed = (content: string): void => {
+    writeFileSync(configPath(), content, 'utf8')
+  }
+
+  const aliases = buildAliasTable({ 'glm-5.3': ['workbuddy', 'trae'] })
+
+  it('⚠️ 2 空格配置里补进去的别名段也是 2 空格（对齐 oauth 兄弟键，不制造缩进跳变）', () => {
+    seed(
+      [
+        'config-version: 8',
+        'oauth:',
+        '  auth-dir: "~/.cli-proxy-api"',
+        '  providers:',
+        '    aistudio:',
+        '      ws-auth: true',
+        '',
+        'routing:',
+        '  cooldown:',
+        '    disable-cooling: false',
+        '',
+      ].join('\n'),
+    )
+    expect(patchModelAlias(aliases)).toBe(true)
+    const after = readFileSync(configPath(), 'utf8')
+    const lines = after.split('\n')
+    const oauthIndex = lines.indexOf('oauth:')
+    const aliasIndex = lines.indexOf('  model-alias:')
+    expect(oauthIndex).toBeGreaterThanOrEqual(0)
+    expect(aliasIndex).toBe(oauthIndex + 1)
+    expect(lines.slice(aliasIndex, aliasIndex + 4)).toEqual([
+      '  model-alias:',
+      '    trae:',
+      '      - name: "glm-5.3"',
+      '        alias: "trae/glm-5.3"',
+    ])
+    // 兄弟键与后续段原样保留
+    expect(after).toContain('  auth-dir: "~/.cli-proxy-api"')
+    expect(after).toContain('  providers:\n    aistudio:\n      ws-auth: true')
+    expect(after).toContain('\nrouting:\n  cooldown:\n    disable-cooling: false')
+  })
+
+  it('⚠️ 4 空格配置（CPA 早期回写形态）仍按 4 空格写，段内各层跟着展开', () => {
+    seed(
+      [
+        'config-version: 8',
+        'oauth:',
+        '    auth-dir: "~/.cli-proxy-api"',
+        '    providers:',
+        '        aistudio:',
+        '            ws-auth: true',
+        '',
+        'routing:',
+        '    cooldown:',
+        '        disable-cooling: false',
+        '',
+      ].join('\n'),
+    )
+    expect(patchModelAlias(aliases)).toBe(true)
+    const after = readFileSync(configPath(), 'utf8')
+    const lines = after.split('\n')
+    const oauthIndex = lines.indexOf('oauth:')
+    expect(lines.slice(oauthIndex + 1, oauthIndex + 5)).toEqual([
+      '    model-alias:',
+      '        trae:',
+      '            - name: "glm-5.3"',
+      '              alias: "trae/glm-5.3"',
+    ])
+    expect(after).toContain('    auth-dir: "~/.cli-proxy-api"')
+  })
+
+  it('⚠️ 已经写坏的配置（兄弟键 2 空格、别名 4 空格）能修回 2 空格，且不吞掉兄弟键', () => {
+    seed(
+      [
+        'config-version: 8',
+        'oauth:',
+        '    model-alias:',
+        '        trae:',
+        '            - name: "glm-5.3"',
+        '              alias: "trae/glm-5.3"',
+        '  auth-dir: "~/.cli-proxy-api"',
+        '  providers:',
+        '    aistudio:',
+        '      ws-auth: true',
+        '',
+        'routing:',
+        '  cooldown:',
+        '    disable-cooling: false',
+        '',
+      ].join('\n'),
+    )
+    expect(patchModelAlias(aliases)).toBe(true)
+    const after = readFileSync(configPath(), 'utf8')
+    const lines = after.split('\n')
+    expect(lines.filter((line) => line.trim() === 'model-alias:')).toHaveLength(1)
+    expect(lines).toContain('  model-alias:')
+    expect(lines).not.toContain('    model-alias:')
+    expect(after).toContain('  auth-dir: "~/.cli-proxy-api"')
+    expect(after).toContain('  providers:\n    aistudio:\n      ws-auth: true')
+    expect(after).toContain('\nrouting:\n  cooldown:\n    disable-cooling: false')
+  })
+
+  it('重复回写不会删掉 model-alias 后面的兄弟键（幂等）', () => {
+    // 第一次写入后别名位于 oauth 最前面；第二次必须只替换自己、不把 auth-dir 一起吃掉。
+    seed(
+      [
+        'config-version: 8',
+        'oauth:',
+        '  auth-dir: "~/.cli-proxy-api"',
+        '  providers:',
+        '    aistudio:',
+        '      ws-auth: true',
+        '',
+        'routing:',
+        '  cooldown:',
+        '    disable-cooling: false',
+        '',
+      ].join('\n'),
+    )
+    expect(patchModelAlias(aliases)).toBe(true)
+    const again = buildAliasTable({
+      'glm-5.3': ['workbuddy', 'trae'],
+      'kimi-k2.6': ['workbuddy', 'trae'],
+    })
+    expect(patchModelAlias(again)).toBe(true)
+    const after = readFileSync(configPath(), 'utf8')
+    const lines = after.split('\n')
+    expect(lines.filter((line) => line.trim() === 'model-alias:')).toHaveLength(1)
+    expect(after).toContain('alias: "wb/kimi-k2.6"')
+    expect(after).toContain('  auth-dir: "~/.cli-proxy-api"')
+    expect(after).toContain('  providers:\n    aistudio:\n      ws-auth: true')
+    expect(after).toContain('routing:\n  cooldown:\n    disable-cooling: false')
   })
 })
 

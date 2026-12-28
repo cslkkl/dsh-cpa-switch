@@ -296,7 +296,22 @@ const HIGH_KEY = 'high' as const
  * 新渠道：free-model-hub 的 Zen 模型目录里写的「关」词是 none（不是 off）；
  * 只给那些目录里同时有 none 与 high 的模型声明档位（见 caps-overrides 同步逻辑）。
  */
-const OFF_SPELLING: Readonly<Record<string, string>> = { zcode: 'none', 'free-model-hub': 'none' }
+/**
+ * 2026-12-29 实测（Loomy 网关，逐模型各一次最小请求）：
+ * `deepseek-v4.1-flash-1214` / `Hy4-Flash` / `qwen3.8-flash` / `GLM-5.3-Flash` 发 `off`
+ * 一律 400 `level "off" not supported, valid levels: none, low, medium, high, xhigh`，
+ * 发 `none` 一律 200（含目录声明里没有 `none` 的 `GLM-5.3-Flash` —— 声明只列可思考深度，
+ * `none` 是网关通用的「不思考」词）。`spark-x2.6` 两种都收下（它声明为空）。
+ * 即：Loomy 上选「关」发 `off` 会**炸整轮对话**，必须发 `none`。
+ *
+ * ⚠️ 已退役的 zcode / free-model-hub 保留在表里只为历史可查；新渠道接入时**先实测再填**，
+ * 落空退回 `off` 在只认 `none` 的网关上就是上面那个 400。
+ */
+const OFF_SPELLING: Readonly<Record<string, string>> = {
+  zcode: 'none',
+  'free-model-hub': 'none',
+  loomy: 'none',
+}
 
 /** 「开」发出去的值 —— 四个渠道实测都认 `high`，暂无按渠道差异。 */
 const HIGH_SPELLING = REASONING_EFFORTS.high

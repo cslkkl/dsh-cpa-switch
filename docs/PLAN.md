@@ -158,6 +158,17 @@
   [验收记录](../.agents/notes/2026-10-19-acceptance-history.md)。
 - 当前没有另立结构项目；新增时先写在本节，再动代码。
 
+### 2.10 Trae 插件全新安装缺口（P2）
+
+- [ ] **Trae 无独立上游，全新机器装不上。** 旧合集包 `mmqz/cpa-multi-plugins` 已 404
+      （`CHANNEL_PLUGIN_UPDATE_SOURCES` 里 `trae` 标为 `unavailable`），`prepare` 的按渠道补装
+      只覆盖 WorkBuddy / Loomy / MiniMax / freetier（含小浣熊）；全新机器上 Trae 页签缺 DLL。
+      缺口已在根 README 的「已知限制」对用户写明。
+      补齐的路只有两条：找到可用的 CPA 版 Trae 插件发布源（拿到后去掉 `unavailable` 并补
+      `assetPattern`，按渠道更新/补装自动生效），或让用户放旧 DLL / 离线归档。
+      现状证据见 `src/channel-plugin-updates.ts`、`src/setup/prepare.ts`；
+      取舍见[小浣熊决策](../.agents/notes/2026-12-29-raccoon-freetier.md)。
+
 ---
 
 ## 3. 已知局限

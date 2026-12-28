@@ -245,6 +245,33 @@ export interface CatalogModelCaps {
 }
 
 /**
+ * 从渠道的模型能力目录里挑出可补的条目（上下文窗口 / 输出上限 / 图像输入）。
+ *
+ * 目录字段名取上游常见形状：`context_length` / `max_output_tokens` / `supports_images`。
+ * `filter` 用于聚合插件只取本渠道的条目；id 为空或窗口不是正整数的条目跳过（不猜）。
+ */
+export function catalogCapsFromModels(
+  models: readonly Record<string, unknown>[],
+  filter?: (model: Record<string, unknown>) => boolean,
+): CatalogModelCaps[] {
+  const entries: CatalogModelCaps[] = []
+  for (const model of models) {
+    if (filter !== undefined && !filter(model)) continue
+    const id = String(model.id ?? '')
+    const contextWindow = Number(model.context_length)
+    if (id === '' || !Number.isInteger(contextWindow) || contextWindow <= 0) continue
+    const maxOut = Number(model.max_output_tokens)
+    entries.push({
+      id,
+      contextWindow,
+      ...(Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+      ...(model.supports_images === true ? { supportsImages: true } : {}),
+    })
+  }
+  return entries
+}
+
+/**
  * 从插件自己的模型目录同步上下文窗口 / 输出上限 / 思考档位（运行时补丁）。
  *
  * 两个新渠道（free-model-hub、freetier-plugin）的目录里本来就写着

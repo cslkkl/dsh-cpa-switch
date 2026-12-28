@@ -50,6 +50,7 @@ import css from './panel.module.css'
 const QUOTA_NOTICE_KEYS: Record<QuotaNoticeId, LocaleKey> = {
   'free-model-hub': 'quotaNoticeFreeModelHub',
   'freetier-plugin': 'quotaNoticeFreetierPlugin',
+  raccoon: 'quotaNoticeRaccoon',
 }
 
 /** 各渠道的签到时间与额度机制说明（直接写在面板上，用户不用翻文档）。 */
@@ -74,6 +75,8 @@ export interface PluginMeta {
   readonly loginConsoleUrl?: string
   /** 渠道的额度/限流机制说明 id（免费池没有余额可显示时用）。 */
   readonly quotaNotice?: QuotaNoticeId
+  /** 官方每日积分领取入口（宿主从渠道 spec 下发）；面板渲染为外链。 */
+  readonly dailyCreditsUrl?: string
   /** DSH 原生登录弹窗类型；旧 OAuth 渠道为 undefined。 */
   readonly loginKind?: NativeLoginKind | undefined
 }
@@ -356,6 +359,26 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
   const totals = sumCredits(accounts)
 
   /**
+   * 汇总第二、三格**按上游给的数据走**：
+   *
+   * - 上报了双池的渠道（实测 Loomy 的 `permanent` / `daily`）→ 「永久积分」/「每日积分」；
+   *   这两格原本固定是「已用」/「额度池」，而 Loomy 上游**根本不给**这两个数，
+   *   于是两格恒为 `—`（维护者 2026-12-29 反馈：那两格不如显示真正有用的两个池）。
+   * - 其余渠道 → 保持「已用」/「额度池」。
+   *
+   * ⚠️ 判据是「有没有这两个数」，**不是渠道名** —— 浏览器半边按渠道硬编分叉是禁区
+   * （见根 [AGENTS.md](../../AGENTS.md)），漏一处的症状是静默的。
+   * 两个数**都要有**才走这一支：只给一半时宁可保留原两格，也不要一格有数一格 `—`。
+   */
+  const pools = totals.permanentCount > 0 && totals.dailyCount > 0
+  const secondCell = pools
+    ? { label: t('totalPermanent'), value: totals.permanent }
+    : { label: t('totalUsed'), value: totals.usedCount > 0 ? totals.used : null }
+  const thirdCell = pools
+    ? { label: t('totalDaily'), value: totals.daily }
+    : { label: t('totalPool'), value: totals.sizeCount > 0 ? totals.size : null }
+
+  /**
    * 汇总格里的「数字 + 单位」。
    *
    * ⚠️ **判据不在这里复写** —— 走 `amountWithUnit`（纯函数、Node 侧测得到）。
@@ -388,6 +411,9 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    * ⚠️ 依赖是 `accountLogin.open` 而**不是整个 `accountLogin`**：那个对象
    * 每次渲染都是新的，拿它当依赖等于这个回调每次渲染都换引用 ——
    * 而它会被传进每一张卡片。
+   *
+   * 标准 OAuth 渠道点「添加账号」就**直接起会话并拉起授权页**，不再多要一次
+   * 「开始登录」点击；弹窗留着展示进度与可手点的授权链接（也兜底弹窗拦截）。
    */
   const openAddLogin = useCallback((): void => {
     if (meta.loginKind === 'loomy') {
@@ -401,9 +427,10 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
       return
     }
     accountLogin.open('add')
-  }, [accountLogin.open, meta.loginConsoleUrl, meta.loginKind])
+    void accountLogin.start()
+  }, [accountLogin.open, accountLogin.start, meta.loginConsoleUrl, meta.loginKind])
 
-  /** 卡片上的「重新登录」：新渠道同样去它的控制台；旧渠道仍是同一个会话。 */
+  /** 卡片上的「重新登录」：标准 OAuth 同样直接拉起授权页；控制台渠道仍去控制台。 */
   const openRelogin = useCallback((): void => {
     if (meta.loginKind === 'loomy') {
       setNativeLoginIntent('relogin')
@@ -416,7 +443,8 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
       return
     }
     accountLogin.open('relogin')
-  }, [accountLogin.open, meta.loginConsoleUrl, meta.loginKind])
+    void accountLogin.start()
+  }, [accountLogin.open, accountLogin.start, meta.loginConsoleUrl, meta.loginKind])
 
   /**
    * 卡片上点了「删除」—— **只弹确认，不删**。
@@ -521,14 +549,12 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
             </span>
           </div>
           <div className={css.summaryCell}>
-            <span className={css.label}>{t('totalUsed')}</span>
-            {/* 一个账号都没上报 used（trae）时显示 —，不加出一个假的 0 */}
-            <span className={css.summaryValue}>
-              {amountParts(totals.usedCount > 0 ? totals.used : null, unitText)}
-            </span>
+            <span className={css.label}>{secondCell.label}</span>
+            {/* 一个账号都没上报这一格的数（trae 没有 used）时显示 —，不加出一个假的 0 */}
+            <span className={css.summaryValue}>{amountParts(secondCell.value, unitText)}</span>
           </div>
           <div className={css.summaryCell}>
-            <span className={css.label}>{t('totalPool')}</span>
+            <span className={css.label}>{thirdCell.label}</span>
             {/*
              * 数字 + 单位**同格**，但**分两个 span**：
              *
@@ -540,9 +566,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
              *
              * ⚠️ **0 与缺失都不带单位**（与卡片同一条规则，见 `amountParts`）。
              */}
-            <span className={css.summaryValue}>
-              {amountParts(totals.sizeCount > 0 ? totals.size : null, unitText)}
-            </span>
+            <span className={css.summaryValue}>{amountParts(thirdCell.value, unitText)}</span>
           </div>
         </div>
       )}
@@ -696,6 +720,21 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
         <div className={css.quotaNote}>{t(QUOTA_NOTICE_KEYS[meta.quotaNotice])}</div>
       )}
 
+      {/* 官方每日积分入口：只打开官方网页；发起领取与验证码仍需用户在官方端手动完成。 */}
+      {meta.dailyCreditsUrl !== undefined && meta.dailyCreditsUrl !== '' && (
+        <div className={css.quotaAction}>
+          <a
+            className={css.link}
+            href={meta.dailyCreditsUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={t('claimDailyOfficialHint')}
+          >
+            {t('claimDailyOfficial')}
+          </a>
+        </div>
+      )}
+
       {/*
        * 空渠道的说明。
        *
@@ -786,7 +825,11 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
       </div>
 
       {accountsResource.error !== undefined && (
-        <div className={css.failed}>{t('loadFailedWith', { reason: accountsResource.error })}</div>
+        <div className={css.failed}>
+          {accountsResource.error === 'cpa-unavailable'
+            ? t('cannotConnect')
+            : t('loadFailedWith', { reason: accountsResource.error })}
+        </div>
       )}
 
       {/*

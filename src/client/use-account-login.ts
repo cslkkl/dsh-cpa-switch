@@ -94,11 +94,13 @@ export function useAccountLogin(options: UseAccountLoginOptions): AccountLogin {
    * 「读完再排下一次」只有一处实现（见 `use-resource.ts`）。轮询的每一次都
    * 绕过缓存，否则读到的永远是上一轮那份、状态永远不变。
    *
-   * key 带 `state`：这是**一次会话**的进度，不是可复用的资源。
+   * key 带 `state`：这是**一次会话**的进度，不是可复用的资源。路径另带 `plugin`：
+   * 自定义 OAuth 流程的状态接口按渠道不同，不能只靠宿主内存里的 state 登记
+   * （任何设置写入都会重建插件实例）。
    */
   const probe = useResource<{ readonly status: string }>({
     key: cacheKeys.auth(authState ?? ''),
-    path: paths.authStatus(authState ?? ''),
+    path: paths.authStatus(authState ?? '', plugin),
     select: (result) => ({ status: String(result.status ?? 'unknown') }),
     pollMs: authState === undefined ? undefined : POLL_MS,
   })
@@ -158,11 +160,11 @@ export function useAccountLogin(options: UseAccountLoginOptions): AccountLogin {
   const close = useCallback((): void => {
     setLogin((current) => {
       if (current !== null && 'state' in current && typeof current.state === 'string') {
-        void authCancel(current.state)
+        void authCancel(current.state, plugin)
       }
       return null
     })
-  }, [])
+  }, [plugin])
 
   return { login, open, start, close }
 }

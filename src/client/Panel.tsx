@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Button, Pill, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { cacheKeys } from './cache-keys.ts'
-import { paths, runPluginUpdate, runSetup, startCpa } from './endpoints.ts'
+import { paths, runChannelPluginsUpdate, runSetup, startCpa } from './endpoints.ts'
 import { prefetch } from './read-cache.ts'
 import { PluginPanel } from './PluginPanel.tsx'
 import { progressLine } from './progress-text.ts'
@@ -16,10 +16,14 @@ import type { PluginMeta } from './PluginPanel.tsx'
 import { RoutingSection } from './RoutingSection.tsx'
 import { SidebarPref } from './SidebarPref.tsx'
 import { SkeletonPanel } from './Skeleton.tsx'
-import { statusView } from './status-text.ts'
+import { connectionUnavailableOf, statusView } from './status-text.ts'
 import type { StatusInput, StatusView } from './status-text.ts'
-import { updateResultLine, updateView } from './update-text.ts'
-import type { PluginUpdateInfo } from './update-text.ts'
+import {
+  channelUpdatesResultLine,
+  channelUpdatesView,
+  type ChannelPluginsUpdateInfo,
+  type ChannelPluginsUpdateOutcome,
+} from './channel-update-text.ts'
 import { useResource } from './use-resource.ts'
 import type { Translate } from './locales.ts'
 import css from './panel.module.css'
@@ -72,15 +76,11 @@ type PluginUpdateAction =
   | { readonly phase: 'working' }
   | {
       readonly phase: 'done'
-      readonly tag: string
       readonly stopped: boolean
-      /**
-       * 装的是离线归档（上游不可达）→ 那一行话要说明「不是新版」。
-       * 见宿主 `setup/install.ts` 的 `offline`。
-       */
-      readonly offline: boolean
+      readonly updated: readonly { readonly label?: unknown; readonly tag?: unknown }[]
+      readonly failed: readonly { readonly label?: unknown; readonly error?: unknown }[]
     }
-  | { readonly phase: 'error' }
+  | { readonly phase: 'error'; readonly error: string }
   | null
 
 /** `Panel` 的入参。 */
@@ -119,6 +119,15 @@ export function Panel(props: PanelProps): ReactNode {
     path: paths.status,
     select: (result) => result as StatusInfo,
   })
+  const status = statusResource.data
+  /**
+   * CPA 明确不可达：数据区直接说「无法连接」，不挂骨架。
+   *
+   * 宿主 `/accounts` 会尝试拉起 CPA 并等满启动超时；若 CPA 因配置错误起不来，
+   * 卡片骨架会一直停在页面上。顶部状态条已经把「未运行 / 为什么起不来」说清了，
+   * 下面再摆一片 shimmer 只会让人以为还在读（2026-12-29 用户反馈）。
+   */
+  const cpaUnavailable = connectionUnavailableOf(status, statusResource.error)
 
   /** 宿主 `GET /setup`。 */
   const setupResource = useResource<SetupInfo>({
@@ -162,62 +171,67 @@ export function Panel(props: PanelProps): ReactNode {
   }, [setupResource])
 
   /**
-   * 渠道插件的版本查询。
+   * 各渠道插件（WorkBuddy / Trae / Loomy / MiniMax）的上游版本查询。
    *
-   * ⚠️ **不轮询**：它每次都要打一次 GitHub API（未认证限流 60 次/小时）。
+   * ⚠️ **不轮询**：它最多要打三个 GitHub API（未认证限流 60 次/小时）。
+   * 宿主先从 CPA 的插件管理接口读已装版本，CPA 没跑时会直接报错、不查 GitHub。
    * 只在面板挂载时读一次，用户点「重新检测」才再读。
    */
-  const updateResource = useResource<PluginUpdateInfo>({
-    key: cacheKeys.pluginUpdate('plugins'),
-    path: paths.pluginsUpdate('plugins'),
-    select: (result) => result as PluginUpdateInfo,
+  const updateResource = useResource<ChannelPluginsUpdateInfo>({
+    key: cacheKeys.pluginUpdate('channels'),
+    path: paths.channelPluginsUpdate,
+    select: (result) => result as ChannelPluginsUpdateInfo,
   })
   const [updateAction, setUpdateAction] = useState<PluginUpdateAction>(null)
 
-  const update = updateView(updateResource.data, t)
-  const updateResult = updateResultLine(
+  const update = channelUpdatesView(updateResource.data, t)
+  const updateOutcome: ChannelPluginsUpdateOutcome | null =
     updateAction?.phase === 'done'
       ? {
           ok: true,
           stopped: updateAction.stopped,
-          offline: updateAction.offline,
-          tag: updateAction.tag,
+          updated: updateAction.updated,
+          failed: updateAction.failed,
         }
       : updateAction?.phase === 'error'
-        ? { ok: false }
-        : null,
-    t,
-  )
+        ? { ok: false, error: updateAction.error }
+        : null
+  const updateResult = channelUpdatesResultLine(updateOutcome, t)
 
   /**
-   * 更新渠道插件：宿主先停 CPA，再覆盖替换。
+   * 更新渠道插件：宿主先停 CPA，再只替换有更新的那几个 DLL（不清空其它渠道）。
    *
    * ⚠️ 期间轮询 **`/setup`**（不是这条）：长活（约 17 MB）的进度挂在
    * `SetupSession` 上，宿主两条路共用同一把运行态锁与同一份 progress。
    */
   const updatePlugins = useCallback(async (): Promise<void> => {
     setUpdateAction({ phase: 'working' })
-    const result = await runPluginUpdate('plugins')
+    const result = await runChannelPluginsUpdate()
     const data = result as {
-      tag?: unknown
       stopped?: unknown
-      offline?: unknown
+      updated?: unknown
+      failed?: unknown
       error?: unknown
     }
     setUpdateAction(
       result.ok
         ? {
             phase: 'done',
-            tag: typeof data.tag === 'string' ? data.tag : '',
             stopped: data.stopped === true,
-            offline: data.offline === true,
+            updated: Array.isArray(data.updated)
+              ? (data.updated as readonly { label?: unknown; tag?: unknown }[])
+              : [],
+            failed: Array.isArray(data.failed)
+              ? (data.failed as readonly { label?: unknown; error?: unknown }[])
+              : [],
           }
-        : { phase: 'error' },
+        : { phase: 'error', error: typeof data.error === 'string' ? data.error : '' },
     )
     // F33：写成功后真去读一次，不拿 POST 的返回猜
-    await updateResource.reload({ force: true })
     await setupResource.reload({ force: true })
     await statusResource.reload({ force: true })
+    // CPA 被停掉时它已不在跑，版本查询会在「启动」后重读（见 start）。
+    if (result.ok && data.stopped !== true) await updateResource.reload({ force: true })
   }, [updateResource, setupResource, statusResource])
 
   /** 渠道清单。它是**静态**的（四条渠道写死在 `channels/registry.ts`）。 */
@@ -270,13 +284,18 @@ export function Panel(props: PanelProps): ReactNode {
    * 依赖 `pluginsResource.data` 而不是 `plugins`（后者每帧新数组）。
    */
   useEffect(() => {
+    /**
+     * CPA 没在跑时**不要预取账号**：每条 `/accounts` 都会让宿主再试一次拉起
+     * CPA 并等启动超时；四个渠道就是四次无谓的等待与启动日志。
+     */
+    if (status?.running !== true) return
     const list = pluginsResource.data
     if (list === undefined) return
     for (const channel of list) {
       if (channel.external === true) continue
       prefetch('accounts:' + channel.id, paths.accounts(channel.id))
     }
-  }, [pluginsResource.data])
+  }, [pluginsResource.data, status?.running])
 
   /**
    * 渠道清单到位后校正默认页签。
@@ -295,6 +314,8 @@ export function Panel(props: PanelProps): ReactNode {
   const start = async (): Promise<void> => {
     await startCpa()
     await statusResource.reload({ force: true })
+    // 按渠道的插件版本检查依赖 CPA 元数据；CPA 起来后自动重查一次。
+    await updateResource.reload({ force: true })
   }
 
   /**
@@ -311,7 +332,6 @@ export function Panel(props: PanelProps): ReactNode {
     ])
   }, [statusResource, setupResource, updateResource])
 
-  const status = statusResource.data
   /**
    * 状态条该怎么画 —— 圆点语义、主句、要不要挂提示块，全在 `status-text.ts`
    * 里判（那边不含 JSX，所以 Node 侧测得到）。
@@ -341,10 +361,10 @@ export function Panel(props: PanelProps): ReactNode {
     [plugins],
   )
 
-  /** 渠道页签按「一行 4 个」分行；多的排到下一行（10 个 → 4 / 4 / 2）。 */
+  /** 渠道页签按「一行 5 个」分行（当前五个托管渠道恰好一行）；再多再换行。 */
   const channelRows = useMemo(() => {
     const rows: (typeof channelOptions)[] = []
-    for (let i = 0; i < channelOptions.length; i += 4) rows.push(channelOptions.slice(i, i + 4))
+    for (let i = 0; i < channelOptions.length; i += 5) rows.push(channelOptions.slice(i, i + 5))
     return rows
   }, [channelOptions])
 
@@ -643,7 +663,18 @@ export function Panel(props: PanelProps): ReactNode {
          * `activeMeta === undefined`。合成一条既少一处重复，也不会让同一句文案
          * 分居两地、将来各改一半。
          */}
-        {activeMeta === undefined && <SkeletonPanel plugin={active} label={t('loading')} />}
+        {/*
+         * CPA 明确不可达：数据区只给一句「无法连接」。
+         *
+         * 不挂 `PluginPanel` 也不挂 `RoutingSection` —— 它们挂载即请求账号/路由，
+         * 而宿主那侧每条请求都会尝试拉起 CPA、等满启动超时；骨架因此永远等不到
+         * 内容。顶部状态条已经说明「未运行 / 配置错误」，下面直接说结果即可。
+         * `/status` 还在加载时（`cpaUnavailable === false`）保持原来的骨架流程。
+         */}
+        {cpaUnavailable && <div className={css.failed}>{t('cannotConnect')}</div>}
+        {!cpaUnavailable && activeMeta === undefined && (
+          <SkeletonPanel plugin={active} label={t('loading')} />
+        )}
 
         {/*
          * ⚠️ **这里刻意没有 `key={activeMeta.id}`。**
@@ -657,7 +688,8 @@ export function Panel(props: PanelProps): ReactNode {
          * 决策见
          * [`.agents/notes/2026-10-04-channel-switch-read-strategy.md`](../../.agents/notes/2026-10-04-channel-switch-read-strategy.md)。
          */}
-        {activeMeta !== undefined &&
+        {!cpaUnavailable &&
+          activeMeta !== undefined &&
           activeMeta.external === true &&
           activeMeta.consolePath !== undefined && (
             <div className={css.extConsole}>
@@ -677,7 +709,7 @@ export function Panel(props: PanelProps): ReactNode {
             </div>
           )}
 
-        {activeMeta !== undefined && activeMeta.external !== true && (
+        {!cpaUnavailable && activeMeta !== undefined && activeMeta.external !== true && (
           <PluginPanel
             plugin={activeMeta.id}
             meta={activeMeta}
@@ -692,7 +724,9 @@ export function Panel(props: PanelProps): ReactNode {
         )}
 
         {/* 路由区：跟随当前渠道（每个渠道有各自的账号池） */}
-        {activeMeta !== undefined && activeMeta.external !== true && <RoutingSection t={t} />}
+        {!cpaUnavailable && activeMeta !== undefined && activeMeta.external !== true && (
+          <RoutingSection t={t} />
+        )}
 
         {/*
          * 最底部：显示偏好（侧栏入口开关，2026-10-20）。

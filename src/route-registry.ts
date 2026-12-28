@@ -33,8 +33,9 @@ import type { CpaGateway } from './gateway.ts'
 import type { CpaRuntime } from './runtime.ts'
 import {
   CHANNEL_IDS,
+  CHANNEL_SPECS,
   PROVIDER_PREFIX,
-  channelIdOfProvider,
+  channelIdOfAuthFile,
   ROUTE_PREFIXES,
   channelLabel,
   channelOf,
@@ -43,7 +44,12 @@ import {
   providerLabelOf,
 } from './channels/registry.ts'
 import { aliasFor, buildAliasTable, stripChannelPrefixes, type AliasTable } from './model-alias.ts'
-import { capsOverrideOf, syncChannelCatalogCaps, syncCapsFromCatalog } from './caps-overrides.ts'
+import {
+  capsOverrideOf,
+  catalogCapsFromModels,
+  syncChannelCatalogCaps,
+  syncCapsFromCatalog,
+} from './caps-overrides.ts'
 import { capsOf, reasoningEffortsOf } from './model-caps.ts'
 import { patchModelAlias } from './setup/config.ts'
 import { readCachedRoutes, writeCachedRoutes } from './state.ts'
@@ -395,8 +401,13 @@ async function readChannelModels(deps: RouteRegistryDeps): Promise<ChannelModels
   if (!listFailed) {
     await Promise.all(
       files.map(async (file) => {
-        /** auth-files 的 provider 名可能是别名（freehub→free-model-hub、cpa-freetier-plugin→freetier-plugin）。 */
-        const provider = channelIdOfProvider(file?.provider)
+        /**
+         * auth-files 的 provider 名可能是别名（minimax→minimax-oauth）；聚合插件
+         * （freetier）的 provider 认不出具体厂商（实测小浣熊账号是 `freehub`），
+         * 归属走渠道自己的 authFileFilter —— 否则 freetier 里其它厂商的凭据会被
+         * 算到小浣熊名下，或小浣熊凭据被整条漏掉。
+         */
+        const provider = channelIdOfAuthFile(file)
         if (provider === undefined) return
         /**
          * **只收「托管渠道 + 能用的号」的供给面**（2026-10-07）。
@@ -1792,32 +1803,55 @@ export function attachRouteRegistry(
   }
 
   /**
-   * 可选目录补齐（非阻塞）：只查当前 ready snapshot 里实际有供给的两个新渠道。
+   * 可选目录补齐（非阻塞）：只查当前 ready snapshot 里实际有供给的渠道。
    *
-   * - `free-model-hub` / `freetier-plugin` 都不在 snapshot → 一个请求都不发；
+   * - 声明了 `modelCapsPath` 的托管渠道（如小浣熊用 freetier 的 `/models` 取
+   *   `context_length`）与历史两个可选渠道目录；都不在 snapshot → 一个请求都不发；
    * - 同一时刻只跑一条同步链；期间又有刷新需要补，合并成下一轮 targets；
    * - 同步 changed>0 才 `refresh('caps-sync')`，下一轮用上新 caps；之后重复同步返回 0，
    *   不会自激成刷新循环。`caps-sync` 不在 `RETRYABLE_TRIGGERS`，不会顺手排重读链。
    */
-  type CatalogCapsTargets = { freeModelHub: boolean; freetierPlugin: boolean }
+  type CatalogCapsTargets = {
+    freeModelHub: boolean
+    freetierPlugin: boolean
+    managed: string[]
+  }
   let capsSyncRunning = false
-  const capsSyncTargets: CatalogCapsTargets = { freeModelHub: false, freetierPlugin: false }
+  const capsSyncTargets: CatalogCapsTargets = {
+    freeModelHub: false,
+    freetierPlugin: false,
+    managed: [],
+  }
   const queueCatalogCapsSync = (snapshot: ReadySnapshot): void => {
     const has = (channel: string): boolean =>
       Object.prototype.hasOwnProperty.call(snapshot.channels, channel)
     const wantsFreeModelHub = has('free-model-hub')
     const wantsFreetierPlugin = has('freetier-plugin')
-    if (!wantsFreeModelHub && !wantsFreetierPlugin) return
+    const wantsManaged = CHANNEL_SPECS.filter(
+      (spec) => spec.modelCapsPath !== undefined && has(spec.id),
+    ).map((spec) => spec.id)
+    if (!wantsFreeModelHub && !wantsFreetierPlugin && wantsManaged.length === 0) return
     capsSyncTargets.freeModelHub ||= wantsFreeModelHub
     capsSyncTargets.freetierPlugin ||= wantsFreetierPlugin
+    for (const channel of wantsManaged) {
+      if (!capsSyncTargets.managed.includes(channel)) capsSyncTargets.managed.push(channel)
+    }
     if (capsSyncRunning) return
     capsSyncRunning = true
     void (async () => {
       try {
-        while (capsSyncTargets.freeModelHub || capsSyncTargets.freetierPlugin) {
-          const targets: CatalogCapsTargets = { ...capsSyncTargets }
+        while (
+          capsSyncTargets.freeModelHub ||
+          capsSyncTargets.freetierPlugin ||
+          capsSyncTargets.managed.length > 0
+        ) {
+          const targets: CatalogCapsTargets = {
+            ...capsSyncTargets,
+            managed: [...capsSyncTargets.managed],
+          }
           capsSyncTargets.freeModelHub = false
           capsSyncTargets.freetierPlugin = false
+          capsSyncTargets.managed = []
           const filled = await syncPluginCatalogCaps(deps, targets)
           if (filled > 0) {
             deps.logger?.info?.(
@@ -2400,7 +2434,11 @@ export function attachRouteRegistry(
  */
 async function syncPluginCatalogCaps(
   deps: RouteRegistryDeps,
-  targets: { readonly freeModelHub: boolean; readonly freetierPlugin: boolean },
+  targets: {
+    readonly freeModelHub: boolean
+    readonly freetierPlugin: boolean
+    readonly managed: readonly string[]
+  },
 ): Promise<number> {
   let changed = 0
   if (targets.freeModelHub) {
@@ -2451,6 +2489,23 @@ async function syncPluginCatalogCaps(
         })
       }
       changed += syncChannelCatalogCaps('freetier-plugin', entries)
+    } catch {
+      /* ignore */
+    }
+  }
+  for (const channel of targets.managed) {
+    const spec = channelOf(channel)
+    const path = spec?.modelCapsPath
+    if (spec === undefined || path === undefined) continue
+    try {
+      const payload = (await deps.gateway.fetch(path)) as {
+        models?: Record<string, unknown>[]
+      }
+      const entries = catalogCapsFromModels(
+        Array.isArray(payload?.models) ? payload.models : [],
+        spec.modelCapsFilter,
+      )
+      changed += syncChannelCatalogCaps(channel, entries)
     } catch {
       /* ignore */
     }

@@ -179,7 +179,47 @@ describe('sumCredits', () => {
       usedCount: 2,
       size: 300,
       sizeCount: 2,
+      permanent: 0,
+      permanentCount: 0,
+      daily: 0,
+      dailyCount: 0,
     })
+  })
+
+  /**
+   * Loomy 的真实形状：上游把额度拆成**永久池 + 每日池**，且**不给** used / size。
+   *
+   * 汇总格据此换显示（`PluginPanel` 的 `pools` 判定）—— 这里钉住两个池各自累加，
+   * 以及「多号求和」这件事（面板顶部是渠道合计，不是单号）。
+   */
+  it('双池渠道：永久 / 每日各自累加并计数', () => {
+    const total = sumCredits([
+      { credits: { remain: 10000, permanent: 5000, daily: 5000 } },
+      { credits: { remain: 9956, permanent: 5000, daily: 4956 } },
+    ])
+    expect(total.remain).toBe(19956)
+    expect(total.permanent).toBe(10000)
+    expect(total.permanentCount).toBe(2)
+    expect(total.daily).toBe(9956)
+    expect(total.dailyCount).toBe(2)
+    // 上游没给的格子仍是 0 计数 —— 界面走「已用 / 额度池」那一支时不会编出假数
+    expect(total.usedCount).toBe(0)
+    expect(total.sizeCount).toBe(0)
+  })
+
+  it('⚠️ 只给了一半池（缺 daily）时计数不齐，界面不换格（不画一格有一格 —）', () => {
+    const total = sumCredits([{ credits: { remain: 100, permanent: 100 } }])
+    expect(total.permanentCount).toBe(1)
+    expect(total.dailyCount).toBe(0)
+    expect(total.permanentCount > 0 && total.dailyCount > 0).toBe(false)
+  })
+
+  it('池值非有限数时不参与累加', () => {
+    const total = sumCredits([
+      { credits: { remain: 5, permanent: Number.NaN, daily: Number.POSITIVE_INFINITY } },
+    ])
+    expect(total.permanentCount).toBe(0)
+    expect(total.dailyCount).toBe(0)
   })
 
   /**
@@ -232,6 +272,10 @@ describe('sumCredits', () => {
       usedCount: 0,
       size: 0,
       sizeCount: 0,
+      permanent: 0,
+      permanentCount: 0,
+      daily: 0,
+      dailyCount: 0,
     })
   })
 })

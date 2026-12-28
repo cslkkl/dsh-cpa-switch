@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { makeTranslate, zh } from '../src/client/locales.ts'
-import { statusView } from '../src/client/status-text.ts'
+import { connectionUnavailableOf, statusView } from '../src/client/status-text.ts'
 
 const t = makeTranslate((key) => zh[key])
 
@@ -124,5 +124,24 @@ describe('statusView 的启动失败原因', () => {
 
     expect(view.dot).toBe('done')
     expect(view.notice).toBeUndefined()
+  })
+})
+
+describe('connectionUnavailableOf', () => {
+  it('/status 还在加载时不抢答（照旧走骨架流程）', () => {
+    expect(connectionUnavailableOf(undefined, undefined)).toBe(false)
+  })
+
+  it('running !== true 直接按不可达处理', () => {
+    expect(connectionUnavailableOf({ running: false, port: 8317 }, undefined)).toBe(true)
+  })
+
+  it('/status 自己读失败时也按不可达处理', () => {
+    expect(connectionUnavailableOf(undefined, 'HTTP 500')).toBe(true)
+    expect(connectionUnavailableOf({ running: true, port: 8317 }, 'HTTP 500')).toBe(true)
+  })
+
+  it('running === true 且没有读错误时才进入账号面板', () => {
+    expect(connectionUnavailableOf({ running: true, port: 8317 }, undefined)).toBe(false)
   })
 })

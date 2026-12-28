@@ -53,9 +53,9 @@ describe('actionText', () => {
   })
 
   /** 「今日已签过」与「真签到」是不同的结论，原实现显示一样。 */
-  it('全都已签过 → 今日已签到', () => {
+  it('全都已签过 → 全部已签到', () => {
     const r = actionText(tzh, outcome({ total: 2, succeeded: 0, already: 2 }), 'credits')
-    expect(r.text).toBe('今日已签到')
+    expect(r.text).toBe('全部已签到')
   })
 
   it('部分失败 → 报成功数与失败数，并带明细', () => {

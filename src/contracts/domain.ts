@@ -145,6 +145,22 @@ export interface CreditEntry {
   readonly checkedIn?: boolean | undefined
   /** 签到奖励数额。trae 实测 100。⚠️ 上游注释明确它是**奖励**、不是钱包余额。 */
   readonly checkinCredits?: unknown
+  /**
+   * **永久池**余额（不会过期）。
+   *
+   * 只有把额度**拆成两个池**上报的渠道才有（实测 Loomy 的 `permanent`）；
+   * 其余渠道 `undefined` —— 汇总格因此按「有没有这两个数」分叉，不按渠道名分叉。
+   * ⚠️ 不许在这里替上游编 0。
+   */
+  readonly permanent?: number | undefined
+  /**
+   * **每日池**余额（当天有效、用不完不结转）。
+   *
+   * 同 {@link CreditEntry.permanent}：只有 Loomy 这类双池渠道才有。
+   * 与 `remain` 的关系由上游决定（Loomy 实测 `available = permanent + daily`），
+   * 本层**不做加法校验**，只搬运上游给的两个数。
+   */
+  readonly daily?: number | undefined
 }
 
 /** 解析后的签到状态。`undefined` 表示该渠道/该账号取不到可靠状态。 */
@@ -236,7 +252,7 @@ export interface ActionOutcome {
 }
 
 /** 免费池额度/限流说明的稳定 id；宿主与浏览器共用，文案按界面语言取。 */
-export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin'
+export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin' | 'raccoon'
 
 /** 不经过 CPA 标准 OAuth、由 DSH 原生弹窗承载的登录方式。 */
 export type NativeLoginKind = 'loomy'

@@ -22,6 +22,7 @@ import {
   configPathOf,
 } from '../channels/registry.ts'
 import { cacheKeys, type CpaGateway } from '../gateway.ts'
+import { autoCheckinValueOf } from '../channels/spec.ts'
 import { messageOf, type OpsResult, requireReady, requireRunning } from './result.ts'
 
 /** 调度域的依赖。 */
@@ -62,10 +63,10 @@ export function createSchedulingOps(deps: SchedulingDeps): SchedulingOps {
       const refusal = await requireRunning(deps.gateway)
       if (refusal !== undefined) return refusal
       try {
-        // ⚠️ 从 '/accounts' 顶层读，不是 '/config' —— 详见 channels/spec.ts 的注释
+        // ⚠️ 读哪条路径、字段/嵌套字段、默认值由 AutoCheckinPath 决定 —— 见 channels/spec.ts
         const accountsData = (await deps.gateway.fetch(paths.readFrom)) as
           Record<string, unknown> | undefined
-        return { ok: true as const, enabled: accountsData?.[paths.field] === true }
+        return { ok: true as const, enabled: autoCheckinValueOf(paths, accountsData) === true }
       } catch (error) {
         return { ok: false as const, error: messageOf(error) }
       }
@@ -92,7 +93,7 @@ export function createSchedulingOps(deps: SchedulingDeps): SchedulingOps {
       const after = (await deps.gateway.fetch(paths.readFrom).catch(() => undefined)) as
         Record<string, unknown> | undefined
       deps.gateway.invalidateChannel(plugin)
-      return { ok: true, enabled: after?.[paths.field] === true }
+      return { ok: true, enabled: autoCheckinValueOf(paths, after) === true }
     } catch (error) {
       return { ok: false, error: messageOf(error) }
     }

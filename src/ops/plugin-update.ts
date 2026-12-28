@@ -13,18 +13,28 @@
  * `runtime` —— `setup/` 层不许依赖它（见 [setup/AGENTS.md](../setup/AGENTS.md)）。
  * 于是「停 → 换文件 → 报告」这条序列落在本层：它同时看得见 `runtime` 与 `setup`。
  *
- * ⚠️ **本域不走 `requireReady` / `requireRunning`**（[result.ts](result.ts) 的惯例）：
- * 那两条前置的作用是「确保 CPA 在跑」，而本域**一个 CPA API 都不调** ——
- * 查版本打的是 GitHub，换文件要求 CPA 正好**停着**。照搬前置会把语义反过来。
- * 这也是唯一一条这样的域，理由写在这里，免得后来者以为是漏了。
+ * ⚠️ 旧合集包的 `check/update` 不走 `requireReady` / `requireRunning`：查版本打的是
+ * GitHub，换文件要求 CPA 正好**停着**。按渠道的单插件检查/更新则需要先读 CPA 的
+ * `/v0/management/plugins` 拿已装版本（`checkChannels`），这一步**只读**、不起 CPA。
  *
  * @module dsh-cpa-switch/ops/plugin-update
  */
 
 import type { LoggerLike } from '../credentials.ts'
+import type { CpaGateway } from '../gateway.ts'
+import { channelLabel } from '../channels/registry.ts'
+import { CHANNEL_PLUGIN_UPDATE_SOURCES } from '../channel-plugin-updates.ts'
+import type { ChannelPluginUpdateSource } from '../channel-plugin-updates.ts'
 import type { CpaRuntime } from '../runtime.ts'
-import { SOURCES, SOURCE_KEYS, findAsset, readOfflineArchive } from '../setup/index.ts'
-import type { InstallDeps, SetupSession, SourceKey } from '../setup/index.ts'
+import {
+  SOURCES,
+  SOURCE_KEYS,
+  findAsset,
+  installChannelPlugin,
+  patchPluginEnabled,
+  readOfflineArchive,
+} from '../setup/index.ts'
+import type { Asset, InstallDeps, SetupSession, SourceKey } from '../setup/index.ts'
 import { readInstalled } from '../state.ts'
 import { messageOf, type OpsFailure, type OpsResult, type OpsSuccess } from './result.ts'
 
@@ -40,6 +50,8 @@ const DEFAULT_KEY: SourceKey = 'plugins'
 export interface PluginUpdateDeps {
   readonly runtime: CpaRuntime
   readonly setup: SetupSession
+  /** 按渠道更新时读 CPA 插件清单（拿已装版本）；旧合集包的两条路不碰它。 */
+  readonly gateway?: CpaGateway | undefined
   readonly logger?: LoggerLike | undefined
   /** 安装用的注入点（测试用假实现；生产不传）。 */
   readonly install?: InstallDeps | undefined
@@ -69,12 +81,68 @@ export type PluginUpdateCheckFailure = OpsFailure & {
   readonly offline?: { readonly tag: string }
 }
 
+/** 一个渠道插件的更新检查结果。 */
+export interface ChannelPluginUpdateEntry {
+  readonly channel: string
+  readonly label: string
+  readonly pluginId: string
+  /** CPA 报的已装版本；null = CPA 插件清单里没有这个插件。 */
+  readonly installed: string | null
+  /** 上游最新 tag（不可用 / 查询失败时没有）。 */
+  readonly latest?: string
+  /** 只在已装版本和上游都已知时有：`false` = 已是最新。 */
+  readonly hasUpdate?: boolean
+  /** 没有可用上游更新源（当前只有 Trae 的旧合集仓库失效）。 */
+  readonly unavailable?: true
+  /** 该渠道查询上游失败；其它渠道照常。 */
+  readonly error?: string
+}
+
+/** 按渠道检查上游更新的结果。 */
+export type ChannelPluginsCheckResult =
+  | {
+      readonly ok: true
+      readonly entries: readonly ChannelPluginUpdateEntry[]
+      readonly checkedAt: string
+    }
+  | OpsFailure
+
+/** 更新成功的一个渠道插件。 */
+export interface ChannelPluginUpdateDone {
+  readonly channel: string
+  readonly label: string
+  readonly pluginId: string
+  readonly tag: string
+}
+
+/** 更新失败的一个渠道插件。 */
+export interface ChannelPluginUpdateFailed {
+  readonly channel: string
+  readonly label: string
+  readonly pluginId: string
+  readonly error: string
+}
+
+/** 按渠道更新插件的结果。 */
+export type ChannelPluginsUpdateOutcome =
+  | {
+      readonly ok: true
+      readonly stopped: boolean
+      readonly updated: readonly ChannelPluginUpdateDone[]
+      readonly failed: readonly ChannelPluginUpdateFailed[]
+    }
+  | OpsFailure
+
 /** 更新域的对外方法。 */
 export interface PluginUpdateOps {
   /** 查「已装的 tag」与「上游最新的 tag」。`key` 为空时按 {@link DEFAULT_KEY}。 */
   check(key: string): Promise<PluginUpdateCheckResult>
   /** 更新：停 CPA → 覆盖替换 → 报告。 */
   update(key: string): Promise<OpsResult>
+  /** 按渠道查四个主插件（WorkBuddy / Trae / Loomy / MiniMax）的上游更新。 */
+  checkChannels(): Promise<ChannelPluginsCheckResult>
+  /** 按渠道更新：只装当前有更新的插件；`channels` 可限定范围（空 = 全部）。 */
+  updateChannels(channels?: unknown): Promise<ChannelPluginsUpdateOutcome>
 }
 
 /** 把路由传来的字符串收窄成来源类别；不认识时 `undefined`。 */
@@ -87,6 +155,17 @@ function asSourceKey(value: string): SourceKey | undefined {
 function resolveKey(raw: string): SourceKey | undefined {
   const trimmed = raw.trim()
   return trimmed === '' ? DEFAULT_KEY : asSourceKey(trimmed)
+}
+
+/** 上游 tag 带 `v`，CPA metadata.version 不带；比较前统一去掉前缀 `v`。 */
+function normalizedVersion(value: string): string {
+  return value.trim().replace(/^v/iu, '')
+}
+
+interface EvaluatedChannels {
+  readonly ok: true
+  readonly entries: readonly ChannelPluginUpdateEntry[]
+  readonly assets: ReadonlyMap<string, Asset>
 }
 
 /** 组装更新域。 */
@@ -219,5 +298,222 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
     }
   }
 
-  return { check, update }
+  /** 读 CPA `/v0/management/plugins`，拿插件 id → metadata.version。 */
+  async function readInstalledPluginVersions(): Promise<
+    { readonly ok: true; readonly versions: ReadonlyMap<string, string> } | OpsFailure
+  > {
+    if (deps.gateway === undefined) {
+      return {
+        ok: false,
+        reason: 'gateway-unavailable',
+        error: 'CPA 网关不可用，无法读取已装插件版本',
+      }
+    }
+    try {
+      const payload = (await deps.gateway.fetch('/v0/management/plugins')) as
+        { plugins?: { id?: unknown; metadata?: { version?: unknown } }[] } | undefined
+      const versions = new Map<string, string>()
+      for (const plugin of payload?.plugins ?? []) {
+        const id = typeof plugin?.id === 'string' ? plugin.id : ''
+        const version = typeof plugin?.metadata?.version === 'string' ? plugin.metadata.version : ''
+        if (id !== '' && version !== '') versions.set(id, version)
+      }
+      return { ok: true, versions }
+    } catch (error) {
+      return {
+        ok: false,
+        reason: 'plugin-list-failed',
+        error: `读取 CPA 插件版本失败（CPA 未运行？）：${messageOf(error)}`,
+      }
+    }
+  }
+
+  /**
+   * 逐渠道查上游。内部同时返回已查到的资产，更新时直接复用、不再打一遍 GitHub。
+   *
+   * 一个渠道查询失败不拖垮其它渠道：失败只写在自己的 entry.error 上。
+   * Trae 的 `unavailable` 不查询上游，也不算失败。
+   */
+  /**
+   * 上游 release 查询缓存：5 分钟内不重复打 GitHub（未认证 60 次/小时；
+   * 面板挂载、重试、启动 CPA 后的自动重读都可能连续触发）。
+   * 只缓存**成功**的查询；失败不缓存，用户点「重试」还能立即再试。
+   */
+  const RELEASE_CACHE_TTL_MS = 5 * 60_000
+  const releaseCache = new Map<string, { readonly asset: Asset; readonly at: number }>()
+
+  async function evaluateChannels(): Promise<EvaluatedChannels | OpsFailure> {
+    const installed = await readInstalledPluginVersions()
+    if (installed.ok !== true) return installed
+    const query = deps.install?.findAsset ?? findAsset
+    const entries: ChannelPluginUpdateEntry[] = []
+    const assets = new Map<string, Asset>()
+
+    for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+      const label = channelLabel(source.channel)
+      const version = installed.versions.get(source.pluginId) ?? null
+      if (source.unavailable === true) {
+        entries.push({
+          channel: source.channel,
+          label,
+          pluginId: source.pluginId,
+          installed: version,
+          unavailable: true,
+        })
+        continue
+      }
+      try {
+        const cached = releaseCache.get(source.channel)
+        let asset: Asset
+        if (cached !== undefined && Date.now() - cached.at < RELEASE_CACHE_TTL_MS) {
+          asset = cached.asset
+        } else {
+          asset = await query(source)
+          releaseCache.set(source.channel, { asset, at: Date.now() })
+        }
+        const latest = asset.tag
+        const hasUpdate =
+          version === null ? undefined : normalizedVersion(version) !== normalizedVersion(latest)
+        entries.push({
+          channel: source.channel,
+          label,
+          pluginId: source.pluginId,
+          installed: version,
+          latest,
+          ...(hasUpdate === undefined ? {} : { hasUpdate }),
+        })
+        assets.set(source.channel, asset)
+      } catch (error) {
+        entries.push({
+          channel: source.channel,
+          label,
+          pluginId: source.pluginId,
+          installed: version,
+          error: messageOf(error),
+        })
+      }
+    }
+    return { ok: true, entries, assets }
+  }
+
+  async function checkChannels(): Promise<ChannelPluginsCheckResult> {
+    const evaluated = await evaluateChannels()
+    if (evaluated.ok !== true) return evaluated
+    return {
+      ok: true,
+      entries: evaluated.entries,
+      checkedAt: new Date().toISOString(),
+    }
+  }
+
+  /**
+   * 按渠道更新：先读已装版本并确认哪些插件有更新，再一次性停 CPA，逐个替换 DLL。
+   * 更新完**不自动启动 CPA**（与旧更新路径同一口径）；界面会把 `stopped` 说出来，
+   * 用户点「启动」后 `updateChannels` 才能从 CPA 元数据读到新版本。
+   */
+  async function updateChannels(rawChannels?: unknown): Promise<ChannelPluginsUpdateOutcome> {
+    let wanted: ReadonlySet<string> | undefined
+    if (rawChannels !== undefined) {
+      if (!Array.isArray(rawChannels) || rawChannels.some((item) => typeof item !== 'string')) {
+        return { ok: false, reason: 'bad-channels', error: '渠道列表必须是字符串数组' }
+      }
+      const known = new Set(CHANNEL_PLUGIN_UPDATE_SOURCES.map((source) => source.channel))
+      const picked = rawChannels as string[]
+      for (const channel of picked) {
+        if (!known.has(channel)) {
+          return { ok: false, reason: 'unknown-channel', error: `不认识的渠道：${channel}` }
+        }
+      }
+      wanted = new Set(picked)
+    }
+
+    const evaluated = await evaluateChannels()
+    if (evaluated.ok !== true) return evaluated
+    const relevant = evaluated.entries.filter(
+      (entry) => wanted === undefined || wanted.has(entry.channel),
+    )
+    const targets = relevant.filter(
+      (entry) => typeof entry.latest === 'string' && entry.hasUpdate !== false,
+    )
+    const failedChecks = relevant.filter((entry) => entry.error !== undefined)
+    if (targets.length === 0) {
+      if (failedChecks.length > 0) {
+        return {
+          ok: false,
+          reason: 'check-failed',
+          error: `查不到上游版本：${failedChecks
+            .map((entry) => `${entry.label}（${entry.error ?? ''}）`)
+            .join('；')}`,
+        }
+      }
+      return { ok: true, stopped: false, updated: [], failed: [] }
+    }
+
+    const status = await deps.runtime.status()
+    if (status.foreign) {
+      return {
+        ok: false,
+        reason: 'foreign-instance',
+        error: '端口上的 CPA 不是本插件启动的（外部实例），不能停它来换文件',
+      }
+    }
+
+    let stopped = false
+    if (status.running) {
+      const stop = await deps.runtime.stop()
+      if (!stop.stopped) {
+        return {
+          ok: false,
+          reason: stop.reason ?? 'stop-failed',
+          error: '停不掉正在运行的 CPA —— 文件被占用时改不了名',
+        }
+      }
+      stopped = true
+    }
+
+    const updated: ChannelPluginUpdateDone[] = []
+    const failed: ChannelPluginUpdateFailed[] = []
+    for (const target of targets) {
+      const source = CHANNEL_PLUGIN_UPDATE_SOURCES.find(
+        (item) => item.channel === target.channel,
+      ) as ChannelPluginUpdateSource
+      const asset = evaluated.assets.get(target.channel)
+      const outcome = await installChannelPlugin(source, {
+        ...(deps.install ?? {}),
+        ...(asset === undefined ? {} : { asset }),
+      })
+      if (outcome.ok) {
+        /**
+         * 新装插件（尤其从小浣熊开始接入的 `freetier`）在已有 config.yaml 里可能
+         * 没有 `plugins.configs.<id>`；CPA 对未列出的插件默认 `enabled: false`。
+         * 此时 CPA 已被停掉，补写是安全的；已有块（含用户显式禁用）一字节不动。
+         */
+        patchPluginEnabled(target.pluginId)
+        updated.push({
+          channel: target.channel,
+          label: target.label,
+          pluginId: target.pluginId,
+          tag: outcome.tag ?? '',
+        })
+      } else {
+        failed.push({
+          channel: target.channel,
+          label: target.label,
+          pluginId: target.pluginId,
+          error: outcome.error ?? 'unknown',
+        })
+      }
+    }
+    for (const entry of failedChecks) {
+      failed.push({
+        channel: entry.channel,
+        label: entry.label,
+        pluginId: entry.pluginId,
+        error: `查不到上游版本：${entry.error ?? ''}`,
+      })
+    }
+    return { ok: true, stopped, updated, failed }
+  }
+
+  return { check, update, checkChannels, updateChannels }
 }

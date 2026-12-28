@@ -8,7 +8,9 @@
  * @module dsh-cpa-switch/channels/loomy
  */
 
+import type { CreditEntry } from '../contracts/domain.ts'
 import type { ChannelSpec } from './spec.ts'
+import { numberOrUndefined } from './spec.ts'
 
 export const LOOMY = {
   id: 'loomy',
@@ -48,13 +50,24 @@ export const LOOMY = {
     status: raw.state,
   }),
   parseCredits: (payload) => {
-    const map = new Map<unknown, { remain: number; packages: []; fetchedAt?: unknown }>()
+    const map = new Map<unknown, CreditEntry>()
     const list = (payload as { accounts?: Record<string, unknown>[] } | undefined)?.accounts ?? []
     for (const a of list) {
+      /**
+       * 上游把额度拆成**永久池 + 每日池**两个数（`permanent` / `daily`），
+       * `available` 是两者之和。面板汇总格要分别显示这两个池，所以原样带出。
+       *
+       * ⚠️ 走 `numberOrUndefined`：`Number(null)` 是 0，那会把「上游没给」变成
+       * 「永久池剩 0」—— 汇总格就会显示一个假数（见 `channels/spec.ts` 的同名警告）。
+       */
+      const permanent = numberOrUndefined(a.permanent)
+      const daily = numberOrUndefined(a.daily)
       map.set(a.auth_index, {
         remain: Number(a.available ?? 0),
         packages: [],
         fetchedAt: a.points_at,
+        ...(permanent === undefined ? {} : { permanent }),
+        ...(daily === undefined ? {} : { daily }),
       })
     }
     return map

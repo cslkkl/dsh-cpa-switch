@@ -40,6 +40,7 @@ export const MINIMAXOAUTH = {
     readFrom: '/v0/management/plugins/cpa-minimax-oauth/config',
     write: '/v0/management/plugins/cpa-minimax-oauth/config',
     field: 'auto-checkin',
+    defaultEnabled: true,
   },
   parseAccountCredits: (payload) => {
     const groups = (payload as { groups?: { buckets?: { description?: unknown }[] }[] } | undefined)

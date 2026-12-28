@@ -29,6 +29,8 @@ export const paths = {
   /** 渠道插件查版本 / 更新（`GET` 查、`POST` 更新）。 */
   pluginsUpdate: (key: string): string =>
     '/api/v1/cpa/plugins-update?key=' + encodeURIComponent(key),
+  /** 按渠道检查 / 更新上游插件（各自独立的 GitHub 仓库）。 */
+  channelPluginsUpdate: '/api/v1/cpa/channel-plugins-update',
   /** CPA 运行状态。 */
   status: '/api/v1/cpa/status',
   /** 已装渠道清单（静态）。 */
@@ -102,8 +104,14 @@ export const paths = {
   auth: '/api/v1/cpa/auth',
   /** 起登录的完整路径。 */
   authStart: (plugin: string): string => '/api/v1/cpa/auth?plugin=' + encodeURIComponent(plugin),
-  /** 查登录进度的完整路径（`state` 是宿主发的那一串）。 */
-  authStatus: (state: string): string => '/api/v1/cpa/auth?state=' + encodeURIComponent(state),
+  /**
+   * 查登录进度的完整路径（`state` 是宿主发的那一串）。
+   *
+   * 带 `plugin`：自定义 OAuth 流程（如 freetier 的小浣熊）的状态接口按渠道不同，
+   * 宿主靠它认出该走哪条，**不依赖内存里登记过的 state**（设置写入会重建插件实例）。
+   */
+  authStatus: (state: string, plugin: string): string =>
+    '/api/v1/cpa/auth?state=' + encodeURIComponent(state) + '&plugin=' + encodeURIComponent(plugin),
 } as const
 
 /** 查环境准备状态。 */
@@ -131,6 +139,22 @@ export function runPluginUpdate(key: string): Promise<ApiResult> {
   return post(paths.pluginsUpdate(key), { key }).then((result) => {
     if (result.ok) {
       invalidateReads(cacheKeys.pluginUpdate(key))
+      invalidateReads(cacheKeys.status)
+    }
+    return result
+  })
+}
+
+/**
+ * 按渠道更新有更新的插件（WorkBuddy / Loomy / MiniMax；Trae 无上游源）。
+ *
+ * 宿主会先停 CPA，再只替换对应的 DLL。成功后作废「按渠道更新检查」的缓存
+ * 与 status（CPA 此刻可能已停）；CPA 未停时立刻重查版本。
+ */
+export function runChannelPluginsUpdate(): Promise<ApiResult> {
+  return post(paths.channelPluginsUpdate, {}).then((result) => {
+    if (result.ok) {
+      invalidateReads(cacheKeys.pluginUpdate('channels'))
       invalidateReads(cacheKeys.status)
     }
     return result
@@ -276,8 +300,8 @@ export function startAuth(plugin: string): Promise<ApiResult> {
 }
 
 /** 查登录进度。返回 `{ok, status}`，`status === 'wait'` 表示还没完成。 */
-export function authStatus(state: string): Promise<ApiResult> {
-  return api(paths.authStatus(state))
+export function authStatus(state: string, plugin: string): Promise<ApiResult> {
+  return api(paths.authStatus(state, plugin))
 }
 
 /** DSH 原生登录弹窗的动作（Loomy 等）；密钥与一次性凭据由宿主代管。 */
@@ -366,6 +390,6 @@ export function sidebarEntryOf(result: ApiResult): boolean | undefined {
  * `GET` / `HEAD` / `POST` 三档。注册一个 DELETE 会抛异常，并让宿主
  * **所有**路由注册失败（不只这一条）—— 曾因此让插件完全不可用。
  */
-export function authCancel(state: string): Promise<ApiResult> {
-  return post(paths.auth, { action: 'cancel', state })
+export function authCancel(state: string, plugin: string): Promise<ApiResult> {
+  return post(paths.auth, { action: 'cancel', state, plugin })
 }

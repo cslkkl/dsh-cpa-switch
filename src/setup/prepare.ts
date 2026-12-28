@@ -11,12 +11,14 @@
  */
 
 import { existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 
+import { CHANNEL_PLUGIN_UPDATE_SOURCES } from '../channel-plugin-updates.ts'
 import { SOURCE_KEYS, managedCpaDir, managedConfigPath, managedPluginsDir } from './paths.ts'
-import { inspect, listPluginIds } from './download.ts'
-import { installSource } from './install.ts'
+import { countDlls, inspect, listPluginIds } from './download.ts'
+import { installChannelPlugin, installSource } from './install.ts'
 import type { InstallDeps, SetupStep } from './install.ts'
-import { renderConfig, writeConfig } from './config.ts'
+import { patchPluginEnabled, renderConfig, writeConfig } from './config.ts'
 
 /** `prepare` 的入参。 */
 export interface PrepareInput {
@@ -67,6 +69,9 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 
   mkdirSync(managedCpaDir(), { recursive: true })
   const done: Record<string, unknown> = {}
+  const hadConfig = existsSync(managedConfigPath())
+  /** 本次准备之前就有的 DLL —— 已有的启用/停用决定不动，只给**新装**的补 enabled。 */
+  const preexistingIds = new Set(listPluginIds(managedPluginsDir()))
 
   /**
    * 顺序即依赖：渠道插件解压进 `cpa/plugins/`，先有目录再谈别的；
@@ -74,13 +79,26 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
    *
    * 失败时把 `phase` / `key` / `error` 原样带出，路由回给面板 ——
    * 「哪一步失败」是用户唯一能动手的依据，一句「准备失败」等于没说。
+   *
+   * ⚠️ **旧 `plugins` 合集包已 404**：记下它的失败但不当场返回，后面按渠道
+   * 逐个补装（见 {@link CHANNEL_PLUGIN_UPDATE_SOURCES}）。全新机器若没有离线
+   * 归档，旧来源必然失败 —— 直接返回等于首次安装永远起不来；按渠道装则至少
+   * 能装上所有仍有独立上游的渠道（工作台 / Loomy / MiniMax / freetier→小浣熊）。
+   * 若最后仍一个 DLL 都没有，才把这条失败作为原因报出。
    */
+  let legacyPluginsError: string | undefined
   for (const key of SOURCE_KEYS) {
     const outcome = await installSource(key, {
       ...(input.onStep === undefined ? {} : { onStep: input.onStep }),
       ...(input.install ?? {}),
     })
     if (!outcome.ok) {
+      if (key === 'plugins') {
+        legacyPluginsError = outcome.error ?? 'unknown'
+        done[key] = { failed: true, error: legacyPluginsError }
+        step('plugins-fallback', { error: legacyPluginsError })
+        continue
+      }
       return {
         ok: false,
         ...(outcome.phase === undefined ? {} : { phase: outcome.phase }),
@@ -95,6 +113,73 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   }
 
   /**
+   * 按渠道补齐缺失的插件（旧合集包没装的、或上游已独立发版的）。
+   *
+   * 只装**磁盘上没有**的 `<pluginId>.dll`；已有 DLL 一律不覆盖（默认不覆盖用户
+   * 已有安装）。没有可用上游的渠道（Trae 旧仓库已 404）跳过、不算失败。
+   */
+  let firstChannelError: { channel: string; error: string } | undefined
+  for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+    if (source.unavailable === true) {
+      done[source.channel] = { skipped: 'unavailable' }
+      continue
+    }
+    if (existsSync(join(managedPluginsDir(), `${source.pluginId}.dll`))) {
+      done[source.channel] = { reused: true }
+      continue
+    }
+    const outcome = await installChannelPlugin(source, {
+      ...(input.onStep === undefined ? {} : { onStep: input.onStep }),
+      ...(input.install ?? {}),
+    })
+    if (!outcome.ok) {
+      const error = outcome.error ?? 'unknown'
+      done[source.channel] = { failed: true, error }
+      firstChannelError ??= { channel: source.channel, error }
+      step('channel-failed', { channel: source.channel, error })
+      continue
+    }
+    done[source.channel] = {
+      name: outcome.name,
+      tag: outcome.tag,
+      verified: outcome.verified,
+    }
+  }
+
+  const dllCount = countDlls(managedPluginsDir())
+  if (dllCount === 0) {
+    const failure = firstChannelError ?? {
+      channel: 'plugins',
+      error: legacyPluginsError ?? '没有可安装的渠道插件',
+    }
+    return {
+      ok: false,
+      phase: 'plugins',
+      key: failure.channel,
+      error: failure.error,
+      downloaded: done,
+    }
+  }
+  if (legacyPluginsError !== undefined) {
+    /** 已经由按渠道安装补上，旧来源的失败不再是本次准备的结论。 */
+    done.plugins = { fallback: 'per-channel' }
+  }
+
+  /**
+   * 老机器补装新插件时，DLL 有了但已有 `config.yaml` 里的 `plugins.configs` 没有
+   * 这一项 —— CPA 对未列出的插件默认 `enabled: false`，表现为「装好了却 404」。
+   * 只给**本次新出现**的 DLL 补 enabled；原本就在磁盘上的插件（用户可能故意没启用）
+   * 一个字节不动。
+   */
+  if (hadConfig) {
+    const newlyPresent = listPluginIds(managedPluginsDir()).filter((id) => !preexistingIds.has(id))
+    for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+      if (source.unavailable === true) continue
+      if (newlyPresent.includes(source.pluginId)) patchPluginEnabled(source.pluginId)
+    }
+  }
+
+  /**
    * 写配置。
    *
    * 只在**文件不存在**时写 —— 用户手改过的配置不能被覆盖。
@@ -103,7 +188,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
    * 启用清单取**磁盘上实际存在的 dll**：插件在此之前已经解压就位，
    * 所以这是一份「装了什么就启用什么」的准确清单，也不需要维护。
    */
-  if (!existsSync(managedConfigPath())) {
+  if (!hadConfig) {
     step('config', {})
     const pluginIds = listPluginIds(managedPluginsDir()).filter((id) => !disabledChannels.has(id))
     writeConfig(
