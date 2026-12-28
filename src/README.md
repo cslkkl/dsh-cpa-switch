@@ -168,6 +168,11 @@
   - 导出：`CpaProcess`（类）/ `resolveExe` / `probePort` / `waitForPort` / `defaultExeCandidates` / `DEFAULT_PORT`
   - 类型：`ProcessDeps` / `ChildProcessLike` / `PortState` / `EnsureResult`
   - `CpaProcess` 只关自己启的进程；`resolveExe` 的优先级见架构
+  - ⚠️ **插件重载不杀 CPA**：`src/index.ts` 的 effect cleanup 不调用 `stopIfOwned()`；
+    子进程句柄经进程级 `SharedChildStore`（`Symbol.for` 键，跨 HMR 重新 import）被新实例
+    接管，`owned` 跨重载保持；只在宿主进程 `exit` 时 kill（显式 `runtime.stop()` 仍用于更新 dll）。
+    判据 `tests/process.test.ts`「跨插件重载接管 CPA」→
+    [决策记录](../.agents/notes/2026-12-28-cpa-survives-plugin-reload.md)
   - ⚠️ `isListening`（只读）与 `ensure`（可拉起）**语义不同**，别混用 ——
     调用方请走 [runtime.ts](runtime.ts) 的两个显式名字；`portState` 是第三个只读名字，
     它比 `isListening` 多回答「端口上的是不是自己人」
@@ -186,7 +191,7 @@
   - ⚠️ **归属只在 `manageLifecycle` 为真时才判「外部占用」**：关掉生命周期 =
     用户明说「CPA 我自己管」，那时端口上有别人的实例是预期内的，报警只是噪音
   - `ProcessDeps` 的 `probe` / `spawn` / `resolveExe` / `pollIntervalMs` / `probeTtlMs` /
-    `readStartupLog` / `pidAlive` 都**可选**，不传时生产行为逐字不变 ——
+    `readStartupLog` / `pidAlive` / `sharedChild` 都**可选**，不传时生产行为逐字不变 ——
     存在的理由是这些路径**只能确定性测**（判据在 `tests/process.test.ts`，毫秒级跑完）
   - 改后必测：清空代理变量、带 `-no-browser`、只关 owned、
     **超时后不重复 spawn / 死进程可重 spawn / 失败原因认得对 / 归属反映此刻**

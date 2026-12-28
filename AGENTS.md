@@ -175,6 +175,11 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
   provider 只能靠运行时推 ⇒ 重启后首条消息报 `no adapter registered for provider "cpa-…"`。
   修法在**用户那一侧**：覆盖该 id 的 patch 必须自己声明全部骨架行（`models` 可省略），
   用 `# >>> cpa-switch 骨架` 首尾标记圈住。骨架会被吃掉、但**不会报错**，只会晚到（F39）。
+- **插件卸载清理里不许停 CPA** —— 任何设置写入（切会话模型会保存默认模型）与热重载都会
+  dispose + 重建本插件；cleanup 里 `stopIfOwned()` 等于切一次模型重启一次 CPA，
+  Loomy 模型注册丢约 20 秒、在途请求被切断。子进程句柄经进程级 `SharedChildStore`
+  由新实例接管（`owned` 保持），只在宿主进程 `exit` 时 kill →
+  [决策记录](.agents/notes/2026-12-28-cpa-survives-plugin-reload.md)
 - **推给宿主的每个 provider 都必须至少有一个模型** —— 空 `models` 是宿主硬错误，而校验是
   **strict** 且作用于**整次 update**：一个非法 ⇒ 全部渠道一起消失（账号页却正常）。
   「补一行 `models: []` 留住适配器」是错的，已回滚 → [验收记录](.agents/notes/2026-10-19-acceptance-history.md)。

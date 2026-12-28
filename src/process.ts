@@ -5,7 +5,10 @@
  * 1. **子进程必须清空代理变量** —— 否则请求 `127.0.0.1` 会被系统代理拦成 502。
  * 2. **必须带 `-no-browser`** —— CPA 默认启动时自动开浏览器指向自带控制台；
  *    由本插件拉起时用户已在 DSH 面板里，再弹标签页是噪音，且每次重启都弹。
- * 3. **Windows 上子进程不随父进程退出** —— 所以清理必须显式 kill。
+ * 3. **Windows 上子进程不随父进程退出** —— 所以**宿主进程真正退出时**必须显式 kill。
+ *    但**插件被重载时不许 kill**：设置写入（切会话模型会保存默认模型）与热重载都会
+ *    dispose + 重建本插件，杀掉正在服务的 CPA 会让 Loomy 等渠道的模型注册丢约 20 秒。
+ *    子进程句柄因此放进进程级共享槽，重载后的新实例接管它（见 {@link SharedChildStore}）。
  * 4. **启动输出不能丢** —— 见下。
  *
  * ## 为什么把子进程输出重定向到文件
@@ -286,6 +289,12 @@ export interface ProcessDeps {
    * （真去 `process.kill` 一个假 pid 在不同平台上行为不一致）。
    */
   readonly pidAlive?: ((pid: number) => boolean) | undefined
+  /**
+   * 跨插件实例共享的子进程句柄槽。默认用宿主进程级的那个（`Symbol.for` 键，
+   * 模块被 HMR 重新 import 后仍是同一份）。**注入独立槽只为测试隔离** ——
+   * 同一槽交给前后两个 `CpaProcess` 就是在模拟「插件重载」。
+   */
+  readonly sharedChild?: SharedChildStore | undefined
 }
 
 /**
@@ -306,6 +315,59 @@ export interface ChildProcessLike {
 }
 
 /**
+ * 跨插件重载共享的子进程句柄槽。
+ *
+ * **为什么需要**：DSH 任何设置写入都会触发 `reconcileProfilePatches`，切会话模型
+ * 也会保存默认模型；profile 文件一变 HMR 还会按需重建插件。旧实现把
+ * `stopIfOwned()` 挂在插件卸载清理里，于是每次重载都会杀掉本插件拉起的 CPA，
+ * 新实例再拉起一个 —— Loomy 的模型要等约 20 秒才注册好，这期间发消息就报
+ * `unknown provider for model lm/...`，在途请求也会被切断。
+ *
+ * 槽只活在**宿主进程内存**里，不是状态文件：DSH 被强杀后跨进程的归属仍由
+ * `cpa-panel-run.json`（`readRunPid`）负责；这里是同一进程内、模块可能被
+ * HMR 重新 import 的场景，所以用 `Symbol.for` 而不是模块局部变量。
+ */
+export interface SharedChildStore {
+  child?: ChildProcessLike | undefined
+}
+
+const CHILD_STORE = Symbol.for('dsh-cpa-switch.cpa-child')
+const EXIT_CLEANUP = Symbol.for('dsh-cpa-switch.cpa-exit-cleanup')
+
+/** 宿主进程级的共享槽（不存在就建）。 */
+function globalChildStore(): SharedChildStore {
+  const globals = globalThis as unknown as Record<symbol, unknown>
+  const existing = globals[CHILD_STORE]
+  if (existing !== undefined) return existing as SharedChildStore
+  const created: SharedChildStore = {}
+  globals[CHILD_STORE] = created
+  return created
+}
+
+/**
+ * 宿主进程真正退出时停掉仍在跑的那一个 CPA。**只注册一次**（跨模块重载也认）。
+ *
+ * 挂 `exit` 而不是插件 effect cleanup：cleanup 在**每次插件重载**都会跑，
+ * 而重载后 DSH 还要继续用 CPA；`exit` 只在进程真退出时触发。
+ * 被强杀（`taskkill /F`）时 `exit` 不会跑 —— 那条已知路径由下次启动的
+ * `rememberedPidAlive()` 接管（复用活着的 CPA，不会误报外部实例）。
+ */
+function bindExitCleanup(): void {
+  const globals = globalThis as unknown as Record<symbol, unknown>
+  if (globals[EXIT_CLEANUP] === true) return
+  globals[EXIT_CLEANUP] = true
+  process.once('exit', () => {
+    const child = globalChildStore().child
+    if (child === undefined || child.exitCode !== null) return
+    try {
+      child.kill()
+    } catch {
+      /* 进程可能已经自己退了 */
+    }
+  })
+}
+
+/**
  * 进程生命周期的持有者。
  *
  * 只有「本插件启动的」进程会被停掉 —— 复用用户自己跑的 CPA 时，
@@ -313,6 +375,7 @@ export interface ChildProcessLike {
  */
 export class CpaProcess {
   readonly #deps: ProcessDeps
+  readonly #store: SharedChildStore
   #child: ChildProcessLike | undefined
   #owned = false
   #starting = false
@@ -346,10 +409,26 @@ export class CpaProcess {
 
   constructor(deps: ProcessDeps = {}) {
     this.#deps = deps
+    this.#store = deps.sharedChild ?? globalChildStore()
+    if (deps.sharedChild === undefined) bindExitCleanup()
     this.#probe = new ProbeCache({
       probe: deps.probe ?? probePort,
       ...(deps.probeTtlMs === undefined ? {} : { ttlMs: deps.probeTtlMs }),
     })
+    /**
+     * 接管上一次插件实例拉起的 CPA（插件重载 / 模块热替换）。
+     * 还活着 ⇒ 仍算自己启的（`owned` 跨重载保持，`runtime.stop()` 仍可用）；
+     * 已经退出 ⇒ 清掉旧句柄，下一次 `ensure()` 自然重新 spawn。
+     */
+    const carried = this.#store.child
+    if (carried !== undefined) {
+      if (carried.exitCode === null) {
+        this.#child = carried
+        this.#owned = true
+      } else {
+        this.#store.child = undefined
+      }
+    }
   }
 
   /**
@@ -505,6 +584,7 @@ export class CpaProcess {
       try {
         const child = this.#spawnCpa(exe, options)
         this.#child = child
+        this.#store.child = child
       } catch (error) {
         this.#starting = false
         this.#probe.remember(false)
@@ -580,6 +660,7 @@ export class CpaProcess {
     if (child === undefined || !this.#owned) return undefined
     if (child.exitCode !== null) {
       // 进程已退出：忘掉它，让调用方重新拉起
+      if (this.#store.child === child) this.#store.child = undefined
       this.#child = undefined
       this.#owned = false
       return undefined
@@ -683,8 +764,10 @@ export class CpaProcess {
     // 先作废探活记忆：关掉之后端口一定不通，而记忆里可能还挂着「在跑」
     this.#probe.forget()
     if (!this.#owned || this.#child === undefined) return
+    const child = this.#child
+    if (this.#store.child === child) this.#store.child = undefined
     try {
-      this.#child.kill()
+      child.kill()
     } catch {
       /* 进程可能已经自己退了 */
     }

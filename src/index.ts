@@ -2,14 +2,17 @@
  * dsh-cpa-switch —— 宿主半边入口。
  *
  * 三件事，按依赖顺序：
- * 1. **生命周期**：随 DSH 启停 CLIProxyAPI（复用已在跑的实例，退出时只关自己启的）。
+ * 1. **生命周期**：随 DSH 启停 CLIProxyAPI（复用已在跑的实例；**插件重载不杀它**，
+ *    只在宿主进程真正退出时关自己启的 —— 见 `process.ts` 的 `SharedChildStore`）。
  * 2. **开机补签**：CPA 就绪后，若今天还没签到就补一次。
  * 3. **HTTP 路由**：给浏览器半边供数 + 转发写操作（管理密钥**只留在这一侧**）。
  *
  * 设计约束（来自现场踩坑）：
  * - 管理密钥能控制整个代理，绝不下发到浏览器；
  * - 子进程必须清空 `HTTP_PROXY` 等变量，否则请求 `127.0.0.1` 会被系统代理拦成 502；
- * - Windows 上子进程默认不随父进程退出，所以清理要显式 kill。
+ * - Windows 上子进程默认不随父进程退出，所以**宿主退出时**要显式 kill；
+ *   但**插件卸载清理里不许 kill** —— 设置写入（含切会话模型保存默认模型）与
+ *   热重载都会重建本插件，杀掉 CPA 会让 Loomy 模型注册丢约 20 秒。
  *
  * 模块划分：本文件只做**装配**，具体实现分在
  * `config` / `credentials` / `process` / `operations` / `routes` / `state` / `setup`。
@@ -227,7 +230,20 @@ export async function apply(ctx: EffectContext, refs: ConfigRefs): Promise<void>
     return () => {
       stopped = true
       stopDriftGuard()
-      cpaProcess.stopIfOwned()
+      /**
+       * ⚠️ **不在这里停 CPA。**
+       *
+       * 本 effect cleanup 在**每次插件重载**都会跑（切会话模型 → 保存默认模型 →
+       * 写 profile 补丁 → HMR 重建插件）；在这里 `stopIfOwned()` 就等于「切一次
+       * 模型重启一次 CPA」，新 CPA 要 ~20 秒才把 Loomy 的模型注册好，期间请求
+       * 报 `unknown provider for model lm/...`。已有专门测试与实机验证。
+       *
+       * CPA 的生命周期只剩两个出口：
+       * - 显式 `runtime.stop()`（更新渠道插件 dll 前，仍走 owned 判定）；
+       * - `CpaProcess` 里注册的宿主进程 `exit` 钩子（DSH 真正退出时 kill）。
+       *
+       * 子进程句柄经进程级 `SharedChildStore` 被重载后的新实例接管（`owned` 保持）。
+       */
     }
   }, 'cpa-panel: lifecycle')
 

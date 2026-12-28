@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CpaProcess, type ProcessOptions } from '../src/process.ts'
+import { CpaProcess, type ProcessOptions, type SharedChildStore } from '../src/process.ts'
 import { writeRunPid } from '../src/state.ts'
 
 const options: ProcessOptions = {
@@ -133,6 +133,8 @@ function makeHarness(initialListening = false, harnessOptions: HarnessOptions = 
     readStartupLog: () => harnessOptions.startupLog ?? '',
     /** 「记下的 pid 还活着吗」由用例说了算 —— 真去 kill 一个假 pid 平台间行为不一致。 */
     pidAlive: () => harnessOptions.pidAlive ?? false,
+    /** 每个 harness 一个独立槽：避免用例之间通过进程级共享槽互相「接管」假 child。 */
+    sharedChild: {},
     ...(harnessOptions.probeTtlMs === undefined ? {} : { probeTtlMs: harnessOptions.probeTtlMs }),
   })
 
@@ -222,6 +224,7 @@ describe('CpaProcess 的启动超时（超时不等于失败）', () => {
         pollIntervalMs: 1,
         readStartupLog: () => '',
         pidAlive: () => false,
+        sharedChild: {},
         logger: { warn: (msg: string) => warns.push(msg) },
       })
       const first = await proc.ensure(options)
@@ -420,10 +423,102 @@ describe('CpaProcess 的失败诊断', () => {
         reads += 1
         return ''
       },
+      sharedChild: {},
     })
 
     await process.ensure(options)
     expect(reads).toBe(0)
+  })
+})
+
+/**
+ * 插件重载时 CPA 必须活着。
+ *
+ * DSH 的设置写入（切会话模型会保存默认模型）与热重载都会 dispose + 重建本插件。
+ * 旧实现在插件卸载清理里 `stopIfOwned()` —— 等于切一次模型重启一次 CPA；
+ * 新 CPA 要 ~20 秒才注册好 Loomy 的模型，期间消息报 `unknown provider for model lm/...`。
+ *
+ * 判据：同一共享槽上的新实例**接管**旧 child —— `owned` 保持、不重复 spawn、
+ * 显式 `stopIfOwned()` 仍能停。
+ */
+describe('CpaProcess 跨插件重载接管 CPA', () => {
+  it('重载后的新实例接管仍在跑的 CPA：owned 保持、不重复 spawn、stop 仍可用', async () => {
+    const sharedChild: SharedChildStore = {}
+    let listening = false
+    let spawns = 0
+    let exited = false
+    const makeDeps = () => ({
+      probe: async () => listening,
+      resolveExe: () => 'C:/fake/cpa/cli-proxy-api.exe',
+      spawn: () => {
+        spawns += 1
+        exited = false
+        return {
+          get exitCode() {
+            return exited ? 0 : null
+          },
+          kill: () => {
+            exited = true
+          },
+          unref: () => {},
+        }
+      },
+      pollIntervalMs: 1,
+      readStartupLog: () => '',
+      pidAlive: () => false,
+      sharedChild,
+    })
+
+    const first = new CpaProcess(makeDeps())
+    await first.ensure(options) // spawn #1；超时但 child 还活着
+    expect(spawns).toBe(1)
+    expect(first.owned).toBe(true)
+
+    // 插件被重载：旧实例被丢弃（不许 kill），新实例接管同一个 child
+    const second = new CpaProcess(makeDeps())
+    expect(second.owned).toBe(true)
+    listening = true
+    const afterReload = await second.ensure(options)
+    expect(afterReload).toMatchObject({ running: true, owned: true })
+    expect(spawns).toBe(1) // ← 核心判据：没有重新 spawn
+
+    // 接管后的 owned 仍可被显式停掉（更新渠道插件 dll 那条路径要能换文件）
+    second.stopIfOwned()
+    expect(exited).toBe(true)
+    listening = false
+    const restarted = await second.ensure(options)
+    expect(restarted).toMatchObject({ running: false, owned: true, reason: 'start-timeout' })
+    expect(spawns).toBe(2)
+  })
+
+  it('旧 child 已经退出时清掉共享槽，新实例不接管死句柄', async () => {
+    const sharedChild: SharedChildStore = {}
+    const first = new CpaProcess({
+      probe: async () => false,
+      resolveExe: () => 'C:/fake/cpa/cli-proxy-api.exe',
+      spawn: () => ({
+        exitCode: 1,
+        kill: () => {},
+        unref: () => {},
+      }),
+      pollIntervalMs: 1,
+      readStartupLog: () => '',
+      pidAlive: () => false,
+      sharedChild,
+    })
+    await first.ensure(options)
+
+    const second = new CpaProcess({
+      probe: async () => false,
+      resolveExe: () => 'C:/fake/cpa/cli-proxy-api.exe',
+      spawn: () => ({ exitCode: null, kill: () => {}, unref: () => {} }),
+      pollIntervalMs: 1,
+      readStartupLog: () => '',
+      pidAlive: () => false,
+      sharedChild,
+    })
+    expect(second.owned).toBe(false)
+    expect(sharedChild.child).toBeUndefined()
   })
 })
 
