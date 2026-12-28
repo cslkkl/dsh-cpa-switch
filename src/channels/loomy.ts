@@ -18,7 +18,7 @@ export const LOOMY = {
     credits: true,
     checkin: true,
     tasks: true,
-    autoCheckin: false,
+    autoCheckin: true,
     school: false,
     import: false,
     login: true,
@@ -32,6 +32,13 @@ export const LOOMY = {
   actions: {
     checkin: '/v0/management/loomy/checkin',
     tasks: '/v0/management/loomy/claim-tasks',
+  },
+  /** 自动签到：读 activities 的 auto_checkin，写 settings 的 auto_checkin（POST）。 */
+  autoCheckin: {
+    readFrom: '/v0/management/loomy/activities',
+    write: '/v0/management/loomy/settings',
+    field: 'auto_checkin',
+    method: 'POST',
   },
   mapAccount: (raw) => ({
     auth_index: String(raw.auth_index ?? ''),
