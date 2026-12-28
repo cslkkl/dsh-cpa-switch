@@ -21,18 +21,21 @@
 
 ## 2. 配置字段
 
-| 字段                  | 默认            | 说明                                     |
-| --------------------- | --------------- | ---------------------------------------- |
-| `adminKey`            | 空              | CPA 管理密钥；留空则用凭据库里的引用     |
-| `adminKeyRef`         | `CPA_ADMIN_KEY` | 凭据库里的引用名                         |
-| `port`                | `8317`          | CPA 监听端口                             |
-| `exePath`             | 空              | CPA 可执行文件路径；留空自动探测         |
-| `manageLifecycle`     | `true`          | 是否由插件负责 CPA 的启动和停止          |
-| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到（见 §5）          |
-| `openControlPanel`    | `false`         | CPA 启动时是否同时打开它自带的网页控制台 |
-| `reasoningEfforts`    | `true`          | 是否让模型可切思考档位（关 / 开两档）    |
-| `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明   |
-| `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                  |
+| 字段                  | 默认            | 说明                                                  |
+| --------------------- | --------------- | ----------------------------------------------------- |
+| `adminKey`            | 空              | CPA 管理密钥；留空则用凭据库里的引用                  |
+| `adminKeyRef`         | `CPA_ADMIN_KEY` | 凭据库里的引用名                                      |
+| `port`                | `8317`          | CPA 监听端口                                          |
+| `exePath`             | 空              | CPA 可执行文件路径；留空自动探测                      |
+| `manageLifecycle`     | `true`          | 是否由插件负责 CPA 的启动和停止                       |
+| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到（见 §5）                       |
+| `openControlPanel`    | `false`         | CPA 启动时是否同时打开它自带的网页控制台              |
+| `reasoningEfforts`    | `true`          | 是否让模型可切思考档位（关 / 开两档）                 |
+| `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明                |
+| `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                               |
+| `context1mChannels`   | 空              | 逗号分隔的渠道 id；命中的渠道按 1M 上下文协商（见下） |
+
+**1M 上下文（可选）**：把某渠道 id 填进 `context1mChannels`（如 `minimax-oauth`），插件会给该渠道推给宿主的 provider 带上 `anthropic-beta: context-1m-2025-08-07`，并把该渠道里 `model-caps` 声明了 `supportedContextWindows` 的模型窗口取到上限（如 MiniMax 的 `DeepSeek-Flash` / `MiniMax-M4` 从默认 400K → 1M）。⚠️ **默认关闭**：1M 更费额度，且要真正生效还依赖 CPA 打开 `passthrough-headers`（把请求头透传给渠道插件）与渠道插件本身透传 `anthropic-beta`——MiniMax 见上游 PR [enihsyou/cpa-minimax-oauth#1](https://github.com/enihsyou/cpa-minimax-oauth/pull/1)，未满足时开了也只是 DSH 侧压缩阈值放宽，上游仍按默认窗口处理。
 
 **停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=loomy,minimax-oauth`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。同一个变量也会让面板的渠道页签里不显示这些渠道（`/api/v1/cpa/plugins` 过滤）。只作用于「重新准备环境」的生成与渠道清单，不改已写好的 `config.yaml`。
 
