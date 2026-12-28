@@ -42,6 +42,12 @@ describe('空渠道的说明', () => {
     expect(hint?.hint).toContain('添加账号')
   })
 
+  it('原生登录渠道不提示去浏览器授权，而是提示在弹窗里登录', () => {
+    const hint = emptyHintOf({ t: tzh, ...empty, nativeLogin: true })
+    expect(hint?.hint).toContain('登录框')
+    expect(hint?.hint).not.toContain('浏览器')
+  })
+
   it('有账号就什么都不说', () => {
     expect(emptyHintOf({ t: tzh, loading: false, error: undefined, count: 1 })).toBeUndefined()
   })

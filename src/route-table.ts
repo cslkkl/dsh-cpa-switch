@@ -314,8 +314,6 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
             return json(await ops.login.loomyPassword(body.phone, body.password))
           if (action === 'loomy-sms-login')
             return json(await ops.login.loomySms(body.flowId, body.code))
-          if (action === 'omnirush-start') return json(await ops.login.omnirushStart())
-          if (action === 'omnirush-poll') return json(await ops.login.omnirushPoll(body.state))
           return json(await ops.oauth.cancel(typeof body.state === 'string' ? body.state : ''))
         }
         const url = new URL(request.url)

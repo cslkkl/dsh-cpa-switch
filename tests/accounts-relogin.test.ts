@@ -39,8 +39,8 @@ import type { CpaGateway } from '../src/gateway.ts'
 import type { Operations } from '../src/ops/index.ts'
 import { opsFor } from './ops-deps.ts'
 
-const ACCOUNTS = '/v0/management/plugins/workbuddy/accounts'
-const CREDITS = '/v0/management/plugins/workbuddy/credits'
+const ACCOUNTS = '/v0/management/plugins/cpa-workbuddy/dashboard'
+const CREDITS = '/v0/management/plugins/cpa-workbuddy/credits'
 const AUTH_FILES = '/v0/management/auth-files'
 
 /** 造一个只回固定响应的假通道；`fail` 里的路径会抛错。 */

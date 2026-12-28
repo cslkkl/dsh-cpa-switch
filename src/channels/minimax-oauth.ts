@@ -15,10 +15,10 @@ export const MINIMAXOAUTH = {
   label: 'MiniMax',
   unit: 'credits',
   capabilities: {
-    credits: false,
+    credits: true,
     checkin: false,
     tasks: false,
-    autoCheckin: false,
+    autoCheckin: true,
     school: false,
     import: false,
     login: true,
@@ -30,9 +30,32 @@ export const MINIMAXOAUTH = {
    * CPA 管理控制台。
    */
   oauthProvider: 'minimax-code',
-  providerAliases: ['minimax-code', 'minimax-code-global'],
+  providerAliases: ['minimax', 'minimax-code', 'minimax-code-global'],
   accountsPath: '/v0/management/auth-files',
   modelsPath: '/v0/management/plugins/cpa-minimax-oauth/models',
+  modelsFromCredentials: true,
+  creditsPath: '/v0/management/plugins/cpa-minimax-oauth/quota?auth_index={auth_index}',
+  creditsPerAccount: true,
+  autoCheckin: {
+    readFrom: '/v0/management/plugins/cpa-minimax-oauth/config',
+    write: '/v0/management/plugins/cpa-minimax-oauth/config',
+    field: 'auto-checkin',
+  },
+  parseAccountCredits: (payload) => {
+    const groups = (payload as { groups?: { buckets?: { description?: unknown }[] }[] } | undefined)
+      ?.groups
+    for (const group of groups ?? []) {
+      for (const bucket of group.buckets ?? []) {
+        const description = typeof bucket.description === 'string' ? bucket.description : ''
+        const match = /([\d,]+(?:\.\d+)?)\s*积分/u.exec(description)
+        if (match?.[1] !== undefined) {
+          const remain = Number(match[1].replace(/,/gu, ''))
+          if (Number.isFinite(remain)) return { remain, packages: [], known: true }
+        }
+      }
+    }
+    return undefined
+  },
   actions: {},
   accountFilter: (raw) => {
     const p = String(raw.provider ?? '').toLowerCase()

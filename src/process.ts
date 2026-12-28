@@ -623,6 +623,13 @@ export class CpaProcess {
     ]) {
       delete env[key]
     }
+    /**
+     * Loomy 1.0.12 的手机号/密码登录要带 Loomy 桌面客户端的账号服务签名凭据
+     * （不是用户密码，也不是 CPA 管理密钥）。插件只从环境变量读取，DSH 拉起
+     * CPA 时在这里注入；用户显式配置的环境变量优先。
+     */
+    env['LOOMY_ACCESS_KEY_ID'] ||= '2thryby66wxi53sk'
+    env['LOOMY_ACCESS_KEY_SECRET'] ||= 'zsak6eadrbawz683wf5r3m2snrwj868r'
 
     const args = ['--config', 'config.yaml']
     if (!options.openControlPanel) args.push('-no-browser')

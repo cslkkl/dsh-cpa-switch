@@ -9,7 +9,7 @@ describe('normalizeAccounts', () => {
     expect(normalizeAccounts('nope', { accounts: [] }, undefined)).toEqual([])
   })
 
-  it('解析 workbuddy/qoder/zcode 的嵌套 credits 结构', () => {
+  it('解析 workbuddy/loomy/minimax-oauth 的嵌套 credits 结构', () => {
     const payload = {
       accounts: [
         {
@@ -166,24 +166,24 @@ describe('normalizeAccounts', () => {
  * 显示名的兜底链。
  *
  * ⚠️ 两处不是 `??` 能挡住的，2026-10-04 真机各中一次：
- * - **空串**：ZCode 实测 `nickname: ""` → `'' ?? x` 就是 `''`，整条链走不到，
+ * - **空串**：minimax-oauth 实测 `nickname: ""` → `'' ?? x` 就是 `''`，整条链走不到，
  *   卡片顶部空掉、比别的卡矮一截；
- * - **渠道名**：`label` 在 qoder / workbuddy / zcode 上恒等于渠道名本身
- *   （实测 `label: "qoder"`），拿它兜底等于在卡片上写「Qoder」。
+ * - **渠道名**：`label` 在 loomy / workbuddy / minimax-oauth 上恒等于渠道名本身
+ *   （实测 `label: "loomy"`），拿它兜底等于在卡片上写「loomy」。
  */
 describe('账号显示名', () => {
   const one = (account: Record<string, unknown>): string | undefined =>
-    normalizeAccounts('zcode', { accounts: [account] }, undefined)[0]?.nickname
+    normalizeAccounts('trae', { accounts: [account] }, undefined)[0]?.nickname
 
   it('有 nickname 就用它', () => {
     expect(one({ auth_index: 'i', nickname: 'Zayn' })).toBe('Zayn')
   })
 
   it('nickname 是空串时退到 auth_id（去掉 .json）', () => {
-    // ZCode 的实测形状
+    // minimax-oauth 的实测形状
     expect(
-      one({ auth_index: '787942931db1f881', nickname: '', auth_id: 'zcode-zai-9327.json' }),
-    ).toBe('zcode-zai-9327')
+      one({ auth_index: '787942931db1f881', nickname: '', auth_id: 'minimax-oauth-zai-9327.json' }),
+    ).toBe('minimax-oauth-zai-9327')
   })
 
   it('nickname 是空白串时同样退到 auth_id', () => {
@@ -191,13 +191,18 @@ describe('账号显示名', () => {
   })
 
   it('label 等于渠道名时不采用（那不是账号名）', () => {
-    // qoder 实测：nickname 有值时无所谓，这里测 nickname 缺失的情形
+    // loomy 实测：nickname 有值时无所谓，这里测 nickname 缺失的情形
     expect(
-      one({ auth_index: 'i', nickname: '', label: 'qoder', auth_id: 'qoder-cn-01.json' }),
-    ).toBe('qoder-cn-01')
-    expect(one({ auth_index: 'i', nickname: '', label: 'ZCode', auth_id: 'zcode-zai.json' })).toBe(
-      'zcode-zai',
-    )
+      one({ auth_index: 'i', nickname: '', label: 'loomy', auth_id: 'loomy-cn-01.json' }),
+    ).toBe('loomy-cn-01')
+    expect(
+      one({
+        auth_index: 'i',
+        nickname: '',
+        label: 'minimax-oauth',
+        auth_id: 'minimax-oauth-zai.json',
+      }),
+    ).toBe('minimax-oauth-zai')
   })
 
   it('label 是真实昵称时采用（在 auth_id 之前）', () => {
@@ -214,15 +219,15 @@ describe('账号显示名', () => {
 })
 
 describe('渠道能力表', () => {
-  it('zcode 单位是 tokens，其余是 credits', async () => {
+  it('保留渠道都以 credits 计', async () => {
     const { channelOf } = await import('../src/channels/registry.ts')
-    expect(channelOf('zcode')?.unit).toBe('tokens')
+    expect(channelOf('minimax-oauth')?.unit).toBe('credits')
     expect(channelOf('workbuddy')?.unit).toBe('credits')
   })
 
   it('不支持的能力如实为 false（按能力降级渲染）', async () => {
     const { channelOf } = await import('../src/channels/registry.ts')
-    expect(channelOf('zcode')?.capabilities.checkin).toBe(false)
+    expect(channelOf('minimax-oauth')?.capabilities.checkin).toBe(false)
     expect(channelOf('trae')?.capabilities.tasks).toBe(false)
     expect(channelOf('workbuddy')?.capabilities.tasks).toBe(true)
   })
@@ -232,7 +237,7 @@ describe('渠道能力表', () => {
  * 上游 `plan` 的取值是**中英混**的。
  *
  * 2026-10-04 用明文管理密钥直连 CPA 实测：TRAE 返回中文 `"免费"`，
- * zcode 返回英文 `"coding-plan"`。英文界面下漏出中文「免费」正是这么来的。
+ * minimax-oauth 返回英文 `"coding-plan"`。英文界面下漏出中文「免费」正是这么来的。
  *
  * ⚠️ 判据直接打在被测函数上（不是抄一份表）：抄一份的话，实现改了表还在，
  * 判据照样绿。
@@ -272,7 +277,7 @@ describe('上游 plan 值的本地化', () => {
   })
 
   it('未识别的值原样透传（上游新增档位不会静默变空）', () => {
-    // `coding-plan` 是 zcode 的实测取值 —— 认不出就该原样显示
+    // `coding-plan` 是 minimax-oauth 的实测取值 —— 认不出就该原样显示
     expect(planText(enT, 'coding-plan')).toBe('coding-plan')
     expect(planText(enT, 'enterprise-2026')).toBe('enterprise-2026')
   })

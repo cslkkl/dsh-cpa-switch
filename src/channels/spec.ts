@@ -77,10 +77,12 @@ export interface RawPackage {
  * 所以「切换自动签到」从来没成功过。正确路径是 PATCH `/config`。
  */
 export interface AutoCheckinPath {
-  /** 读：从 `/accounts` 顶层取 {@link AutoCheckinPath.field}。 */
+  /** 读：从该路径的响应顶层取 {@link AutoCheckinPath.field}（不一定是 `/accounts`）。 */
   readonly readFrom: string
   readonly write: string
   readonly field: string
+  /** 写方法；缺省 PATCH（workbuddy / minimax 用 PATCH，loomy 用 POST）。 */
+  readonly method?: 'PATCH' | 'POST'
 }
 
 /** 一个模型分组（`ops/accounts` 的 `models()` 交给面板的形状）。 */
@@ -135,6 +137,15 @@ export interface ChannelSpec {
    * 那是「没给」与「读失败」同形的静默状态。
    */
   readonly creditsPath?: string
+  /** 额度接口要逐账号调用时置 true；`creditsPath` 里的 `{auth_index}` 会被替换。 */
+  readonly creditsPerAccount?: boolean
+  /** 逐账号额度响应的解析；返回 undefined 表示该账号额度未知。 */
+  readonly parseAccountCredits?: (
+    payload: unknown,
+    account: { readonly authIndex?: string | undefined },
+  ) => CreditEntry | undefined
+  /** 模型目录从 auth-files/models 逐凭据读取（插件没有自己的模型管理路由时用）。 */
+  readonly modelsFromCredentials?: boolean
   /** 余额接口要 POST 时（如 freetier 的 /quotas）给方法和请求体；省略默认 GET。 */
   readonly creditsRequest?: { readonly method: 'POST'; readonly body: string }
   /**

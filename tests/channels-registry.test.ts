@@ -135,7 +135,7 @@ describe('托管渠道与非托管渠道', () => {
 
   it('排序：托管渠道在前按清单序，非托管跟在后面，认不出的排最后', () => {
     expect(channelOrder('workbuddy')).toBe(0)
-    expect(channelOrder('zcode')).toBe(CHANNEL_IDS.indexOf('zcode'))
+    expect(channelOrder('trae')).toBe(CHANNEL_IDS.indexOf('trae'))
     // 非托管渠道排在**全部**托管渠道之后，彼此按登记顺序，认不出的再往后
     expect(channelOrder('kimi')).toBe(CHANNEL_IDS.length)
     expect(channelOrder('mimo')).toBeGreaterThan(channelOrder('kimi'))

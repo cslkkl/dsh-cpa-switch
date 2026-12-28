@@ -101,14 +101,8 @@ describe('driftGuardPass：一轮问所有渠道，只报改了几条', () => {
     expect(calls.map((call) => call.plugin)).toEqual([
       'workbuddy',
       'trae',
-      'qoder',
-      'zcode',
-      'freetier',
-      'free-model-hub',
-      'omc-free-tier',
       'loomy',
       'minimax-oauth',
-      'freetier-plugin',
     ])
   })
 

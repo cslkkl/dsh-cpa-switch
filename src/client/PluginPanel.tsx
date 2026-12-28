@@ -28,7 +28,6 @@ import { fmt } from './format.ts'
 import { amountWithUnit, sumCredits } from './meter-text.ts'
 import { ModelVisibility } from './ModelVisibility.tsx'
 import { LoomyLoginModal } from './LoomyLoginModal.tsx'
-import { OmniRushLoginModal } from './OmniRushLoginModal.tsx'
 import { enabledCountOf } from './select-visibility.ts'
 import { rememberAccountCount } from './skeleton-hint.ts'
 import { SkeletonCards, SkeletonStatus, SkeletonSummary } from './Skeleton.tsx'
@@ -339,6 +338,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
     loading: accountsResource.loading,
     error: accountsResource.error,
     count: accounts.length,
+    nativeLogin: meta.loginKind !== undefined,
   })
 
   /**
@@ -382,7 +382,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    * 而它会被传进每一张卡片。
    */
   const openAddLogin = useCallback((): void => {
-    if (meta.loginKind === 'loomy' || meta.loginKind === 'omnirush') {
+    if (meta.loginKind === 'loomy') {
       setNativeLoginIntent('add')
       return
     }
@@ -397,7 +397,7 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
 
   /** 卡片上的「重新登录」：新渠道同样去它的控制台；旧渠道仍是同一个会话。 */
   const openRelogin = useCallback((): void => {
-    if (meta.loginKind === 'loomy' || meta.loginKind === 'omnirush') {
+    if (meta.loginKind === 'loomy') {
       setNativeLoginIntent('relogin')
       return
     }
@@ -839,14 +839,6 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
 
       <LoomyLoginModal
         open={meta.loginKind === 'loomy' && nativeLoginIntent !== null}
-        relogin={nativeLoginIntent === 'relogin'}
-        label={meta.label}
-        t={t}
-        onClose={() => setNativeLoginIntent(null)}
-        onAuthorized={() => void reload({ force: true })}
-      />
-      <OmniRushLoginModal
-        open={meta.loginKind === 'omnirush' && nativeLoginIntent !== null}
         relogin={nativeLoginIntent === 'relogin'}
         label={meta.label}
         t={t}

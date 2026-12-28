@@ -83,9 +83,9 @@ export function createSchedulingOps(deps: SchedulingDeps): SchedulingOps {
     try {
       if (!deps.gateway.hasAdminKey()) return { ok: false, error: 'no-admin-key' }
 
-      // ⚠️ PATCH + 字段名 checkin_auto（不是 POST {enabled} 到 /checkin/config —— 那路径 404）
+      // ⚠️ 方法与字段名因渠道而异（见 ChannelSpec.autoCheckin）：没有统一接口。
       await deps.gateway.fetch(paths.write, {
-        method: 'PATCH',
+        method: paths.method ?? 'PATCH',
         body: JSON.stringify({ [paths.field]: enabled }),
       })
       // 写接口回的不一定可靠，回读一次更稳

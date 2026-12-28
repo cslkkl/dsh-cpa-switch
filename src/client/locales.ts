@@ -210,6 +210,7 @@ export const zh = {
    */
   emptyNoAccounts: '这个渠道还没有账号',
   emptyNoAccountsHint: '点下面的「{action}」，在浏览器里完成登录即可',
+  emptyNoAccountsHintNative: '点下面的「{action}」，在弹出的登录框里完成登录即可',
   loginIntro: '点「开始登录」会打开授权页，在浏览器里完成登录即可，不用手动复制链接。',
   loginHint: '已打开授权页。若没自动打开，用这个链接：',
   loginWaiting: '等待授权完成…（完成后会自动刷新）',
@@ -451,11 +452,6 @@ export const zh = {
   loomyBadCode: '请输入短信验证码',
   loomyBadPassword: '请输入密码',
   loomyWorking: '处理中…',
-  omniOpening: '正在创建 OmniRush 授权…',
-  omniCodeHint: '在授权页输入或确认下面的设备码；也可以直接打开带码的授权链接',
-  omniOpenPage: '打开 OmniRush 授权页',
-  omniWaiting: '等待授权完成…',
-  omniExpired: '设备码已过期，请关闭后重试',
 } as const
 
 /** 文案键。 */
@@ -532,6 +528,7 @@ export const en: Record<LocaleKey, string> = {
   /** See the Chinese table's note: shown only when the read succeeded and there really are zero accounts. */
   emptyNoAccounts: 'No accounts in this channel yet',
   emptyNoAccountsHint: 'Click "{action}" below and finish signing in your browser',
+  emptyNoAccountsHintNative: 'Click "{action}" below and finish signing in the dialog',
   loginIntro: 'Signing in opens the provider page. Finish there — no link copying needed.',
   loginHint: 'Opened the authorization page. If it did not open, use this link:',
   loginWaiting: 'Waiting for authorization… the list refreshes by itself',
@@ -668,12 +665,6 @@ export const en: Record<LocaleKey, string> = {
   loomyBadCode: 'Enter the SMS verification code',
   loomyBadPassword: 'Enter your password',
   loomyWorking: 'Working…',
-  omniOpening: 'Creating OmniRush authorization…',
-  omniCodeHint:
-    'Enter or confirm this device code on the authorization page, or open the link with the code included',
-  omniOpenPage: 'Open OmniRush authorization page',
-  omniWaiting: 'Waiting for authorization…',
-  omniExpired: 'The device code expired; close and try again',
 }
 
 /**

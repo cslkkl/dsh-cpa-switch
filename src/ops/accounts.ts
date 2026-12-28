@@ -128,7 +128,7 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
       const hasCredits = channel.capabilities.credits && creditsPath !== undefined
       const [base, creditData, authFilesData] = await Promise.all([
         deps.gateway.fetch(accountsPath),
-        hasCredits
+        hasCredits && channel.creditsPerAccount !== true
           ? deps.gateway
               .fetch(
                 creditsPath,
@@ -145,12 +145,37 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
          */
         deps.gateway.fetch('/v0/management/auth-files').catch(() => undefined),
       ])
+      const autoReadPath = channel.autoCheckin?.readFrom
+      const autoData =
+        autoReadPath === undefined || autoReadPath === accountsPath
+          ? undefined
+          : ((await deps.gateway.fetch(autoReadPath).catch(() => undefined)) as
+              Record<string, unknown> | undefined)
       const normalized = normalizeAccounts(
         plugin,
         base,
         creditData,
         reloginLookup(authFilesData, plugin),
       )
+      const creditByAuth = new Map<string, (typeof normalized)[number]['credits']>()
+      if (hasCredits && channel.creditsPerAccount === true && creditsPath !== undefined) {
+        await Promise.all(
+          normalized.map(async (account) => {
+            const authIndex = account.authIndex ?? ''
+            if (authIndex === '') return
+            try {
+              const payload = await deps.gateway.fetch(
+                creditsPath.replace('{auth_index}', encodeURIComponent(authIndex)),
+                { timeoutMs: 30000 },
+              )
+              const entry = channel.parseAccountCredits?.(payload, account)
+              if (entry !== undefined) creditByAuth.set(authIndex, entry)
+            } catch {
+              /* 单个账号额度读不到就留空，不拖垮整份账号列表 */
+            }
+          }),
+        )
+      }
 
       /**
        * 叠上**今日签到账本**。
@@ -167,6 +192,7 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
       const ledger = readCheckinLedger()
       const accounts = normalized.map((account) => ({
         ...account,
+        credits: creditByAuth.get(account.authIndex ?? '') ?? account.credits,
         checkin: applyLedger(
           account.checkin,
           ledger,
@@ -208,7 +234,10 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
           loginVia: loginViaOf(channel.id),
           serverTime: baseRecord?.server_time,
           schedule: baseRecord?.schedule,
-          autoCheckin: baseRecord?.checkin_auto,
+          autoCheckin:
+            channel.autoCheckin === undefined
+              ? baseRecord?.checkin_auto
+              : autoData?.[channel.autoCheckin.field] === true,
           accounts,
           intentDrift,
         },
@@ -226,6 +255,41 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
     if (state !== undefined) return state
 
     try {
+      if (channel.modelsFromCredentials === true) {
+        const fileData = (await deps.gateway.fetch('/v0/management/auth-files')) as
+          { files?: Record<string, unknown>[] } | undefined
+        const files = (fileData?.files ?? []).filter((raw) =>
+          channel.accountFilter === undefined ? true : channel.accountFilter(raw),
+        )
+        const lists = await Promise.all(
+          files.map(async (raw) => {
+            const name = String(raw.name ?? '')
+            if (name === '') return []
+            const data = (await deps.gateway.fetch(
+              `/v0/management/auth-files/models?name=${encodeURIComponent(name)}`,
+              { timeoutMs: 30000 },
+            )) as { models?: unknown[] } | undefined
+            return (data?.models ?? [])
+              .map((item) =>
+                typeof item === 'string'
+                  ? item
+                  : String((item as { id?: unknown } | undefined)?.id ?? ''),
+              )
+              .filter((id) => id !== '')
+          }),
+        )
+        const ids = [...new Set(lists.flat())]
+        return {
+          ok: true,
+          groups: [
+            {
+              label: channel.label,
+              count: ids.length,
+              models: ids.map((id) => ({ id, name: id, bare: bareModelNameOf(plugin, id) })),
+            },
+          ],
+        }
+      }
       const payload = await deps.gateway.fetch(channel.modelsPath)
       /**
        * ⚠️ `{groups:[…]}` 只是 `/models/groups?refresh=1` 那一套的形状 ——

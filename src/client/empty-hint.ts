@@ -43,6 +43,8 @@ export interface EmptyHintInput {
   readonly error: string | undefined
   /** 已读到的账号数。 */
   readonly count: number
+  /** 该渠道的「添加账号」打开 DSH 原生弹窗，而不是去浏览器里的授权页。 */
+  readonly nativeLogin?: boolean | undefined
 }
 
 /** 空渠道该怎么说话。 */
@@ -73,6 +75,11 @@ export function emptyHintOf(input: EmptyHintInput): EmptyHint | undefined {
     title: input.t('emptyNoAccounts'),
     // 引导句里的按钮名取自文案表，不在文案里硬编「添加账号」——
     // 按钮改了名，这句话得跟着改（{action} 占位符）
-    hint: input.t('emptyNoAccountsHint', { action: input.t('addAccount') }),
+    hint: input.t(
+      input.nativeLogin === true ? 'emptyNoAccountsHintNative' : 'emptyNoAccountsHint',
+      {
+        action: input.t('addAccount'),
+      },
+    ),
   }
 }

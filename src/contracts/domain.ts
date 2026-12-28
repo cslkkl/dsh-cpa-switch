@@ -239,4 +239,4 @@ export interface ActionOutcome {
 export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin'
 
 /** 不经过 CPA 标准 OAuth、由 DSH 原生弹窗承载的登录方式。 */
-export type NativeLoginKind = 'loomy' | 'omnirush' | 'vendors' | 'omc'
+export type NativeLoginKind = 'loomy'

@@ -20,7 +20,7 @@
  * @module dsh-cpa-switch/ops/enable
  */
 
-import { channelOf, configPathOf } from '../channels/registry.ts'
+import { accountsPathOf, channelOf, configPathOf } from '../channels/registry.ts'
 import type { LoggerLike } from '../credentials.ts'
 import type { CpaGateway } from '../gateway.ts'
 import { disabledDriftOf } from '../intent-drift.ts'
@@ -305,16 +305,32 @@ export function createEnableOps(deps: EnableDeps): EnableOps {
     try {
       const [filesData, accountsData] = await Promise.all([
         deps.gateway.fetch('/v0/management/auth-files'),
-        deps.gateway.fetch(`/v0/management/plugins/${plugin}/accounts`).catch(() => undefined),
+        deps.gateway.fetch(accountsPathOf(plugin)).catch(() => undefined),
       ])
 
       /** auth_id → 昵称。 */
       const nicknameById = new Map<string, string>()
       const accountsPayload = accountsData as
-        { accounts?: { auth_id?: unknown; nickname?: string }[] } | undefined
+        | {
+            accounts?: {
+              auth_id?: unknown
+              name?: unknown
+              nickname?: unknown
+              label?: unknown
+            }[]
+          }
+        | undefined
       for (const account of accountsPayload?.accounts ?? []) {
-        if (account.auth_id !== undefined && account.auth_id !== null) {
-          nicknameById.set(String(account.auth_id), account.nickname ?? '')
+        const id = account.auth_id ?? account.name
+        if (id !== undefined && id !== null) {
+          nicknameById.set(
+            String(id),
+            typeof account.nickname === 'string'
+              ? account.nickname
+              : typeof account.label === 'string'
+                ? account.label
+                : '',
+          )
         }
       }
 
@@ -355,16 +371,32 @@ export function createEnableOps(deps: EnableDeps): EnableOps {
     try {
       const [filesData, accountsData] = await Promise.all([
         deps.gateway.fetch('/v0/management/auth-files'),
-        deps.gateway.fetch(`/v0/management/plugins/${plugin}/accounts`).catch(() => undefined),
+        deps.gateway.fetch(accountsPathOf(plugin)).catch(() => undefined),
       ])
 
       /** auth_id → 昵称（昵称只能从插件接口拿，`/auth-files` 的 label 不可靠）。 */
       const nicknameById = new Map<string, string>()
       const accountsPayload = accountsData as
-        { accounts?: { auth_id?: unknown; nickname?: string }[] } | undefined
+        | {
+            accounts?: {
+              auth_id?: unknown
+              name?: unknown
+              nickname?: unknown
+              label?: unknown
+            }[]
+          }
+        | undefined
       for (const account of accountsPayload?.accounts ?? []) {
-        if (account.auth_id !== undefined && account.auth_id !== null) {
-          nicknameById.set(String(account.auth_id), account.nickname ?? '')
+        const id = account.auth_id ?? account.name
+        if (id !== undefined && id !== null) {
+          nicknameById.set(
+            String(id),
+            typeof account.nickname === 'string'
+              ? account.nickname
+              : typeof account.label === 'string'
+                ? account.label
+                : '',
+          )
         }
       }
 

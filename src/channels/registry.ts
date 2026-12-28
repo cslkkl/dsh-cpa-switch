@@ -20,16 +20,10 @@
 
 import type { NativeLoginKind, QuotaNoticeId } from '../contracts/domain.ts'
 import type { AutoCheckinPath, ChannelSpec } from './spec.ts'
-import { QODER } from './qoder.ts'
 import { TRAE } from './trae.ts'
 import { WORKBUDDY } from './workbuddy.ts'
-import { FREETIER } from './freetier.ts'
-import { FREEMODELHUB } from './free-model-hub.ts'
-import { OMCFREETIER } from './omc-free-tier.ts'
 import { LOOMY } from './loomy.ts'
 import { MINIMAXOAUTH } from './minimax-oauth.ts'
-import { FREETIERPLUGIN } from './freetier-plugin.ts'
-import { ZCODE } from './zcode.ts'
 
 /**
  * 托管渠道，按面板与路由的展示顺序。
@@ -38,18 +32,7 @@ import { ZCODE } from './zcode.ts'
  * 而组顺序决定选择器里分组的先后。插在中间不会报错，只会让用户已经记住的位置
  * 整体挪一格 —— 那是纯噪音的变更。
  */
-export const CHANNELS = [
-  WORKBUDDY,
-  TRAE,
-  QODER,
-  ZCODE,
-  FREETIER,
-  FREEMODELHUB,
-  OMCFREETIER,
-  LOOMY,
-  MINIMAXOAUTH,
-  FREETIERPLUGIN,
-] as const
+export const CHANNELS = [WORKBUDDY, TRAE, LOOMY, MINIMAXOAUTH] as const
 
 /** 渠道 id 的联合类型 —— **由清单推导**，不再手写一遍。 */
 export type ChannelId = (typeof CHANNELS)[number]['id']

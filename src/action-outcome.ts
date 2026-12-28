@@ -61,8 +61,14 @@ export function normalizeActionOutcome(payload: unknown): ActionOutcome {
 
   for (const item of results) {
     credits += num(item.total_credits)
-    // `skipped` 优先于 `success`：已签到的账号 `success` 也可能是 true
-    if (item.skipped === true || str(item.reason) === 'already') {
+    // `skipped` 优先于 `success`：已签到的账号 `success` 也可能是 true。
+    // Trae 0.12.82 只回 `already_checked_in: true`（没有 skipped / summary），
+    // 同样表示今日已签，不能落进失败分支。
+    if (
+      item.already_checked_in === true ||
+      item.skipped === true ||
+      str(item.reason) === 'already'
+    ) {
       already += 1
       continue
     }

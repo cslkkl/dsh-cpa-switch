@@ -21,10 +21,13 @@ export const WORKBUDDY = {
     login: true,
   },
   aliasPrefix: 'wb',
-  creditsPath: '/v0/management/plugins/workbuddy/credits',
-  modelsPath: '/v0/management/plugins/workbuddy/models/groups?refresh=1',
+  /** 浏览器 OAuth 登录的 WorkBuddy 凭据由 cpa-workbuddy 插件接管。 */
+  accountsPath: '/v0/management/plugins/cpa-workbuddy/dashboard',
+  creditsPath: '/v0/management/plugins/cpa-workbuddy/credits',
+  creditsRequest: { method: 'POST', body: '{}' },
+  modelsPath: '/v0/management/plugins/cpa-workbuddy/models?refresh=1',
   actions: {
-    checkin: '/v0/management/plugins/workbuddy/checkin',
+    checkin: '/v0/management/plugins/cpa-workbuddy/checkin',
     tasks: '/v0/management/plugins/workbuddy/tasks/run',
     refresh: '/v0/management/plugins/workbuddy/refresh',
     trial: '/v0/management/plugins/workbuddy/trial',
@@ -35,10 +38,36 @@ export const WORKBUDDY = {
     write: '/v0/management/plugins/workbuddy/config',
     field: 'checkin_auto',
   },
-  /** 会撤销用户的禁用（09:00 / 21:00 之后），启动时关掉 —— 见 `ops/enable.ts`。 */
   autoLifecycleField: 'lifecycle_auto',
   schoolPath: '/v0/management/plugins/workbuddy/school/vouchers',
-  parseCredits: parseNestedCredits,
+  mapAccount: (raw) => ({
+    auth_index: String(raw.auth_index ?? ''),
+    auth_id: String(raw.auth_id ?? raw.name ?? raw.id ?? ''),
+    nickname: String(raw.nickname ?? raw.label ?? raw.auth_index ?? ''),
+    disabled: raw.disabled === true,
+    status: raw.token_expired === true ? 'error' : raw.status,
+  }),
+  parseCredits: (payload) => {
+    const map = parseNestedCredits(payload)
+    const list = (
+      payload as
+        { accounts?: { auth_index?: unknown; quota?: Record<string, unknown> }[] } | undefined
+    )?.accounts
+    for (const item of list ?? []) {
+      const q = item.quota
+      if (q === undefined || q === null) continue
+      const remain = Number(q.remaining ?? 0)
+      const used = Number(q.used)
+      const total = Number(q.total)
+      map.set(item.auth_index, {
+        remain,
+        ...(Number.isFinite(used) ? { used } : {}),
+        ...(Number.isFinite(total) && total > 0 ? { size: total } : {}),
+        packages: [],
+      })
+    }
+    return map
+  },
   /**
    * 签到状态。
    *

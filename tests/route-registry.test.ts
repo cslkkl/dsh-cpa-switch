@@ -574,9 +574,9 @@ describe('重载空窗', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  /** 两个渠道都供 `glm-5.3`（→ 拆别名），`dfmodel` 只由 qoder 供（→ 裸名 + 渠道展示名）。 */
+  /** 两个渠道都供 `glm-5.3`（→ 拆别名），`dfmodel` 只由 loomy 供（→ 裸名 + 渠道展示名）。 */
   const FILES = [
-    { name: 'q1', provider: 'qoder' },
+    { name: 'q1', provider: 'loomy' },
     { name: 'w1', provider: 'workbuddy' },
   ]
   const MODELS = { q1: ['dfmodel', 'glm-5.3'], w1: ['glm-5.3'] }
@@ -598,7 +598,7 @@ describe('重载空窗', () => {
      */
     const afterFirst = pushed.at(-1)
     expect(afterFirst?.ids).toContain('dfmodel')
-    expect(afterFirst?.ids).toContain('qoder/glm-5.3')
+    expect(afterFirst?.ids).toContain('loomy/glm-5.3')
     expect(afterFirst?.ids).toContain('wb/glm-5.3')
     expect(afterFirst?.names).toContain('dfmodel')
 
@@ -802,13 +802,13 @@ describe('重载空窗', () => {
           savedAt: '2026-10-07T00:00:00.000Z',
           providers: [
             {
-              id: 'cpa-qoder',
+              id: 'cpa-loomy',
               profile: {
-                displayName: 'CPA Switch · Qoder',
+                displayName: 'CPA Switch · loomy',
                 api: 'openai-completions',
                 baseURL: 'http://127.0.0.1:8317/v1',
                 apiKeyEnv: 'CPA_API_KEY',
-                models: [{ id: 'dfmodel', name: 'Qoder · 旧名字' }],
+                models: [{ id: 'dfmodel', name: 'loomy · 旧名字' }],
               },
             },
           ],
@@ -835,9 +835,9 @@ describe('重载空窗', () => {
       const finalNames = pushed.at(-1)?.names ?? []
       expect(finalNames).toContain('dfmodel')
       expect(finalNames).toContain('glm-5.3')
-      expect(finalNames).not.toContain('Qoder · 旧名字')
+      expect(finalNames).not.toContain('loomy · 旧名字')
       expect(modelsOf(entry.options.config).map((row) => String(row.name))).not.toContain(
-        'Qoder · 旧名字',
+        'loomy · 旧名字',
       )
     })
 
@@ -974,8 +974,8 @@ describe('推送行的模态与展示名', () => {
 // ── 别名要在「凭据报的是别名形态」时也能算出来 ──────────────────────────
 //
 // 实机发现（2026-10-06）：`auth-files/models` 返回的**就是别名形态**
-// （`wb/glm-4.6`、`zcode/glm-4.6`），不是裸名。而 `invertByChannel` 原样收键，
-// 于是 `wb/glm-4.6` 与 `zcode/glm-4.6` 成了**两个不同的键** ——
+// （`wb/glm-4.6`、`minimax-oauth/glm-4.6`），不是裸名。而 `invertByChannel` 原样收键，
+// 于是 `wb/glm-4.6` 与 `minimax-oauth/glm-4.6` 成了**两个不同的键** ——
 // 同名关系永远算不出来，`overlaps` 恒为空，**别名不再自动生成**。
 //
 // ⚠️ 这是静默失效：`patchModelAlias` 要求 `overlaps` 非空，空则整个跳过，
@@ -1007,14 +1007,14 @@ describe('同名的识别要剥掉前缀', () => {
   const configPath = (): string => join(home, 'cpa-panel', 'runtime', 'cpa', 'config.yaml')
 
   it('⚠️ 凭据报别名形态时，仍要认出「两个渠道供同一个模型」并写进 config.yaml', async () => {
-    // workbuddy 与 zcode 都供 glm-4.6，且**各自报的是带前缀的形态**
+    // workbuddy 与 minimax-oauth 都供 glm-4.6，且**各自报的是带前缀的形态**
     const cpa = fakeCpa({
       files: [
         { name: 'w1', provider: 'workbuddy' },
-        { name: 'z1', provider: 'zcode' },
+        { name: 'z1', provider: 'minimax-oauth' },
       ],
-      models: { w1: ['wb/glm-4.6'], z1: ['zcode/glm-4.6'] },
-      catalog: ['wb/glm-4.6', 'zcode/glm-4.6'],
+      models: { w1: ['wb/glm-4.6'], z1: ['minimax-oauth/glm-4.6'] },
+      catalog: ['wb/glm-4.6', 'minimax-oauth/glm-4.6'],
     })
     const { entry } = fakeEntry(BASELINE)
     const { host } = fakeHost(entry)
@@ -1023,7 +1023,7 @@ describe('同名的识别要剥掉前缀', () => {
     // 别名段必须真的写出来 —— 认不出同名时 `overlaps` 为空，`patchModelAlias` 整个跳过
     const config = readFileSync(configPath(), 'utf8')
     expect(config).toContain('wb/glm-4.6')
-    expect(config).toContain('zcode/glm-4.6')
+    expect(config).toContain('minimax-oauth/glm-4.6')
     expect(config).toContain('name: "glm-4.6"')
   })
 
@@ -1084,7 +1084,7 @@ describe('目录与渠道供给面不同步时不许推（CPA · 兜底名）', 
 
   /** 两个模型都由**独供**渠道供给 —— 独供没有别名，展示名只能靠归属反查。 */
   const FILES = [
-    { name: 'q1', provider: 'qoder' },
+    { name: 'q1', provider: 'loomy' },
     { name: 'w1', provider: 'workbuddy' },
   ]
   const MODELS = { q1: ['dfmodel'], w1: ['deepseek-v3-2-volc'] }
@@ -1212,7 +1212,7 @@ describe('目录与渠道供给面不同步时不许推（CPA · 兜底名）', 
   it('⚠️ 一个渠道永久读不到时跳过它，其余照常推出（不许全灭）', async () => {
     const cpa = fakeCpa({
       files: [
-        { name: 'q1', provider: 'qoder' },
+        { name: 'q1', provider: 'loomy' },
         { name: 'w1', provider: 'workbuddy' },
       ],
       models: { q1: ['dfmodel'], w1: ['deepseek-v3-2-volc'] },
@@ -1243,9 +1243,9 @@ describe('目录与渠道供给面不同步时不许推（CPA · 兜底名）', 
     const cpa = fakeCpa({
       files: [
         { name: 'w1', provider: 'workbuddy' },
-        { name: 'z1', provider: 'zcode' },
+        { name: 'z1', provider: 'minimax-oauth' },
       ],
-      // 两家都供 glm-4.6（本该拆别名），但 zcode **永久**读不到
+      // 两家都供 glm-4.6（本该拆别名），但 minimax-oauth **永久**读不到
       models: { w1: ['glm-4.6', 'hy3'], z1: ['glm-4.6'] },
       catalog: ['glm-4.6', 'hy3'],
     })
@@ -1276,7 +1276,7 @@ describe('目录与渠道供给面不同步时不许推（CPA · 兜底名）', 
     const cpa = fakeCpa({
       files: [
         { name: 'w1', provider: 'workbuddy' },
-        { name: 'z1', provider: 'zcode' },
+        { name: 'z1', provider: 'minimax-oauth' },
       ],
       models: { w1: ['glm-4.6'], z1: ['glm-4.6'] },
       catalog: ['glm-4.6'],
@@ -1291,7 +1291,7 @@ describe('目录与渠道供给面不同步时不许推（CPA · 兜底名）', 
     // 等到了 z1 → 两家都供 glm-4.6 → 别名拆得出来（证明没跳过一个健康渠道）
     const config = readFileSync(configPath(), 'utf8')
     expect(config).toContain('wb/glm-4.6')
-    expect(config).toContain('zcode/glm-4.6')
+    expect(config).toContain('minimax-oauth/glm-4.6')
     expect(pushed.flatMap((p) => p.names).map(String)).toContain('glm-4.6')
   })
 })
@@ -1351,7 +1351,7 @@ describe('启动用持久缓存', () => {
     /** 按渠道归组（夹具里的 id 前缀足够判断归属；这本身不是被测行为）。 */
     const byChannel = new Map<string, { id: string; name: string }[]>()
     for (const model of models) {
-      const channel = model.id.startsWith('hy3') ? 'workbuddy' : 'qoder'
+      const channel = model.id.startsWith('hy3') ? 'workbuddy' : 'loomy'
       byChannel.set(channel, [...(byChannel.get(channel) ?? []), model])
     }
     writeFileSync(
@@ -1411,7 +1411,7 @@ describe('启动用持久缓存', () => {
   }
 
   const FILES = [
-    { name: 'q1', provider: 'qoder' },
+    { name: 'q1', provider: 'loomy' },
     { name: 'w1', provider: 'workbuddy' },
   ]
   const MODELS = { q1: ['dfmodel'], w1: ['hy3'] }
@@ -1431,9 +1431,9 @@ describe('启动用持久缓存', () => {
           'hy3',
           'WorkBuddy（CPA）· hy3',
         ),
-        cachedGroup('cpa-qoder', 'CPA Switch · Qoder', 'dfmodel', 'Qoder · dfmodel'),
+        cachedGroup('cpa-loomy', 'CPA Switch · loomy', 'dfmodel', 'loomy · dfmodel'),
       ],
-      { hy3: 'cpa-workbuddy', dfmodel: 'qoder' },
+      { hy3: 'cpa-workbuddy', dfmodel: 'loomy' },
     )
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     cpa.hangNext('', 99)
@@ -1446,8 +1446,8 @@ describe('启动用持久缓存', () => {
     })
 
     expect(pushed[0]?.ourProviderIds).not.toContain('cpa-cpa-workbuddy')
-    expect(pushed[0]?.ourProviderIds).toContain('cpa-qoder')
-    expect(pushed[0]?.groups['cpa-qoder']?.ids).toEqual(['dfmodel'])
+    expect(pushed[0]?.ourProviderIds).toContain('cpa-loomy')
+    expect(pushed[0]?.groups['cpa-loomy']?.ids).toEqual(['dfmodel'])
     expect(pushed[0]?.ids).not.toContain('hy3')
     expect(pushed[0]?.allProviderIds).toContain('cliproxy')
   })
@@ -1497,7 +1497,7 @@ describe('启动用持久缓存', () => {
    */
   it('⚠️ 启动立刻推出缓存清单，不等任何 CPA 读', async () => {
     seedCache([
-      { id: 'dfmodel', name: 'Qoder · dfmodel' },
+      { id: 'dfmodel', name: 'loomy · dfmodel' },
       { id: 'hy3', name: 'WorkBuddy · hy3' },
     ])
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
@@ -1511,7 +1511,7 @@ describe('启动用持久缓存', () => {
       expect(pushed.length).toBeGreaterThan(0)
     })
 
-    expect(pushed[0]?.names).toContain('Qoder · dfmodel')
+    expect(pushed[0]?.names).toContain('loomy · dfmodel')
     expect(pushed[0]?.names).toContain('WorkBuddy · hy3')
     // 启动即用，所以 **没有一条** CPA 读需要放行
     expect(pushed[0]?.names.some((n) => String(n).startsWith('CPA · '))).toBe(false)
@@ -1531,7 +1531,7 @@ describe('启动用持久缓存', () => {
    */
   it('⚠️ 装配即推缓存清单（不调 refresh，也不等 CPA）', async () => {
     seedCache([
-      { id: 'dfmodel', name: 'Qoder · dfmodel' },
+      { id: 'dfmodel', name: 'loomy · dfmodel' },
       { id: 'hy3', name: 'WorkBuddy · hy3' },
     ])
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
@@ -1545,7 +1545,7 @@ describe('启动用持久缓存', () => {
     await until(() => {
       expect(pushed.length).toBeGreaterThan(0)
     })
-    expect(pushed[0]?.names).toContain('Qoder · dfmodel')
+    expect(pushed[0]?.names).toContain('loomy · dfmodel')
     expect(pushed[0]?.names).toContain('WorkBuddy · hy3')
     // 启动即用：没有一条 CPA 读被放行，也没有兜底名
     expect(pushed[0]?.names.some((n) => String(n).startsWith('CPA · '))).toBe(false)
@@ -1574,7 +1574,7 @@ describe('启动用持久缓存', () => {
    * 名字故意写旧，好断言「缓存被这一轮的新值覆盖」而不是原样留着。
    */
   it('读全后更新缓存（写盘的必须是这一轮的新清单）', async () => {
-    seedCache([{ id: 'dfmodel', name: 'Qoder · 旧名字' }])
+    seedCache([{ id: 'dfmodel', name: 'loomy · 旧名字' }])
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     const { entry } = fakeEntry(BASELINE)
     const { host } = fakeHost(entry)
@@ -1600,7 +1600,7 @@ describe('启动用持久缓存', () => {
    * 这条与「启动用缓存」配对：一个保证有得用，一个保证用的是干净的。
    */
   it('⚠️ 读不全时缓存保持原样（半成品不进缓存）', async () => {
-    seedCache([{ id: 'dfmodel', name: 'Qoder · dfmodel' }])
+    seedCache([{ id: 'dfmodel', name: 'loomy · dfmodel' }])
     const before = readFileSync(cachePath(), 'utf8')
 
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
@@ -1627,12 +1627,12 @@ describe('启动用持久缓存', () => {
    * 也就是说没有这条，「完整快照才写盘」这半边是**裸奔**的。
    */
   it('⚠️ 跳过永久坏渠道时也不写缓存（那份清单少一个渠道）', async () => {
-    seedCache([{ id: 'dfmodel', name: 'Qoder · dfmodel' }])
+    seedCache([{ id: 'dfmodel', name: 'loomy · dfmodel' }])
     const before = readFileSync(cachePath(), 'utf8')
 
     const cpa = fakeCpa({
       files: [
-        { name: 'q1', provider: 'qoder' },
+        { name: 'q1', provider: 'loomy' },
         { name: 'w1', provider: 'workbuddy' },
       ],
       models: { q1: ['dfmodel'], w1: ['hy3'] },
@@ -1646,7 +1646,7 @@ describe('启动用持久缓存', () => {
     await attachRouteRegistry(host, depsFor(cpa))('boot')
 
     // 清单确实推了（好渠道的模型在）—— 走的是「跳过」那条路，不是提前 return
-    expect(pushed.flatMap((p) => p.names).map(String)).toContain('Qoder · dfmodel')
+    expect(pushed.flatMap((p) => p.names).map(String)).toContain('loomy · dfmodel')
     // 但缓存**没被改写**
     expect(readFileSync(cachePath(), 'utf8')).toBe(before)
   })
@@ -1689,7 +1689,7 @@ describe('启动用持久缓存', () => {
    * 判据形状：种一份**别的端口**的缓存 → 启动时**不许**拿它当快路径。
    */
   it('⚠️ 端口变了就不认这份缓存（baseURL 指向旧端口）', async () => {
-    seedCache([{ id: 'old-port-model', name: 'Qoder · old-port-model' }], 9999)
+    seedCache([{ id: 'old-port-model', name: 'loomy · old-port-model' }], 9999)
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     cpa.hangNext('', 99)
     const { entry, pushed } = fakeEntry(BASELINE)
@@ -1709,7 +1709,7 @@ describe('启动用持久缓存', () => {
    * 反向判据：若哪天有人加了 TTL，这条会红。
    */
   it('⚠️ 很久以前的缓存仍然用于启动（不设硬过期）', async () => {
-    seedCache([{ id: 'ancient', name: 'Qoder · ancient' }])
+    seedCache([{ id: 'ancient', name: 'loomy · ancient' }])
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     cpa.hangNext('', 99)
     const { entry, pushed } = fakeEntry(BASELINE)
@@ -1720,7 +1720,7 @@ describe('启动用持久缓存', () => {
       expect(pushed.length).toBeGreaterThan(0)
     })
 
-    expect(pushed[0]?.names).toContain('Qoder · ancient')
+    expect(pushed[0]?.names).toContain('loomy · ancient')
   })
 
   /**
@@ -1730,7 +1730,7 @@ describe('启动用持久缓存', () => {
    * `config-reload` 另写一套，这条会红。
    */
   it('⚠️ 重载也用缓存做快路径（与启动共用一套）', async () => {
-    seedCache([{ id: 'dfmodel', name: 'Qoder · dfmodel' }])
+    seedCache([{ id: 'dfmodel', name: 'loomy · dfmodel' }])
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     cpa.hangNext('', 99)
     const { entry, pushed } = fakeEntry(BASELINE)
@@ -1744,7 +1744,7 @@ describe('启动用持久缓存', () => {
     await until(() => {
       expect(pushed.length).toBeGreaterThan(0)
     })
-    expect(pushed[0]?.names).toContain('Qoder · dfmodel')
+    expect(pushed[0]?.names).toContain('loomy · dfmodel')
   })
 
   it('⚠️ 启动缓存里的 profile 套用当前路由覆盖（旧 baseURL 不焊死）', async () => {
@@ -1753,7 +1753,7 @@ describe('启动用持久缓存', () => {
     process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = override
     try {
       seedCache([
-        { id: 'dfmodel', name: 'Qoder · dfmodel' },
+        { id: 'dfmodel', name: 'loomy · dfmodel' },
         { id: 'hy3', name: 'WorkBuddy · hy3' },
       ])
       const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
@@ -1770,7 +1770,7 @@ describe('启动用持久缓存', () => {
           providers: Record<string, { baseURL?: string }>
         }
       ).providers
-      expect(providers[String(providerIdOf('qoder'))]?.baseURL).toBe(override)
+      expect(providers[String(providerIdOf('loomy'))]?.baseURL).toBe(override)
       expect(providers[String(providerIdOf('workbuddy'))]?.baseURL).toBe(override)
     } finally {
       if (previous === undefined) delete process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL
@@ -1785,7 +1785,7 @@ describe('启动用持久缓存', () => {
     process.env.DSH_CPA_SWITCH_ROUTE_BASE_URL = first
     try {
       seedCache([
-        { id: 'dfmodel', name: 'Qoder · dfmodel' },
+        { id: 'dfmodel', name: 'loomy · dfmodel' },
         { id: 'hy3', name: 'WorkBuddy · hy3' },
       ])
       const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
@@ -1799,7 +1799,7 @@ describe('启动用持久缓存', () => {
           }
         ).providers
         return [
-          String(providers[String(providerIdOf('qoder'))]?.baseURL),
+          String(providers[String(providerIdOf('loomy'))]?.baseURL),
           String(providers[String(providerIdOf('workbuddy'))]?.baseURL),
         ]
       }
@@ -1901,14 +1901,14 @@ describe('思考档位声明', () => {
    * 所以这里要的是**同一份清单里两种拼写并存** —— 只断言单一渠道的用例，断不出
    * 接线断没断；而这条一旦红了，指向的就是「值没按行的渠道给」。
    */
-  it('⚠️ 同一份清单里「关」按各自渠道给：zcode 是 none、workbuddy 是 off', async () => {
+  it('⚠️ 同一份清单里「关」按保留渠道给：都是 off', async () => {
     const cpa = fakeCpa({
       files: [
         { name: 'w1', provider: 'workbuddy' },
-        { name: 'z1', provider: 'zcode' },
+        { name: 'z1', provider: 'minimax-oauth' },
       ],
-      // ⚠️ zcode 这边用 `glm-5.2` 而不是 `glm-5.3`：后者 2026-10-12 实测「两档都 0 思考」，
-      // 已按逐模型省略摘掉档位 —— 拿它当「zcode 的关词是 none」的标本会撞上省略分支
+      // ⚠️ minimax-oauth 这边用 `glm-5.2` 而不是 `glm-5.3`：后者 2026-10-12 实测「两档都 0 思考」，
+      // 已按逐模型省略摘掉档位 —— 拿它当「minimax-oauth 的关词是 none」的标本会撞上省略分支
       // （判据会红，但红的不是拼写接线，而是标本选错了）。
       models: { w1: ['deepseek-v4.1-flash'], z1: ['glm-5.2'] },
       catalog: ['deepseek-v4.1-flash', 'glm-5.2'],
@@ -1926,7 +1926,7 @@ describe('思考档位声明', () => {
     // 两条都在，才谈得上「逐行」——少一条就退化成「整份共用同一个值」。
     expect([...effortsOf.keys()].sort()).toEqual(['deepseek-v4.1-flash', 'glm-5.2'])
     expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'off', high: 'high' })
-    expect(effortsOf.get('glm-5.2')).toEqual({ off: 'none', high: 'high' })
+    expect(effortsOf.get('glm-5.2')).toEqual({ off: 'off', high: 'high' })
   })
 
   /**
@@ -1942,14 +1942,9 @@ describe('思考档位声明', () => {
    */
   it('⚠️ 路由级不许出现 reasoning —— 否则摘了档位的模型每次都炸', async () => {
     const cpa = fakeCpa({
-      files: [
-        { name: 'w1', provider: 'workbuddy' },
-        // zcode 的 glm-5.3 在校准表里带 `reasoningEfforts: false`（摘掉档位），
-        // 正是宿主只认 `off` 的那一类 —— 路由级默认档位一出现它就会崩。
-        { name: 'z1', provider: 'zcode' },
-      ],
-      models: { w1: ['deepseek-v4.1-flash'], z1: ['glm-5.3'] },
-      catalog: ['deepseek-v4.1-flash', 'glm-5.3'],
+      files: [{ name: 'w1', provider: 'workbuddy' }],
+      models: { w1: ['deepseek-v4.1-flash', 'hunyuan-chat'] },
+      catalog: ['deepseek-v4.1-flash', 'hunyuan-chat'],
     })
     const { entry, pushed } = fakeEntry(BASELINE)
 
@@ -1965,7 +1960,7 @@ describe('思考档位声明', () => {
     const effortsOf = new Map(
       (record?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
     )
-    expect(effortsOf.get('glm-5.3')).toBeUndefined()
+    expect(effortsOf.get('hunyuan-chat')).toBeUndefined()
     expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'off', high: 'high' })
   })
 
@@ -2024,31 +2019,9 @@ describe('思考档位声明', () => {
    * ⚠️ 判据要**同清单里对调与照常并存**才站得住 ——
    * 只断言「对调的那条换了」，挡不住「顺手把所有条目都换了」。
    *
-   * 走**真实校准表**（`qoder.dfmodel` 标了对调、`qoder.qmodel` 没标），
+   * 走**真实校准表**（`loomy.dfmodel` 标了对调、`loomy.qmodel` 没标），
    * 所以顺带钉住「标记真的接上线」：若 `buildCpaRouteProfile` 漏传第三个参数，这条会红。
    */
-  it('⚠️ 对调的模型值正好互换，同渠道未标的照常', async () => {
-    const cpa = fakeCpa({
-      files: [{ name: 'q1', provider: 'qoder' }],
-      models: { q1: ['dfmodel', 'qmodel'] },
-      catalog: ['dfmodel', 'qmodel'],
-    })
-    const { entry, pushed } = fakeEntry(BASELINE)
-
-    await attachRouteRegistry(
-      fakeHost(entry).host,
-      withReasoning(cpa, () => true),
-    )('boot')
-
-    const effortsOf = new Map(
-      (pushed.at(-1)?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
-    )
-    // 对调：界面「关」→ high、界面「开」→ 该渠道的关词
-    expect(effortsOf.get('dfmodel')).toEqual({ off: 'high', high: 'off' })
-    // 未标：照常
-    expect(effortsOf.get('qmodel')).toEqual({ off: 'off', high: 'high' })
-  })
-
   /**
    * ⚠️ **只带档位标记的条目不许顺带改窗口**（2026-10-12）。
    *
@@ -2103,7 +2076,7 @@ describe('思考档位声明', () => {
 
     /** 两渠道各两个模型：用来验「隐藏是逐（渠道,模型）的」。 */
     const FILES = [
-      { name: 'q1', provider: 'qoder' },
+      { name: 'q1', provider: 'loomy' },
       { name: 'w1', provider: 'workbuddy' },
     ]
     const MODELS = { q1: ['dfmodel', 'qmodel'], w1: ['glm-5.2', 'kimi-k3'] }
@@ -2120,7 +2093,7 @@ describe('思考档位声明', () => {
 
       await attachRouteRegistry(
         fakeHost(entry).host,
-        withHidden(cpa, (channel, bare) => channel === 'qoder' && bare === 'dfmodel'),
+        withHidden(cpa, (channel, bare) => channel === 'loomy' && bare === 'dfmodel'),
       )('boot')
 
       const ids = pushed.at(-1)?.ids ?? []
@@ -2139,7 +2112,7 @@ describe('思考档位声明', () => {
       const cpa = fakeCpa({
         files: [
           { name: 'w1', provider: 'workbuddy' },
-          { name: 'z1', provider: 'zcode' },
+          { name: 'z1', provider: 'minimax-oauth' },
         ],
         models: { w1: ['glm-5.2'], z1: ['glm-5.2'] },
         catalog: ['glm-5.2'],
@@ -2153,11 +2126,11 @@ describe('思考档位声明', () => {
 
       const ids = pushed.at(-1)?.ids ?? []
       /**
-       * 两条行 id 不同（workbuddy 那条是别名形态 `wb/glm-5.2`，zcode 那条也是
-       * `zcode/glm-5.2`）—— 所以「只剩一条」就足以证明**没按裸名全局隐藏**。
+       * 两条行 id 不同（workbuddy 那条是别名形态 `wb/glm-5.2`，minimax-oauth 那条也是
+       * `minimax-oauth/glm-5.2`）—— 所以「只剩一条」就足以证明**没按裸名全局隐藏**。
        */
       expect(ids).toHaveLength(1)
-      expect(ids).toContain('zcode/glm-5.2')
+      expect(ids).toContain('minimax-oauth/glm-5.2')
     })
 
     it('不传这个依赖时行为完全不变（把所有模型都推上去）', async () => {
@@ -2231,7 +2204,7 @@ describe('思考档位声明', () => {
       await refresh('boot')
       expect((pushed.at(-1)?.ids ?? []).length).toBe(4)
 
-      const hidden = new Set(['qoder:dfmodel', 'workbuddy:glm-5.2', 'workbuddy:kimi-k3'])
+      const hidden = new Set(['loomy:dfmodel', 'workbuddy:glm-5.2', 'workbuddy:kimi-k3'])
       await attachRouteRegistry(host, {
         ...depsFor(cpa),
         isHiddenModel: (channel, bare) => hidden.has(`${channel}:${bare}`),
@@ -2263,7 +2236,7 @@ describe('思考档位声明', () => {
       cpa.setCatalogRounds([CATALOG, ['dfmodel', 'qmodel', 'kimi-k3']])
       await attachRouteRegistry(host, {
         ...depsFor(cpa),
-        isHiddenModel: (channel, bare) => channel === 'qoder' && bare === 'dfmodel',
+        isHiddenModel: (channel, bare) => channel === 'loomy' && bare === 'dfmodel',
       })('refresh')
 
       await tick()
@@ -2281,7 +2254,7 @@ describe('思考档位声明', () => {
    */
   describe('候选行', () => {
     const FILES = [
-      { name: 'q1', provider: 'qoder' },
+      { name: 'q1', provider: 'loomy' },
       { name: 't1', provider: 'trae' },
     ]
     const MODELS = { q1: ['dfmodel', 'qmodel'], t1: ['glm-5.2'] }
@@ -2293,10 +2266,10 @@ describe('思考档位声明', () => {
       const refresh = await attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
       await refresh('boot')
 
-      expect(refresh.candidatesOf('qoder').map((row) => row.bare)).toEqual(['dfmodel', 'qmodel'])
+      expect(refresh.candidatesOf('loomy').map((row) => row.bare)).toEqual(['dfmodel', 'qmodel'])
       expect(refresh.candidatesOf('trae').map((row) => row.bare)).toEqual(['glm-5.2'])
       // 没有这个渠道时是空数组（调用方按「还不知道」处理，不是「没有模型」）
-      expect(refresh.candidatesOf('zcode')).toEqual([])
+      expect(refresh.candidatesOf('minimax-oauth')).toEqual([])
     })
 
     /**
@@ -2308,11 +2281,11 @@ describe('思考档位声明', () => {
       const { entry } = fakeEntry(BASELINE)
       const refresh = await attachRouteRegistry(fakeHost(entry).host, {
         ...depsFor(cpa),
-        isHiddenModel: (channel, bare) => channel === 'qoder' && bare === 'dfmodel',
+        isHiddenModel: (channel, bare) => channel === 'loomy' && bare === 'dfmodel',
       })
       await refresh('boot')
 
-      expect(refresh.candidatesOf('qoder').map((row) => row.bare)).toEqual(['dfmodel', 'qmodel'])
+      expect(refresh.candidatesOf('loomy').map((row) => row.bare)).toEqual(['dfmodel', 'qmodel'])
     })
 
     /**
@@ -2328,7 +2301,7 @@ describe('思考档位声明', () => {
       const pushedBares = new Set(
         (pushed.at(-1)?.rows ?? []).map((row) => String(row.id).replace(/^[^/]+\//, '')),
       )
-      for (const row of refresh.candidatesOf('qoder')) {
+      for (const row of refresh.candidatesOf('loomy')) {
         expect([...pushedBares]).toContain(row.bare)
       }
     })
@@ -2356,7 +2329,7 @@ describe('思考档位声明', () => {
           String(row.name),
         ]),
       )
-      const rows = refresh.candidatesOf('qoder')
+      const rows = refresh.candidatesOf('loomy')
       for (const row of rows) {
         expect(row.label).toBe(nameByBare.get(row.bare))
         /**
@@ -2713,8 +2686,8 @@ describe('供给面只收托管渠道的可用凭据', () => {
       files: [
         { name: 'w1', provider: 'workbuddy', status: 'active' },
         { name: 't1', provider: 'trae', status: 'active' },
-        { name: 'q1', provider: 'qoder', status: 'active' },
-        { name: 'z1', provider: 'zcode', status: 'active' },
+        { name: 'q1', provider: 'loomy', status: 'active' },
+        { name: 'z1', provider: 'minimax-oauth', status: 'active' },
       ],
       models: {
         w1: ['hy3', 'kimi-k2.7'],
@@ -2754,7 +2727,7 @@ describe('供给面只收托管渠道的可用凭据', () => {
     // ⚠️ 光看名字不够：**四个组各在**（上面那批是并集，渠道串了也能全中）。
     // 根修后渠道不再烤进 `name`，所以「谁在哪个组」只能看分组身份。
     expect([...(pushed.at(-1)?.ourProviderIds ?? [])].sort()).toEqual(
-      ['workbuddy', 'trae', 'qoder', 'zcode'].map((id) => providerIdOf(id)).sort(),
+      ['workbuddy', 'trae', 'loomy', 'minimax-oauth'].map((id) => providerIdOf(id)).sort(),
     )
   })
 
@@ -2832,29 +2805,29 @@ describe('目录护栏与有限重读', () => {
   })
 
   const FILES = [
-    { name: 'q1', provider: 'qoder' },
+    { name: 'q1', provider: 'loomy' },
     { name: 'w1', provider: 'workbuddy' },
   ]
   const MODELS = { q1: ['dfmodel', 'glm-5.3'], w1: ['glm-5.3'] }
   const CATALOG = ['dfmodel', 'glm-5.3']
 
   /**
-   * 读全时的三行：`dfmodel` 只由 qoder 供（裸名），`glm-5.3` **两家都供**
-   * ⇒ 按渠道拆成两条别名（`qoder/glm-5.3` / `wb/glm-5.3`）。
+   * 读全时的三行：`dfmodel` 只由 loomy 供（裸名），`glm-5.3` **两家都供**
+   * ⇒ 按渠道拆成两条别名（`loomy/glm-5.3` / `wb/glm-5.3`）。
    *
    * 这份夹具是刻意的：它让「一个渠道消失」同时**改名**另一个渠道的行
    * （别名不再需要 ⇒ 变回裸名）。护栏拿行 id 比就会在这里误判 ——
    * 见 `shrunkRows` 的比较单位。
    */
-  const FULL_IDS = ['dfmodel', 'qoder/glm-5.3', 'wb/glm-5.3']
+  const FULL_IDS = ['dfmodel', 'loomy/glm-5.3', 'wb/glm-5.3']
   const FULL_CHANNELS: Record<string, string> = {
-    dfmodel: 'qoder',
-    'qoder/glm-5.3': 'qoder',
+    dfmodel: 'loomy',
+    'loomy/glm-5.3': 'loomy',
     'wb/glm-5.3': 'workbuddy',
   }
   const FULL_ROWS = [
-    { id: 'dfmodel', name: 'Qoder · dfmodel' },
-    { id: 'qoder/glm-5.3', name: 'Qoder · glm-5.3' },
+    { id: 'dfmodel', name: 'loomy · dfmodel' },
+    { id: 'loomy/glm-5.3', name: 'loomy · glm-5.3' },
     { id: 'wb/glm-5.3', name: 'WorkBuddy · glm-5.3' },
   ]
 
@@ -2867,7 +2840,7 @@ describe('目录护栏与有限重读', () => {
     /** 按行归属分成组（这份夹具的 `channels` 就是归属来源）。 */
     const byChannel = new Map<string, typeof models>()
     for (const model of models) {
-      const channel = channels[model.id] ?? 'qoder'
+      const channel = channels[model.id] ?? 'loomy'
       byChannel.set(channel, [...(byChannel.get(channel) ?? []), model])
     }
     writeFileSync(
@@ -2988,10 +2961,10 @@ describe('目录护栏与有限重读', () => {
   it('⚠️ 缓存里的声明字段随快路径原样推回（maxTokens 不丢）', async () => {
     seedCache(
       [
-        { id: 'dfmodel', name: 'Qoder · dfmodel', maxTokens: 384000 },
+        { id: 'dfmodel', name: 'loomy · dfmodel', maxTokens: 384000 },
         { id: 'wb/glm-5.3', name: 'WorkBuddy · glm-5.3', maxTokens: 64000 },
       ],
-      { dfmodel: 'qoder', 'wb/glm-5.3': 'workbuddy' },
+      { dfmodel: 'loomy', 'wb/glm-5.3': 'workbuddy' },
     )
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     const { pushed } = attach(cpa)
@@ -3036,7 +3009,7 @@ describe('目录护栏与有限重读', () => {
    */
   it('⚠️ 重读拿到更好的 → 推新的、覆盖缓存', async () => {
     // 上一份少了 workbuddy 那一行（模拟「上次也只读到一半」）
-    seedCache(FULL_ROWS.slice(0, 2), { dfmodel: 'qoder', 'qoder/glm-5.3': 'qoder' })
+    seedCache(FULL_ROWS.slice(0, 2), { dfmodel: 'loomy', 'loomy/glm-5.3': 'loomy' })
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     cpa.setCatalogRounds([['dfmodel'], CATALOG])
     const { refresh, pushed, gate } = attach(cpa)
@@ -3106,8 +3079,8 @@ describe('目录护栏与有限重读', () => {
    *
    * 删号 / 凭据失效时清单**合法地**变小，拦下来就是把删号卡死。
    *
-   * ⚠️ 这条夹具刻意让「workbuddy 消失」同时**改名** qoder 的行
-   * （`qoder/glm-5.3` → `glm-5.3`，别名不再需要）—— 所以它同时钉住
+   * ⚠️ 这条夹具刻意让「workbuddy 消失」同时**改名** loomy 的行
+   * （`loomy/glm-5.3` → `glm-5.3`，别名不再需要）—— 所以它同时钉住
    * 「比较单位是（渠道, 模型）而不是行 id」。
    */
   it('⚠️ 被跳过的渠道：它名下的缩水放行（删号不许被卡死）', async () => {
@@ -3133,14 +3106,14 @@ describe('目录护栏与有限重读', () => {
   it('⚠️ 放行只覆盖被跳过的渠道：别的渠道缩水照样拦', async () => {
     seedFullCache()
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
-    // workbuddy 永久坏（允许它缩水），同时 qoder 的目录也残了（**不许**）
+    // workbuddy 永久坏（允许它缩水），同时 loomy 的目录也残了（**不许**）
     cpa.makeChannelSupplyPermanent(Number.MAX_SAFE_INTEGER, 'w1')
     cpa.setCatalogRounds([['dfmodel']])
     const { refresh, gate } = attach(cpa)
 
     await refresh('boot')
 
-    // workbuddy 的消失被放行，但 qoder 的 `glm-5.3` 消失没有被放行 → 仍然排链
+    // workbuddy 的消失被放行，但 loomy 的 `glm-5.3` 消失没有被放行 → 仍然排链
     expect(gate.pending()).toEqual([2000])
     await drain(gate)
     await refresh.settled()
@@ -3161,7 +3134,7 @@ describe('目录护栏与有限重读', () => {
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     // 用户在面板上禁用了 workbuddy 的号 —— 它的模型不该供给，也不该被护栏拦
     cpa.setFiles([
-      { name: 'q1', provider: 'qoder' },
+      { name: 'q1', provider: 'loomy' },
       { name: 'w1', provider: 'workbuddy', disabled: true, status: 'disabled' },
     ])
     const { refresh, pushed, gate } = attach(cpa)
@@ -3263,39 +3236,16 @@ describe('按渠道分组', () => {
   const FILES = [
     { name: 'w1', provider: 'workbuddy' },
     { name: 't1', provider: 'trae' },
-    { name: 'q1', provider: 'qoder' },
-    { name: 'z1', provider: 'zcode' },
-    { name: 'f1', provider: 'freetier' },
-    { name: 'm1', provider: 'free-model-hub' },
-    { name: 'o1', provider: 'omc-free-tier' },
-    { name: 'l1', provider: 'loomy' },
-    { name: 'n1', provider: 'minimax-oauth' },
-    { name: 'p1', provider: 'freetier-plugin' },
+    { name: 'q1', provider: 'loomy' },
+    { name: 'z1', provider: 'minimax-oauth' },
   ]
   const MODELS = {
     w1: ['glm-5.3', 'hy3'],
     t1: ['glm-5.3', 'kimi-k3'],
     q1: ['dfmodel'],
     z1: ['glm-5.3'],
-    f1: ['ftmodel'],
-    m1: ['fhmodel'],
-    o1: ['omcmodel'],
-    l1: ['loomymodel'],
-    n1: ['mmodel'],
-    p1: ['pmodel'],
   }
-  const CATALOG = [
-    'glm-5.3',
-    'hy3',
-    'kimi-k3',
-    'dfmodel',
-    'ftmodel',
-    'fhmodel',
-    'omcmodel',
-    'loomymodel',
-    'mmodel',
-    'pmodel',
-  ]
+  const CATALOG = ['glm-5.3', 'hy3', 'kimi-k3', 'dfmodel']
 
   /** 老版本留下的骨架：只有 `cpa`（升级上来的机器就是这个样子）。 */
   const LEGACY_SKELETON = {
@@ -3319,12 +3269,12 @@ describe('按渠道分组', () => {
      */
     expect(Object.keys(groups).sort()).toEqual(CHANNEL_IDS.map((id) => providerIdOf(id)).sort())
     // 独供模型落在自己渠道的组里
-    expect(groups['cpa-qoder']?.ids).toEqual(['dfmodel'])
+    expect(groups['cpa-loomy']?.ids).toEqual(['dfmodel'])
     expect(groups['cpa-workbuddy']?.ids).toContain('hy3')
     // 同名模型按渠道拆两条别名，各自落在**自己**那个组里
     expect(groups['cpa-workbuddy']?.ids).toContain('wb/glm-5.3')
     expect(groups['cpa-trae']?.ids).toContain('trae/glm-5.3')
-    expect(groups['cpa-zcode']?.ids).toContain('zcode/glm-5.3')
+    expect(groups['cpa-minimax-oauth']?.ids).toContain('minimax-oauth/glm-5.3')
     // 跨组串味：workbuddy 的组里不该出现别的渠道的行
     expect(groups['cpa-workbuddy']?.ids).not.toContain('trae/glm-5.3')
   })
@@ -3562,131 +3512,5 @@ describe('运行时补丁：新模型的窗口自动补', () => {
     expect((pushed.at(-1)?.rows ?? []).find((row) => row.id === 'glm-5.3')?.contextWindow).toBe(
       1_000_000,
     )
-  })
-})
-
-/**
- * Capy Review #115（medium bug）：可选插件目录读取不能阻塞所有渠道的路由刷新。
- * 两个新渠道的目录只应后台补齐；卡住时路由先按当前 caps 推；补齐 changed>0 再自动刷新一次。
- */
-describe('可选插件目录能力同步不阻塞路由', () => {
-  let home = ''
-
-  beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'cpa-optional-caps-'))
-    process.env.DSH_HOME = home
-    mkdirSync(join(home, 'cpa-panel', 'runtime', 'cpa'), { recursive: true })
-    writeFileSync(
-      join(home, 'cpa-panel', 'runtime', 'cpa', 'config.yaml'),
-      'config-version: 8\noauth:\n    auth-dir: "auth"\n',
-      'utf8',
-    )
-  })
-
-  afterEach(() => {
-    delete process.env.DSH_HOME
-    rmSync(home, { recursive: true, force: true })
-  })
-
-  it('⚠️ 可选目录读挂起不阻塞推送；放行后后台补齐并自动刷新', async () => {
-    const cpa = fakeCpa({
-      files: [{ name: 'fh1', provider: 'free-model-hub' }],
-      models: { fh1: ['auto-window-probe'] },
-      catalog: ['auto-window-probe'],
-      pluginCatalogs: { freeModelHub: [{ id: 'auto-window-probe', context_length: 555_000 }] },
-    })
-    cpa.hangNext('/v0/management/plugins/free-model-hub/models', 99)
-    const { entry, pushed } = fakeEntry(BASELINE)
-    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
-
-    const first = await Promise.race([
-      refresh('boot'),
-      new Promise<'blocked'>((resolve) => setTimeout(() => resolve('blocked'), 1500)),
-    ])
-    expect(first).not.toBe('blocked')
-    expect(pushed.length).toBeGreaterThan(0)
-    expect(
-      pushed.at(-1)?.rows.find((row) => row.id === 'auto-window-probe')?.contextWindow,
-    ).toBeUndefined()
-    await until(() => {
-      expect(cpa.requestedPaths()).toContain('/v0/management/plugins/free-model-hub/models')
-    })
-
-    cpa.release()
-    await until(() => {
-      expect(pushed.at(-1)?.rows.find((row) => row.id === 'auto-window-probe')?.contextWindow).toBe(
-        555_000,
-      )
-    }, 2500)
-    await tick(100)
-  })
-
-  it('没有 free-model-hub / freetier-plugin 渠道时一个可选目录请求都不发', async () => {
-    const cpa = fakeCpa({
-      files: [{ name: 'q1', provider: 'qoder' }],
-      models: { q1: ['dfmodel'] },
-      catalog: ['dfmodel'],
-    })
-    const { entry } = fakeEntry(BASELINE)
-    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
-
-    await refresh('boot')
-    await tick(100)
-    expect(cpa.requestedPaths().filter((path) => path.includes('/plugins/'))).toEqual([])
-  })
-
-  it('freetier-plugin 后台补齐 changed>0 后自动刷新，下一轮带上新窗口', async () => {
-    const cpa = fakeCpa({
-      files: [{ name: 'fp1', provider: 'freetier-plugin' }],
-      models: { fp1: ['ft-window-probe'] },
-      catalog: ['ft-window-probe'],
-      pluginCatalogs: {
-        freeModelHub: [{ id: 'irrelevant-model', context_length: 999_000 }],
-        freetierPlugin: [{ id: 'ft-window-probe', context: 777_000 }],
-      },
-    })
-    const { entry, pushed } = fakeEntry(BASELINE)
-    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
-
-    await refresh('boot')
-    expect(
-      pushed.at(-1)?.rows.find((row) => row.id === 'ft-window-probe')?.contextWindow,
-    ).toBeUndefined()
-    await until(() => {
-      expect(pushed.at(-1)?.rows.find((row) => row.id === 'ft-window-probe')?.contextWindow).toBe(
-        777_000,
-      )
-    }, 2500)
-    expect(cpa.requestedPaths()).not.toContain('/v0/management/plugins/free-model-hub/models')
-    expect(cpa.requestedPaths()).toContain('/v0/resource/plugins/cpa-freetier-plugin/api/status')
-    await tick(100)
-  })
-
-  it('⚠️ 能力补丁写盘失败时后台同步不循环刷新', async () => {
-    const endpoint = '/v0/management/plugins/free-model-hub/models'
-    const cpa = fakeCpa({
-      files: [{ name: 'fh1', provider: 'free-model-hub' }],
-      models: { fh1: ['unpersisted-window'] },
-      catalog: ['unpersisted-window'],
-      pluginCatalogs: {
-        freeModelHub: [{ id: 'unpersisted-window', context_length: 555_000 }],
-      },
-    })
-    // 真实文件系统夹具：同名目录挡住补丁文件写入，不 mock fs。
-    mkdirSync(join(home, 'storages', 'cpa-model-caps-overrides.json'), { recursive: true })
-    const { entry, pushed } = fakeEntry(BASELINE)
-    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
-
-    await refresh('boot')
-    await until(() => {
-      expect(cpa.requestedPaths().filter((path) => path === endpoint)).toHaveLength(1)
-    })
-    await tick(250)
-    // 写失败应返回 0：后台只尝试一次，不再安排 caps-sync 刷新。
-    expect(cpa.requestedPaths().filter((path) => path === endpoint)).toHaveLength(1)
-    expect(pushed).toHaveLength(1)
-    expect(
-      pushed.at(-1)?.rows.find((row) => row.id === 'unpersisted-window')?.contextWindow,
-    ).toBeUndefined()
   })
 })

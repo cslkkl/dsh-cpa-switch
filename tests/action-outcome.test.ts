@@ -48,6 +48,30 @@ describe('normalizeActionOutcome', () => {
     expect(outcome.succeeded).toBe(0)
   })
 
+  it('Trae 只回 already_checked_in 且无 summary 时算已签到而非失败', () => {
+    const outcome = normalizeActionOutcome({
+      provider: 'trae',
+      results: [
+        {
+          already_checked_in: true,
+          auth_index: 'a',
+          credits: 50,
+          extra_credits: 100,
+          nickname: '用户A',
+        },
+        {
+          already_checked_in: true,
+          auth_index: 'b',
+          credits: 50,
+          extra_credits: 100,
+          nickname: '用户B',
+        },
+      ],
+    })
+    expect(outcome).toMatchObject({ total: 2, succeeded: 0, already: 2, failed: 0 })
+    expect(outcome.failures).toEqual([])
+  })
+
   it('累加本次净增量（不是余额差值）', () => {
     const outcome = normalizeActionOutcome({
       results: [

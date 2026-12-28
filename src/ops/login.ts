@@ -15,17 +15,10 @@ interface LoomySmsFlow {
   readonly expiresAt: number
 }
 
-interface OmniFlow {
-  readonly deviceCode: string
-  readonly expiresAt: number
-}
-
 export interface LoginOps {
   loomySendCode(phone: unknown): Promise<OpsResult>
   loomyPassword(phone: unknown, password: unknown): Promise<OpsResult>
   loomySms(flowId: unknown, code: unknown): Promise<OpsResult>
-  omnirushStart(): Promise<OpsResult>
-  omnirushPoll(state: unknown): Promise<OpsResult>
 }
 
 export interface LoginDeps {
@@ -40,8 +33,6 @@ function maskPhone(phone: string): string {
 
 export function createLoginOps(deps: LoginDeps): LoginOps {
   const flows = new Map<string, LoomySmsFlow>()
-  const omniFlows = new Map<string, OmniFlow>()
-  let omniPageToken: string | undefined
   const now = deps.now ?? Date.now
 
   const post = async (path: string, body: unknown): Promise<Record<string, unknown>> =>
@@ -64,20 +55,6 @@ export function createLoginOps(deps: LoginDeps): LoginOps {
       phone: typeof data.phone === 'string' ? data.phone : maskPhone(phone),
       autoRenew: data.auto_renew === true,
     }
-  }
-
-  const pageToken = async (refresh = false): Promise<string> => {
-    if (!refresh && omniPageToken !== undefined) return omniPageToken
-    const data = (await deps.gateway.fetch(
-      '/v0/resource/plugins/cpa-freetier-plugin/dashboard',
-    )) as { raw?: unknown }
-    const html = typeof data.raw === 'string' ? data.raw : ''
-    const tag = /<meta\b[^>]*\bname=["']cpa-freetier-token["'][^>]*>/iu.exec(html)?.[0] ?? ''
-    const token = /\bcontent=["']([^"']+)["']/iu.exec(tag)?.[1] ?? ''
-    if (token === '' || token.includes('__CPA_FREETIER_TOKEN__'))
-      throw new Error('dashboard-token-missing')
-    omniPageToken = token
-    return token
   }
 
   return {
@@ -133,81 +110,6 @@ export function createLoginOps(deps: LoginDeps): LoginOps {
         )
         flows.delete(flowId)
         return result
-      } catch (error) {
-        return { ok: false, error: messageOf(error) }
-      }
-    },
-
-    async omnirushStart() {
-      const refused = await ready()
-      if (refused !== undefined) return refused
-      try {
-        const call = async (refresh: boolean) =>
-          await deps.gateway.fetch('/v0/resource/plugins/cpa-freetier-plugin/api/omnirush/start', {
-            headers: { 'X-Cpa-Freetier-Token': await pageToken(refresh) },
-          })
-        let data: Record<string, unknown>
-        try {
-          data = (await call(false)) as Record<string, unknown>
-        } catch {
-          data = (await call(true)) as Record<string, unknown>
-        }
-        if (
-          typeof data.device_code !== 'string' ||
-          data.device_code === '' ||
-          typeof data.user_code !== 'string'
-        ) {
-          return { ok: false, error: 'bad-response' }
-        }
-        for (const [id, flow] of omniFlows) if (flow.expiresAt <= now()) omniFlows.delete(id)
-        const state = randomUUID()
-        const expiresIn = Number(data.expires_in) > 0 ? Number(data.expires_in) : 600
-        omniFlows.set(state, { deviceCode: data.device_code, expiresAt: now() + expiresIn * 1000 })
-        return {
-          ok: true,
-          state,
-          userCode: data.user_code,
-          verificationUri:
-            typeof data.verification_uri_complete === 'string' &&
-            data.verification_uri_complete !== ''
-              ? data.verification_uri_complete
-              : String(data.verification_uri ?? ''),
-          interval: Number(data.interval) > 0 ? Number(data.interval) : 4,
-        }
-      } catch (error) {
-        return { ok: false, error: messageOf(error) }
-      }
-    },
-
-    async omnirushPoll(stateInput) {
-      const state = typeof stateInput === 'string' ? stateInput : ''
-      const flow = omniFlows.get(state)
-      if (flow === undefined) return { ok: true, status: 'expired' }
-      if (flow.expiresAt <= now()) {
-        omniFlows.delete(state)
-        return { ok: true, status: 'expired' }
-      }
-      const refused = await requireReady(deps.gateway)
-      if (refused !== undefined) return refused
-      try {
-        const data = (await deps.gateway.fetch(
-          `/v0/resource/plugins/cpa-freetier-plugin/api/omnirush/poll?device_code=${encodeURIComponent(flow.deviceCode)}`,
-        )) as { status?: unknown; email?: unknown; error?: { message?: unknown; code?: unknown } }
-        if (data.error !== undefined) {
-          return {
-            ok: false,
-            error: String(data.error.message ?? data.error.code ?? 'poll_failed'),
-          }
-        }
-        const status = String(data.status ?? '')
-        if (status === 'approved') {
-          omniFlows.delete(state)
-          deps.gateway.invalidateChannel('freetier-plugin')
-          deps.onAccountsChanged?.()
-          return { ok: true, status, email: typeof data.email === 'string' ? data.email : '' }
-        }
-        if (status === 'expired') omniFlows.delete(state)
-        return { ok: true, status }
       } catch (error) {
         return { ok: false, error: messageOf(error) }
       }

@@ -130,7 +130,7 @@ function oneAccount(disabled = false): unknown {
 }
 
 /** 回读出来的凭据（`/accounts` 给昵称）。 */
-const ACCOUNTS = '/v0/management/plugins/workbuddy/accounts'
+const ACCOUNTS = '/v0/management/plugins/cpa-workbuddy/dashboard'
 
 const CHECKIN = '/v0/management/plugins/workbuddy/checkin'
 const CHECKIN_CONFIG = '/v0/management/plugins/workbuddy/config'
@@ -159,64 +159,6 @@ const WRITES: readonly WriteCase[] = [
     },
     run: async (ops) => await ops.actions.run('workbuddy', 'tasks', '0'),
     invalidates: 'workbuddy',
-  },
-  {
-    name: 'freetier 签到（单号 → account_ids 只含该 auth_index）',
-    setup: (cpa) => {
-      cpa.reply('/v0/management/plugins/freetier/checkin', {
-        results: [],
-        summary: { total: 1, success: 1, already: 0, fail: 0 },
-      })
-    },
-    run: async (ops) => await ops.actions.run('freetier', 'checkin', 'idx-1'),
-    invalidates: 'freetier',
-    assertCalls: (calls) => {
-      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/checkin')
-      expect(call?.init?.method).toBe('POST')
-      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: ['idx-1'] })
-    },
-  },
-  {
-    name: 'freetier 签到（渠道级 → account_ids 为空数组）',
-    setup: (cpa) => {
-      cpa.reply('/v0/management/plugins/freetier/checkin', {
-        results: [],
-        summary: { total: 2, success: 2, already: 0, fail: 0 },
-      })
-    },
-    run: async (ops) => await ops.actions.run('freetier', 'checkin', undefined),
-    invalidates: 'freetier',
-    assertCalls: (calls) => {
-      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/checkin')
-      expect(call?.init?.method).toBe('POST')
-      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: [] })
-    },
-  },
-  {
-    name: 'freetier 跑任务（单号 → account_ids 只含该 auth_index）',
-    setup: (cpa) => {
-      cpa.reply('/v0/management/plugins/freetier/tasks/autoall', { summary: {} })
-    },
-    run: async (ops) => await ops.actions.run('freetier', 'tasks', 'idx-1'),
-    invalidates: 'freetier',
-    assertCalls: (calls) => {
-      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/tasks/autoall')
-      expect(call?.init?.method).toBe('POST')
-      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: ['idx-1'] })
-    },
-  },
-  {
-    name: 'freetier 跑任务（渠道级 → account_ids 为空数组）',
-    setup: (cpa) => {
-      cpa.reply('/v0/management/plugins/freetier/tasks/autoall', { summary: {} })
-    },
-    run: async (ops) => await ops.actions.run('freetier', 'tasks', undefined),
-    invalidates: 'freetier',
-    assertCalls: (calls) => {
-      const call = calls.find((c) => c.path === '/v0/management/plugins/freetier/tasks/autoall')
-      expect(call?.init?.method).toBe('POST')
-      expect(JSON.parse(String(call?.init?.body))).toEqual({ account_ids: [] })
-    },
   },
   {
     name: '开机补签（跨渠道）',
@@ -477,7 +419,7 @@ describe('漂移清单的键与意图文件同一套', () => {
   it('只交「意图写着禁用、实际却启用」的那些，键是凭据文件名', async () => {
     writeIntent({ 'a.json': false, 'b.json': false })
     const cpa = makeCpa()
-    cpa.reply('/v0/management/plugins/workbuddy/accounts', {
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/dashboard', {
       accounts: [
         // 用户禁用了它，上游却把它启用了 → 漂移
         { auth_id: 'a.json', auth_index: '0', disabled: false },
@@ -487,7 +429,7 @@ describe('漂移清单的键与意图文件同一套', () => {
         { auth_id: 'c.json', auth_index: '2', disabled: false },
       ],
     })
-    cpa.reply('/v0/management/plugins/workbuddy/credits', {})
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/credits', {})
 
     const result = await opsFor(cpa.gateway).accounts.list('workbuddy')
     expect(result.ok).toBe(true)
@@ -534,14 +476,14 @@ describe('漂移探针：只读、不写、判定与主读同源', () => {
     ]
     const cpa = makeCpa()
     cpa.reply('/v0/management/auth-files', { files })
-    cpa.reply('/v0/management/plugins/workbuddy/accounts', {
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/dashboard', {
       accounts: files.map((file, index) => ({
         auth_id: file.name,
         auth_index: String(index),
         disabled: file.disabled,
       })),
     })
-    cpa.reply('/v0/management/plugins/workbuddy/credits', {})
+    cpa.reply('/v0/management/plugins/cpa-workbuddy/credits', {})
 
     const ops = opsFor(cpa.gateway)
     const probe = await ops.enable.driftOf('workbuddy')
@@ -577,8 +519,8 @@ describe('读路径不许作废缓存', () => {
     {
       name: '账号列表',
       setup: (cpa) => {
-        cpa.reply('/v0/management/plugins/workbuddy/accounts', { accounts: [] })
-        cpa.reply('/v0/management/plugins/workbuddy/credits', {})
+        cpa.reply('/v0/management/plugins/cpa-workbuddy/dashboard', { accounts: [] })
+        cpa.reply('/v0/management/plugins/cpa-workbuddy/credits', {})
       },
       run: async (ops) => await ops.accounts.list('workbuddy'),
     },

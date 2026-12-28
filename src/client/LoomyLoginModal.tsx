@@ -123,10 +123,11 @@ export function LoomyLoginModal(props: LoomyLoginModalProps): ReactNode {
             {t('loomyMethodPassword')}
           </Button>
         </div>
-        <label className={css.loginField}>
+        <div className={css.loginField}>
           <span>{t('loomyPhone')}</span>
           <input
             className={css.loginInput}
+            aria-label={t('loomyPhone')}
             inputMode="tel"
             autoComplete="tel"
             placeholder={t('loomyPhonePlaceholder')}
@@ -136,24 +137,26 @@ export function LoomyLoginModal(props: LoomyLoginModalProps): ReactNode {
               if (flowId !== '') setFlowId('')
             }}
           />
-        </label>
+        </div>
         {mode === 'password' ? (
-          <label className={css.loginField}>
+          <div className={css.loginField}>
             <span>{t('loomyPassword')}</span>
             <input
               className={css.loginInput}
+              aria-label={t('loomyPassword')}
               type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
-          </label>
+          </div>
         ) : (
-          <label className={css.loginField}>
+          <div className={css.loginField}>
             <span>{t('loomyCode')}</span>
             <div className={css.loginCodeRow}>
               <input
                 className={css.loginInput}
+                aria-label={t('loomyCode')}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={8}
@@ -164,7 +167,7 @@ export function LoomyLoginModal(props: LoomyLoginModalProps): ReactNode {
                 {t('loomySendCode')}
               </Button>
             </div>
-          </label>
+          </div>
         )}
         {notice !== '' && <div className={css.hint}>{notice}</div>}
         {error !== '' && <div className={css.loginError}>{error}</div>}
