@@ -55,6 +55,18 @@ export const Config = z.object({
    */
   maxOutputTokens: z.natural().max(1_000_000).default(384_000).volatile(),
   startTimeoutSeconds: z.natural().min(3).max(180).default(30).volatile(),
+  /**
+   * 给哪些渠道的模型开 **1M 上下文**（Anthropic `anthropic-beta: context-1m-2025-08-07`）。
+   *
+   * 逗号分隔的渠道 id（如 `minimax-oauth`）。命中的渠道：推给宿主的 provider profile
+   * 带上 `anthropic-beta` 头，且该渠道里 `model-caps` 声明了 `supportedContextWindows`
+   * 的模型，窗口取其中的最大值（默认窗口 → 1M）。
+   *
+   * ⚠️ **默认空 = 不开**：1M 更费额度，且端到端还依赖 CPA `passthrough-headers`
+   * 与渠道插件透传 `anthropic-beta`（MiniMax 见上游 PR）。不满足时开了也只是
+   * DSH 侧压缩阈值放宽，上游仍按默认窗口处理。
+   */
+  context1mChannels: z.string().default('').volatile(),
 })
 
 /** 配置读取面：每个字段一个 `get()`。 */
@@ -69,6 +81,7 @@ export interface ConfigRefs {
   reasoningEfforts: { get: () => boolean }
   maxOutputTokens: { get: () => number }
   startTimeoutSeconds: { get: () => number }
+  context1mChannels: { get: () => string }
 }
 
 /** 从 `ConfigRefs` 的一个字段取出它的值类型。 */
@@ -104,5 +117,6 @@ export function makeReadConfig(refs: ConfigRefs): () => PluginConfig {
     reasoningEfforts: refs.reasoningEfforts.get(),
     maxOutputTokens: refs.maxOutputTokens.get(),
     startTimeoutSeconds: refs.startTimeoutSeconds.get(),
+    context1mChannels: refs.context1mChannels.get(),
   })
 }

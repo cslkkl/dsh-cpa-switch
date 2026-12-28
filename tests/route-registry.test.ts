@@ -195,6 +195,8 @@ interface PushRecord {
   readonly names: readonly string[]
   /** 路由级默认档位（`providers.cpa.reasoning`）—— 决定选择器里有没有 `Default` 行。 */
   readonly reasoning?: unknown
+  /** 每个 provider 的自定义请求头（`profile.headers`）—— 验 1M beta 注入。 */
+  readonly headersByProvider?: Record<string, unknown>
   /**
    * **每个分组各自的行**（键 = provider id）—— 「按渠道分组」的判据看它。
    *
@@ -282,6 +284,12 @@ function fakeEntry(baseline: unknown): {
         ids: rows.map((row) => String(row.id)),
         names: rows.map((row) => String(row.name)),
         reasoning: routeReasoningOf(next.config),
+        headersByProvider: Object.fromEntries(
+          Object.entries(ourProfilesOf(next.config)).map(([id, profile]) => [
+            id,
+            (profile as Record<string, unknown>)['headers'],
+          ]),
+        ),
         groups,
         ourProviderIds: Object.keys(ourProfilesOf(next.config)),
         allProviderIds: Object.keys(providers),
@@ -3515,5 +3523,43 @@ describe('运行时补丁：新模型的窗口自动补', () => {
     expect((pushed.at(-1)?.rows ?? []).find((row) => row.id === 'glm-5.3')?.contextWindow).toBe(
       1_000_000,
     )
+  })
+
+  it('渠道开 1M：provider 带 anthropic-beta 头，声明可选窗口的模型取上限', async () => {
+    const cpa = fakeCpa({
+      files: [{ name: 'mm1', provider: 'minimax-oauth' }],
+      models: { mm1: ['DeepSeek-Flash', 'MiniMax-M3'] },
+      catalog: ['DeepSeek-Flash', 'MiniMax-M3'],
+    })
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(
+      fakeHost(entry).host,
+      depsFor(cpa, { context1mChannels: () => 'minimax-oauth' }),
+    )
+    await refresh('boot')
+
+    expect(pushed.at(-1)?.headersByProvider?.['cpa-minimax-oauth']).toEqual({
+      'anthropic-beta': 'context-1m-2025-08-07',
+    })
+    // DeepSeek-Flash 表里默认 400K、可选 [400K,1M] → 提到 1M
+    expect(
+      (pushed.at(-1)?.rows ?? []).find((row) => row.id === 'DeepSeek-Flash')?.contextWindow,
+    ).toBe(1_000_000)
+  })
+
+  it('⚠️ 没开 1M 时不注入 beta 头、窗口保持默认（不误伤其它渠道）', async () => {
+    const cpa = fakeCpa({
+      files: [{ name: 'mm1', provider: 'minimax-oauth' }],
+      models: { mm1: ['DeepSeek-Flash'] },
+      catalog: ['DeepSeek-Flash'],
+    })
+    const { entry, pushed } = fakeEntry(BASELINE)
+    const refresh = attachRouteRegistry(fakeHost(entry).host, depsFor(cpa))
+    await refresh('boot')
+
+    expect(pushed.at(-1)?.headersByProvider?.['cpa-minimax-oauth']).toBeUndefined()
+    expect(
+      (pushed.at(-1)?.rows ?? []).find((row) => row.id === 'DeepSeek-Flash')?.contextWindow,
+    ).toBe(400_000)
   })
 })

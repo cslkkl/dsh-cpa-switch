@@ -144,6 +144,8 @@ export async function apply(ctx: EffectContext, refs: ConfigRefs): Promise<void>
     reasoningEffortsEnabled: () => readConfig().reasoningEfforts,
     /** 每模型的输出上限（推 `maxTokens`）；`0` = 不声明。与开关同规矩：现读。 */
     maxOutputTokens: () => readConfig().maxOutputTokens,
+    /** 开 1M 上下文的渠道（逗号分隔）：命中渠道 provider 带 `anthropic-beta` 头。现读。 */
+    context1mChannels: () => readConfig().context1mChannels,
     /**
      * 用户隐藏了哪些模型（**（渠道, 裸名）**）：现读 —— 面板一勾就要在**下一次重推**
      * 生效（重推由 `onModelsVisibilityChanged` 触发）。

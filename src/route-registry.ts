@@ -155,6 +155,12 @@ interface RouteProfile {
   readonly baseURL: string
   readonly apiKeyEnv: typeof CPA_API_KEY_REF
   /**
+   * provider 级自定义请求头 —— 宿主 `llm-pi-ai` 会把它加到该 provider 的每个出站请求
+   * （`dsh-llm-pi-ai` 的 `requestHeaders(profile.headers, …)`）。用于按渠道协商
+   * `anthropic-beta`（例如 1M 上下文）。不声明就不写这个字段。
+   */
+  readonly headers?: Readonly<Record<string, string>>
+  /**
    * ⚠️ **路由级 `reasoning` 一律不许出现** —— 这个字段曾经在这里（见 git 历史的
    * `REASONING_DEFAULT`），2026-10-27 因为一次整轮崩溃被删除。
    *
@@ -266,6 +272,15 @@ export interface RouteRegistryDeps {
    * 都不变，用户看到的是「勾了没反应」。由装配层接到 {@link RouteRefresher.refresh}。
    */
   readonly onDisplayChanged?: (() => void) | undefined
+  /**
+   * 开 **1M 上下文** 的渠道 id（逗号分隔）。命中的渠道：provider profile 带上
+   * `anthropic-beta: context-1m-2025-08-07`，且该渠道里 `model-caps` 声明了
+   * `supportedContextWindows` 的模型，窗口取其中的最大值。**现读、不缓存**。
+   *
+   * ⚠️ 端到端还依赖 CPA `passthrough-headers` 与渠道插件透传 `anthropic-beta`；
+   * 不满足时开了只是 DSH 侧压缩阈值放宽，上游仍按默认窗口处理。
+   */
+  readonly context1mChannels?: (() => string) | undefined
 }
 
 /** `auth-files` 里一个凭据的形状（归属识别 + 健康度判据用）。 */
@@ -694,6 +709,15 @@ function buildCpaRouteProfile(
   }
   const byChannel = channels
 
+  /** 开 1M 的渠道集合（小写）；空集 = 全渠道默认窗口。 */
+  const context1m = new Set(
+    (deps.context1mChannels?.() ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s !== ''),
+  )
+  const CONTEXT_1M_BETA = 'context-1m-2025-08-07'
+
   const rows: { id: string; bare: string; label: string; channel: string }[] = []
   for (const id of ids) {
     // 别名本身可能被 CPA 换回来（目录里就是 `wb/glm-5.3`），先还原成「模型 + 渠道」。
@@ -890,7 +914,11 @@ function buildCpaRouteProfile(
      * [caps-overrides.ts](caps-overrides.ts)。
      */
     const patch = caps === undefined ? capsOverrideOf(row.channel, row.bare) : undefined
-    const contextWindow = caps?.contextWindow ?? patch?.contextWindow
+    let contextWindow = caps?.contextWindow ?? patch?.contextWindow
+    // 该渠道开了 1M 且模型声明了可选窗口：窗口取上限（默认窗口 → 1M）。
+    if (context1m.has(row.channel) && caps?.supportedContextWindows?.length) {
+      contextWindow = Math.max(contextWindow ?? 0, ...caps.supportedContextWindows)
+    }
     const images = caps?.supportsImages === true || patch?.supportsImages === true
     // 逐模型省略：校准表标了 `reasoningEfforts: false`（实测反证：两档都无思考）
     // 的模型不发档位声明 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
@@ -956,7 +984,10 @@ function buildCpaRouteProfile(
    * ⚠️ **`rows` 已按渠道排序**（上面的 `channelOrder`），所以这里按顺序收集即可，
    * 不必再排一次；组内顺序就是原来的裸名序。
    */
-  const groups = new Map<string, { id: string; displayName: string; models: RouteModel[] }>()
+  const groups = new Map<
+    string,
+    { id: string; displayName: string; channel: string; models: RouteModel[] }
+  >()
   for (const row of rows) {
     const providerId = providerIdOf(row.channel)
     const displayName = providerLabelOf(row.channel)
@@ -969,6 +1000,7 @@ function buildCpaRouteProfile(
     const group = groups.get(providerId) ?? {
       id: providerId,
       displayName,
+      channel: row.channel,
       models: [],
     }
     group.models.push(toModel(row))
@@ -998,6 +1030,7 @@ function buildCpaRouteProfile(
       profile: {
         displayName: group.displayName,
         ...shared,
+        ...(context1m.has(group.channel) ? { headers: { 'anthropic-beta': CONTEXT_1M_BETA } } : {}),
         models: group.models,
       },
     })),
