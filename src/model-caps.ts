@@ -496,14 +496,15 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
    * （2026-12-29 实读：chat 模型带 `vision` / `context` / `efforts` / `tools`）。
    * 窗口取目录的 `context`；`vision: true` 的 chat 模型标 `supportsImages: true`，
    * 其中 `deepseek-v4.1-flash-1214` 另经真实带图请求验证：200 且答出图片颜色。
+   * ⚠️ 键是路由行的 `bare`（带 Loomy 插件自己的 `lm/` 前缀），不是目录里的裸 id。
    * 不把 `vision: true` 但 `context: 0` 的 seedance / 图片生成模型列进来。
    */
   loomy: {
-    'GLM-5.3-Flash': { contextWindow: 1_048_576, supportsImages: true },
-    'Hy4-Flash': { contextWindow: 1_000_000, supportsImages: true },
-    'deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, supportsImages: true },
-    'qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
-    'spark-x2.6': { contextWindow: 1_048_576 },
+    'lm/GLM-5.3-Flash': { contextWindow: 1_048_576, supportsImages: true },
+    'lm/Hy4-Flash': { contextWindow: 1_000_000, supportsImages: true },
+    'lm/deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, supportsImages: true },
+    'lm/qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'lm/spark-x2.6': { contextWindow: 1_048_576 },
   },
   zcode: {
     'glm-5.2': { contextWindow: 1_000_000, supportsImages: true },
