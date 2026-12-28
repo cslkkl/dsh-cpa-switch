@@ -278,7 +278,7 @@ export const zh = {
   /** 额度池。单位并进这一格显示（`13,683 积分`），所以不再有独立的「单位」格。 */
   totalPool: '额度池',
   autoCheckin: '自动签到',
-  autoCheckinHint: '开启后由 CPA 每天 09:00 / 21:00 自动为所有账号签到',
+  autoCheckinHint: '开启后由对应渠道插件按自己的时间表自动签到',
   loading: '读取中…',
   refreshing: '刷新中…',
   loadFailed: '读取失败',
@@ -577,7 +577,7 @@ export const en: Record<LocaleKey, string> = {
   totalUsed: 'Used',
   totalPool: 'Pool',
   autoCheckin: 'Auto check-in',
-  autoCheckinHint: 'CPA checks in every account daily at 09:00 and 21:00',
+  autoCheckinHint: 'Runs the channel plugin’s own automatic check-in schedule',
   loading: 'Loading…',
   refreshing: 'Refreshing…',
   loadFailed: 'Could not load',
