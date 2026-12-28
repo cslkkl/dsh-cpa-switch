@@ -28,50 +28,53 @@
 | `port`                | `8317`          | CPA 监听端口                             |
 | `exePath`             | 空              | CPA 可执行文件路径；留空自动探测         |
 | `manageLifecycle`     | `true`          | 是否由插件负责 CPA 的启动和停止          |
-| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到                   |
+| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到（见 §5）          |
 | `openControlPanel`    | `false`         | CPA 启动时是否同时打开它自带的网页控制台 |
 | `reasoningEfforts`    | `true`          | 是否让模型可切思考档位（关 / 开两档）    |
 | `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明   |
 | `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                  |
 
-**停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=qoder,zcode`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。同一个变量也会让面板的渠道页签里不显示这些渠道（`/api/v1/cpa/plugins` 过滤）。只作用于「重新准备环境」的生成与渠道清单，不改已写好的 `config.yaml`。
+**停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=loomy,minimax-oauth`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。同一个变量也会让面板的渠道页签里不显示这些渠道（`/api/v1/cpa/plugins` 过滤）。只作用于「重新准备环境」的生成与渠道清单，不改已写好的 `config.yaml`。
 
 **模型请求走本地代理（可选）**：启动 DSH 前设 `DSH_CPA_SWITCH_ROUTE_BASE_URL`（完整 URL，如 `http://127.0.0.1:8787/v1`），全部 CPA 渠道的模型请求会先经过它，再转发回 CPA 的 `/v1`；默认不设则直连 CPA。代理要提供 OpenAI 兼容入口并把请求转发到 CPA。改值或撤掉后下一次推送即生效，启动/重载的缓存快路径与读失败后的回推同样使用当前值；改回直连时端口不变即可。
 
 ⚠️ **输出上限**：插件把 `maxOutputTokens` 推给宿主的每个模型（宿主字段 `maxTokens`），
-让请求不再被 DSH 兜底的 32768 提前截断。实测它**目前只在 WorkBuddy 渠道真正生效** ——
-qoder 由服务端模板自带上限、客户端值不进请求，trae 会丢弃该字段并自行补大值；给这两家
-声明是为渠道侧支持后自动生效。默认值 384000（DeepSeek V4 系列的输出上限天花板）是
+让请求不再被 DSH 兜底的 32768 提前截断。实测它在 WorkBuddy 渠道生效；Trae 会丢弃该字段
+并自行补大值，给 Trae 声明是为渠道侧支持后自动生效。默认值 384000（DeepSeek V4 系列的
+输出上限天花板）是
 **报大**方向：上游对超报值不拒绝（实测 384000 发给真实上限 128k 的模型也正常返回），
 截断职责仍在上游。链路与实测见
 [实测报告](audits/2026-10-08-cpa-stream-probe.md) 的附录。
 
-## 3. 托管四渠道差在哪
+## 3. 四个渠道差在哪
 
-| 渠道      | 账号数 | 余额单位  | 签到 | 任务 |
-| --------- | ------ | --------- | ---- | ---- |
-| WorkBuddy | 多号   | 积分      | ✅   | ✅   |
-| Trae      | 多号   | 积分      | ✅   | —    |
-| Qoder     | 单号   | 积分      | ✅   | —    |
-| ZCode     | 单号   | **token** | —    | —    |
+| 渠道       | 账号数 | 余额显示                              | 手动签到 | 任务 | 自动签到开关 |
+| ---------- | ------ | ------------------------------------- | -------- | ---- | ------------ |
+| WorkBuddy  | 多号   | 剩余 / 已用 / 总额积分                | ✅       | ✅   | ✅           |
+| Trae       | 多号   | 仅剩余积分（不画进度条）              | ✅       | —    | —            |
+| 讯飞 Loomy | 多号   | 可用积分（永久积分 + 当日积分池合计） | ✅       | ✅   | ✅           |
+| MiniMax    | 多号   | 剩余积分（按账号读取）                | —        | —    | ✅           |
 
-四个渠道上报的余额字段**不是一套**：Trae 只有一个余额池，上游不给总额与已用，
-所以它那格显示 `—`、也不画进度条 —— 那是「上游没说」，不是「用了 0」。
-token 与积分分开显示，不混加；额度数字到百万级自动缩写（`508M tokens`，只上一档 `M`，
-不改写成 B）。
+表格里的「自动签到开关」是面板上的渠道级开关：开关读写的是对应渠道插件自己的自动签到设置，
+由插件按自己的时间表执行，不是 cpa-switch 另起一个定时器。各渠道细则见 §3.1，启动补签见 §5。
+
+四个渠道上报的余额字段**不是一套**：WorkBuddy 给出剩余 / 已用 / 总额积分；Trae 只有一个余额池，
+上游不给总额与已用，所以它只显示剩余、也不画进度条 —— 那是「上游没说」，不是「用了 0」；
+讯飞 Loomy 的可用积分是永久积分与当日积分池之和；MiniMax 按账号读取剩余积分。
+上游没给的字段保持未知（额度读不到），不编成 0 或已用尽。额度数字到百万级自动缩写
+（如 `508M`，只上一档 `M`，不改写成 B）。
 
 **按能力降级**：渠道不支持的功能不显示，不给「点了没反应」的按钮。
 
-## 3.1 其他渠道插件（原生接入）
+## 3.1 各渠道细则
 
-在原 4 个托管渠道之后，原生接入了 6 个：**免费额度**（freetier）、**免费模型中心**（free-model-hub）、
-**OMC 免费额度**（omc-free-tier）、**讯飞 Loomy**（loomy）、**MiniMax**（minimax-oauth）、
-**免费模型（Free Tier）**（freetier-plugin）。
-它们和原渠道同一套 `ChannelSpec` / 同一套账号卡：**能做什么以[渠道注册表](../src/channels/registry.ts)与各 spec 的 `capabilities` 为准**，这里不再手抄会漂的能力表；规则只有一条——不支持的功能不显示按钮。
+四个渠道同一套 `ChannelSpec` / 同一套账号卡：**能做什么以[渠道注册表](../src/channels/registry.ts)与各 spec 的 `capabilities` 为准**，这里不手抄会漂的能力表，也不把模型清单写死（模型数属外部状态）；规则只有一条——不支持的功能不显示按钮。
 
-- **添加账号 / 重新登录**：旧四渠道与 MiniMax 走 CPA 标准的浏览器 OAuth（MiniMax 的登录 provider 是 `minimax-code`，映射见 `oauthProvider`）——DSH 弹窗直接打开授权页并轮询，直到 CPA 保存凭证。**Loomy** 用 DSH 原生弹窗（`loginKind: 'loomy'`）：密码或短信验证码登录，短信 `msgid` 只在宿主内存代持、不回传浏览器。**Free Tier（freetier-plugin）** 用 DSH 原生 OmniRush 设备码弹窗（`loginKind: 'omnirush'`）：展示 `user_code`、打开验证页并轮询，`device_code` 与页面访问 token 只在宿主。仅剩 freetier、free-model-hub、omc-free-tier 仍用各自的频道控制台（`loginConsolePath`，不是 CPA 管理首页）；从控制台返回时账号列表会自动重新读取。
-- **免费池机制说明**：免费额度 freetier 的余额来自单独的 `POST /quotas`；没有余额格的免费池渠道在页内用当前界面语言展示额度/限流机制。说明只讲通用规则，不写某台机器某次探测的余额或用尽状态，实际可用性以本次响应为准。
-- **登录态失效提示**：WorkBuddy 的 credits `accounts[]`、Trae 的 credits `results[]` 只要明确报 401、session dead、token expired、刷新令牌失效（独立的 `20101`）等认证错误，账号卡就显示「需重新登录」并给出入口。
+- **WorkBuddy**：账号、额度、签到与模型读自 `cpa-workbuddy` 插件（浏览器 OAuth 凭据由它保存）：账号看 `dashboard`、额度用 `POST credits`、签到走 `checkin`、模型走 `models?refresh=1`。面板显示 `WorkBuddy · 昵称`、剩余 / 已用 / 总额积分与今日签到态。手动签到可用；自动签到开关仍读 `workbuddy` 插件的 `checkin_auto`（写 `PATCH config`），任务等能力仍走 `workbuddy` 插件。
+- **Trae**：余额只显示剩余积分（上游不给总额与已用，不画进度条）。签到接口返回 `already_checked_in` 时显示「今日已签到」，不误报失败；签到成功后会先强制刷新 CPA 的 `credits` 再重读账号。有手动签到，没有自动签到开关，也没有任务。
+- **讯飞 Loomy**：登录走 DSH 原生弹窗（短信验证码或密码），对应 CPA 接口 `send-code` / `add` / `login`；短信 `msgid` 只在宿主内存代持、不回传浏览器。DSH 拉起 CPA 时默认注入 Loomy 签名环境变量（`LOOMY_ACCESS_KEY_ID`、`LOOMY_ACCESS_KEY_SECRET`），你显式设置的同名环境变量优先；否则 Loomy 插件会报签名凭据未配置。余额来自 `/v0/management/loomy/overview`（面板汇总显示可用积分）：积分分永久积分与当日积分池，合计为可用；当日 5000 池每天北京时间约 00:05 清零、需每日签到刷新，未用完不结转。Loomy 插件默认每天 00:10 后自动签到；cpa-switch 提供手动签到 / 全部签到、任务领取与自动签到开关（读 `/loomy/activities` 的 `auto_checkin`，写 `POST /loomy/settings` 的 `auto_checkin`）。模型来自 `/loomy/models`，实际清单以该接口为准。
+- **MiniMax**：登录走 CPA 标准 OAuth（登录 provider 是 `minimax-code`，映射见 `oauthProvider`）；凭据从 CPA 的 auth-files 里按 provider/type `minimax*` 过滤，昵称取账号的 label / name。余额按账号读 `/v0/management/plugins/cpa-minimax-oauth/quota?auth_index=…`，解析其中的「剩余 N 积分」；单个账号读不到就留空，不拖垮整份列表。模型从 auth-files/models 逐凭据读取。没有手动签到，也没有任务（按钮不显示）；有自动签到开关（读 / 写 `/v0/management/plugins/cpa-minimax-oauth/config` 的 `auto-checkin`，默认开，每天北京时间 00:00 由插件自动签到；关掉只停自动签到，不影响 OAuth 登录续期）。
+- **登录态失效提示**：余额或凭据接口明确报 401、session dead、token expired、刷新令牌失效（20101）等认证错误时，账号卡显示「需重新登录」并给出入口。WorkBuddy 的 credits `accounts[]`、Trae 的 credits `results[]` 以及 auth-files 里的凭据状态都会参与判断。
 
 ## 4. 对话里的模型
 
@@ -92,6 +95,8 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 - **只让常用的进选择器**：面板工具栏上有个「模型」按钮，点开取消勾选某个模型并保存，
   它就从对话界面的下拉里消失（**面板里照旧列出全部**，随时可以勾回来）；
   不勾只是不在下拉里，模型本身照常能调通。
+- **探测一下模型能不能用**：同一个「模型」弹窗里可以点「探测一下」，给每个模型真发一句
+  「hi」，看上游回的是正常、空回复还是失败。探测会消耗少量额度，需要手动点。
 
 加了新账号、删了账号，模型清单自动跟着变。机制与设计见[架构说明](ARCHITECTURE.md)。
 
@@ -110,10 +115,8 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 所以只暴露两个语义确定的值：**关**与**开**。理由与实测数据见
 [决策记录](../.agents/notes/2026-10-06-reasoning-effort-two-levels.md)。
 
-⚠️ **「关」发出去的那个词按渠道自动适配**（zcode 只认 `none`、不认 `off`），
-所以四个渠道上选「关」都不会因为用词被上游拒。
-
-⚠️ 如果上游某个时刻拒绝档位值（整轮对话报错），**把上面那个开关关掉**即可恢复。
+⚠️ **两个档位发出去的值由插件按渠道映射**（界面只认「关」与「开」两档）。
+如果上游某个时刻拒绝档位值（整轮对话报错），**把上面那个开关关掉**即可恢复。
 
 > **菜单里为什么有一行 `Default`**：它是 DSH 在「路由没声明默认档位」时补的，
 > 语义就是**什么都不发、由上游自己决定**。档位这事各模型差别很大、上游还常改，
@@ -123,19 +126,17 @@ token 与积分分开显示，不混加；额度数字到百万级自动缩写�
 
 ## 5. 账号与「你的选择」
 
-- **额度包周期提醒**：上游明确给出结束日期的额度包，在周期结束前 7 天可展开查看账号、
-  包名、余量和结束时间。⚠️ **周期结束不等于未用额度一定失效** —— 那是上游给出的
-  周期边界，不是作废通知。
 - **一键签到 / 一键任务**：整个渠道一次点完；每个账号也可以单独操作。渠道不支持的那个
   按钮不会出现。
 - **启用 / 禁用账号**：每个账号一个开关；「只用这一个」一步把同渠道其余账号全部禁用。
-- **添加账号**：每个渠道列表末尾的「+ 添加账号」，在浏览器里完成 OAuth 登录即可。
+- **添加账号**：每个渠道列表末尾的「+ 添加账号」；登录方式见 §3.1（WorkBuddy / Trae / MiniMax 走浏览器 OAuth，讯飞 Loomy 在 DSH 弹窗里用短信验证码或密码登录）。
 - **记住你的选择**：重启 DSH 后，在用的仍是你上次选的号。
-  插件会**关掉渠道插件自带的额度自动启用**（`lifecycle_auto`），于是这个开关只由你
+  插件会**关掉 WorkBuddy 渠道插件自带的额度自动启用**（`lifecycle_auto`），于是这个开关只由你
   和本插件写 —— 被禁用的号不会再被上游悄悄打开；万一还是出现了（老配置、别人改过），
   宿主侧守卫每 5 分钟按你的选择改回来，面板打开时另有一句提示。
   ⚠️ 代价：额度耗尽的号不再被自动禁用，由 CPA 自己冷却后换号。
-- **自动签到**：按渠道开关；DSH 没开而漏掉的签到，插件启动时补一次。
+- **自动签到开关**：WorkBuddy / 讯飞 Loomy / MiniMax 显示开关，Trae 不显示。开关读写的是各渠道插件自己的自动签到设置，由插件按自己的时间表执行：Loomy 默认每天 00:10 后；MiniMax 默认开、每天北京时间 00:00；WorkBuddy 以 `workbuddy` 插件为准。关掉 MiniMax 的开关只停自动签到，不影响 OAuth 登录续期。
+- **启动补签**：`autoCheckinOnStart` 开启且 CPA 在运行时，DSH 启动会对支持签到且当天还没补签的渠道各补一次（WorkBuddy / Trae / 讯飞 Loomy）；每个渠道每天只补一次。MiniMax 没有手动签到，不参与补签。
 - **进程托管**：DSH 开则 CPA 起（已在跑就复用），DSH 关则一并停止（`manageLifecycle`）。
 
 ## 6. 起不来的时候看什么

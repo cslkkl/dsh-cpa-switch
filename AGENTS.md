@@ -134,7 +134,11 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
       删表判据是「**实测响应体带上字段**」，不是上游源码里有 →
       [决策记录](.agents/notes/2026-10-06-why-manual-table-remains.md)。
 - [ ] **Trae 侧 12 条既无窗口也无图像能力** —— 按「渠道侧证据不足」留空走兜底；
-      别搬 WorkBuddy/ZCode 的值 → [channels 手册](src/channels/README.md)。
+      别搬其它渠道的值 → [channels 手册](src/channels/README.md)。
+- [ ] **清理已删渠道的残留** —— 可选目录 cap sync（只服务已删的 `free-model-hub` /
+      `freetier-plugin`，现属死代码）、`QuotaNoticeId` 与客户端免费池文案（含 OmniRush 字样）、
+      `loginConsolePath`，以及 spec / model-caps 里对 qoder、zcode 等退役渠道的旧举例与校准项 →
+      [channels 手册](src/channels/README.md)。
 - [ ] **研究方向**（额度显示位置、每代理独立用号、调度维护界面…）→ [docs/PLAN.md](docs/PLAN.md)；
       结构类改动先在 §2.9 立项：**先补判据再动结构**。
 

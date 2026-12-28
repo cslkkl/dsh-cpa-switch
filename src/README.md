@@ -125,8 +125,9 @@
     `tests/checkin-ledger.test.ts`
 - **`action-outcome.ts`** —— 写操作返回的**归一**（纯判据，零 IO、只依赖契约）。
   - 导出：`normalizeActionOutcome`
-  - ⚠️ **实测过的才映射**：`summary` 只在部分渠道出现（workbuddy / qoder 实测没有），
-    缺失时从 `results` 累加；`skipped` 优先于 `success`
+  - ⚠️ **实测过的才映射**：`summary` 只在部分渠道出现（workbuddy 实测没有，trae 有），
+    缺失时从 `results` 累加；`skipped` 优先于 `success`；Trae 0.12.82 只回
+    `already_checked_in === true` 时也计入 already（不落进失败分支）
   - ⚠️ 上游形状只在这一处翻译；界面不许自己猜字段（F34）
   - 改后必测：`tests/action-outcome.test.ts`
 - **`cpa.ts`** —— CPA 管理接口 HTTP 客户端（**只负责发包与错误形状**）。
@@ -208,13 +209,22 @@
   - ⚠️ 两者共用 `CpaProcess` 的探活记忆 —— **别再自己 `probePort`**，
     否则两条路径会给出相反的答案（状态条说「运行中」、列表报 `cpa-unavailable`）
   - 改后必测：`tests/runtime.test.ts`（含「`status` 一次都不许调 `ensure`」）
-- **`ops/`** —— **业务层**：七个业务域一域一个文件 + 组合根。
+- **`ops/`** —— **业务层**：一域一个文件 + 组合根。
   - 导出：`createOperations` / 类型 `Operations` / `OpsDeps` / `OpsResult` / `OpsFailure`
-  - 域：`accounts`（读账号 / 余额 / 模型目录）、`actions`（签到 / 任务 / 补签）、
-    `enable`（启用态 / 设为唯一 / 优先级 / 意图）、`oauth`（登录三条）、
+  - 域：`accounts`（读账号 / 余额 / 模型目录 / 开学季券码）、`actions`（签到 / 任务 / 补签）、
+    `enable`（启用态 / 设为唯一 / 优先级 / 意图）、`oauth`（标准 OAuth 起 / 查 / 取消）、
+    `login`（Loomy 原生短信 / 密码登录）、
     `scheduling`（路由策略 / 调度模式 / 自动签到开关）、
     `pluginUpdate`（渠道插件查版本 / 更新）、
-    `modelVisibility`（哪些模型进**选择器** —— 只改界面清单，账号一个字节不动）
+    `modelVisibility`（哪些模型进**选择器** —— 只改界面清单，账号一个字节不动）、
+    `modelHealth`（模型健康探测）、`prefs`（侧栏显示偏好）、`remove`（删除账号凭据）
+  - **渠道差异只抄指针**：各渠道的账号 / 额度 / 模型 / 自动签到路径，以及 WorkBuddy 新旧
+    插件路径并存的现状 → [channels/README.md](channels/README.md)；MiniMax 的
+    `modelsFromCredentials` 逐凭据模型读取由本级 `accounts.models` 承担。
+  - ⚠️ **自动签到开关**：读 / 写路径、字段名与写方法由 `ChannelSpec.autoCheckin` 决定
+    （缺省 PATCH，Loomy 用 POST）；`ops/accounts.loadAccounts` 对 `readFrom !== accountsPath`
+    的渠道额外读取并回传 `autoCheckin`，`ops/scheduling.setAutoCheckin` 写后回读并作废缓存。
+    判据 `tests/auto-checkin.test.ts`。
   - ⚠️ 域的划分依据是**语义**：`actions` 作用于全部号含已禁用的（F35），
     `enable` 只动调度面 —— 这两件混在一起就会被「顺手跳过禁用号」改坏语义。
     同理 `modelVisibility` 与 `enable` **必须分开**：前者只让模型不进选择器
@@ -237,7 +247,7 @@
     见[架构说明](../docs/ARCHITECTURE.md) F40 与
     [决策记录](../.agents/notes/2026-10-05-credit-shape-per-channel.md)
   - ⚠️ **`credits_pool_known` 与 `remain_known` 是两条轴**，别合并成一个字段
-  - 改后必测：`normalizeAccounts` 对四种返回结构的解析、缺失字段是 `undefined`
+  - 改后必测：`normalizeAccounts` 对嵌套 credits 与 trae `credits_pool` 两套结构的解析、缺失字段是 `undefined`
 - **`net.ts`** —— 带代理支持的 HTTP（下载用）→ **已归入 [`setup/`](setup/README.md)**
   （2026-10-05 纯物理迁移，见[决策记录](../.agents/notes/2026-10-05-p7-physical-relocation.md)）
 
@@ -334,7 +344,7 @@
     问的不是「齐了吗」（答不了 ——「还在长」与「永远长不出来」在时间上不可区分，
     前五轮都卡在这个阈值上），而是「**比上一份差吗**」（答得了：CPA 的目录只会因加号增长）。
     ⚠️ **比较单位是「渠道 + 模型裸名」，不是行 id** —— 一个渠道消失后别名不再生成、
-    **别的渠道**的行会从 `qoder/glm-5.3` 改回裸名，拿行 id 比会把这次**合法改名**
+    **别的渠道**的行会从 `wb/glm-5.3` 改回裸名，拿行 id 比会把这次**合法改名**
     当成缩水拦下，于是「跳过坏渠道」的逃生口根本走不通。
     ⚠️ **放行按渠道、不整体放行**：整体放行的话，用户只要有一个长期禁用的号，
     护栏就永久失效 —— 那正好把本批要治的病放回来。
@@ -362,10 +372,14 @@
     不订阅 = 路由在第一次设置写入后永久消失，2026-10-04 实测（[issue #9](https://github.com/cslkkl/dsh-cpa-switch/issues/9)）
   - ⚠️ **输出上限逐行声明**（2026-10-08）：每行按配置 `maxOutputTokens`（`0` = 不声明）
     与校准表的 `ModelCaps.maxOutputTokens` 落出 `maxTokens`；**只写正整数** —— 写 0 / 非法值
-    会让**整个 provider 注册失败**。声明**只对会把值送进上游的渠道生效**（实测 workbuddy；
-    qoder / trae 到不了上游），判据在 `tests/route-registry.test.ts` 的「输出上限声明」，
+    会让**整个 provider 注册失败**。声明**只对会把值送进上游的渠道生效**（2026-10-08 实测 workbuddy；
+    当时 qoder / trae 到不了上游，qoder 已退役），判据在 `tests/route-registry.test.ts` 的「输出上限声明」，
     出处见[实测报告](../docs/audits/2026-10-08-cpa-stream-probe.md)附录
   - 恢复挂在「配置可能变」这个**语义**上，不是挂在 boot / setup / oauth 这些**时机**上
+  - ⚠️ **缓存里的 `baseURL` 只是旧值**：每次推送（含启动缓存快路径与降级回推）都按当前
+    `DSH_CPA_SWITCH_ROUTE_BASE_URL` 重算（见[架构说明](../docs/ARCHITECTURE.md) §8.3）
+  - ⚠️ **恢复缓存时按当前注册表过滤退役渠道**：只保留 `providerIdOf` 仍在役的组与行归属，
+    否则退役 provider 会被推回选择器（见[架构说明](../docs/ARCHITECTURE.md) §8.5）
 - **`model-alias.ts`** —— 同名模型的「渠道 / 模型」唯一别名。
   - 导出：`buildAliasTable` / `aliasFor` / `channelPrefix` / `bareModelNameOf` /
     `renderAliasYaml` / 类型 `AliasTable`
@@ -395,8 +409,8 @@
   - ⚠️ **三条硬口径**：① 只在代码表**没有该模型**时补（表是人写的有出处值，不许被运行时覆盖）；
     ② **没有出处就什么都不写**（不编数字，宁可走明确的兜底 262144）；③ 补过的值落盘
     （下次目录读不全时它自己就是出处）
-  - ⚠️ 窗口出处今天只有 WorkBuddy 一个（桥的 `.workbuddy-catalog.json`）；Trae / Qoder 的
-    `models/groups` 只给 `id`/`name`，所以**只报告、不补**——渠道侧证据不足
+  - ⚠️ 窗口出处今天只有 WorkBuddy 一个（桥的 `.workbuddy-catalog.json`）；其余托管渠道的
+    模型目录只给模型名、不给窗口字段，所以**只报告、不补** —— 渠道侧证据不足
   - 判据 `tests/model-caps-audit.test.ts`；流程见 [../docs/MODEL-CAPS.md](../docs/MODEL-CAPS.md)
 - **`model-caps.ts`** —— 模型能力（上下文窗口 + 图像输入）校准表。
   - 导出：`capsOf` / `calibratedChannels` / `calibratedTable` / `capSources` /
@@ -457,7 +471,7 @@
    查面板的写路径与 `tests/state-lost-update.test.ts`；
 3. 两边都对不上 ⇒ 才轮到「上游/运行时」这一层（F51 的漂移、CPA 没起来）。
 
-⚠️ **2026-10-19 实踩（就是这张表要防的那件事）**：`cpa-panel-routes.json` 里只有
+⚠️ **2026-10-19 实踩（就是这张表要防的那件事；当时 Qoder / ZCode 还在役，现均已移除）**：`cpa-panel-routes.json` 里只有
 `cpa-workbuddy` / `cpa-trae` / `cpa-qoder` 三组，没有 `cpa-zcode`。当时的判断是
 「少了一组 = 推送有 bug」，而真相是**维护者自己把 zcode 的模型全勾掉了**（因为他现在
 用选择器挑模型，不需要那组）。**派生文件缺一项，第一嫌疑永远是用户意图，不是代码。**
@@ -468,11 +482,11 @@
 | ----------------------- | ---------------------------------- | ------------------------------------------------------------------ |
 | `profile.models[].id`   | `wb/deepseek-v4.1-flash`、`trae/…` | **路由身份**：同名模型两个渠道都供时，带前缀才分得出走哪个渠道的号 |
 | `profile.models[].name` | `deepseek-v4.1-flash`              | **显示名**：一律裸名，渠道由分组标题承载（2026-10-17 定案）        |
-| `profile.models[].id`   | `dfmodel`、`qmodel_38max`、`hy3`   | 上游目录**本来就是这些名字**，我们不猜、不改名                     |
+| `profile.models[].id`   | `glm-5.3-flash`、`kimi-k2.7`       | 上游目录**本来就是这些名字**，我们不猜、不改名                     |
 
 ## 子目录
 
-- `ops/` —— 业务层六个域 → [ops/README.md](ops/README.md)
+- `ops/` —— 业务层（一域一文件）→ [ops/README.md](ops/README.md)
 - `setup/` —— 环境准备（下载 / 校验 / 解压 / 写配置）→ [setup/README.md](setup/README.md)
 - `client/` —— 浏览器半边 → [client/README.md](client/README.md)
 
@@ -513,7 +527,7 @@
 [routes.ts](routes.ts) 会归一化兜底，但新增路由仍要走 `RouteSpec`。
 契约边界见 [架构说明](../docs/ARCHITECTURE.md)。
 
-**为什么 `routing` 不读各渠道 `scheduler_mode`**：它曾顺带循环读四个 `/config`，
+**为什么 `routing` 不读各渠道 `scheduler_mode`**：它曾顺带循环读各渠道的 `/config`，
 而界面从不消费那份数据 —— 每次打开面板白付 4 次 CPA 往返。
 要归一化它请用显式的 `POST /scheduler-mode`，别混进读路径。
 

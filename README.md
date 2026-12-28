@@ -43,31 +43,27 @@
 2. **打开面板**：DSH 的 **插件 → CPA 切换器**。想让它常驻左侧栏，就打开面板底部那个
    「侧栏入口」开关（默认**关**）—— 打开后入口出现在左侧栏那一列插件图标里。
 
-3. **加号**：渠道列表末尾的「+ 添加账号」——WorkBuddy / Trae / Qoder / ZCode / MiniMax
-   走 CPA 的浏览器 OAuth，在 DSH 弹窗里直接打开授权页并等待完成；Loomy 的密码 / 短信验证码登录
-   也在 DSH 原生弹窗内完成；Free Tier 的 OmniRush 设备码授权同样在 DSH 弹窗展示设备码并等待完成；
-   仅剩免费额度、免费模型中心、OMC 仍打开各自的频道控制台。
-   接入渠道的模型随后自动出现在对话的模型选择器里。
+3. **加号**：渠道列表末尾的「+ 添加账号」——WorkBuddy / Trae / MiniMax 走 CPA 的浏览器
+   OAuth，在 DSH 弹窗里直接打开授权页并等待完成；讯飞 Loomy 的密码 / 短信验证码登录
+   在 DSH 原生弹窗内完成。接入渠道的模型随后自动出现在对话的模型选择器里。
 
 装完不显示、或显示「未运行」，见 [AGENTS.md](AGENTS.md) 的活跃坑。
 
 ## 它能干什么
 
-- **看账号余额**：可用 / 已用 / 额度池 / 套餐包数；token 与积分分开显示，百万级自动缩写
-- **额度包周期提醒**：上游明确给出结束日期的包，7 天内可展开看明细
-- **一键签到 / 一键任务**：整个渠道一次点完，也能单账号操作
-- **启用 / 禁用账号**：「只用这一个」一步把同渠道其余账号全部禁用；被禁用的号**不会被调度**（插件关掉渠道自带的额度自动启用，选择只由你改）
+- **看账号余额**：按渠道显示各自能拿到的字段 —— WorkBuddy 剩余 / 已用 / 总额积分，Trae 只显示剩余积分（上游不给总额与已用，不画进度条），讯飞 Loomy 显示可用积分（永久积分 + 当日积分池合计），MiniMax 按账号显示剩余积分；上游没给的字段保持未知，不编成 0 或已用尽
+- **一键签到 / 一键任务**：整个渠道一次点完，也能单账号操作；渠道不支持的按钮不会画出来
+- **启用 / 禁用账号**：「只用这一个」一步把同渠道其余账号全部禁用；被禁用的号**不会被调度**（WorkBuddy 渠道自带的额度自动启用会被插件关掉，选择只由你改）
 - **记住你的选择**：重启后仍是你上次选的号；被别处改回去时照你的选择恢复并提示一句
-- **自动签到**：DSH 没开而漏掉的签到，插件启动时补一次
-- **不止四个渠道**：原四个托管渠道（WorkBuddy / Trae / Qoder / ZCode）之外，原生接入免费额度、免费模型中心、OMC 免费额度、Loomy、MiniMax、Free Tier；同一套账号卡，缺什么能力就不画什么按钮
-- **免费池机制写清楚**：没有余额格的免费池渠道在页内显示额度/限流规则；说明按界面语言展示，只讲通用机制，不把一次本机探测当成长期状态
+- **自动签到开关**：WorkBuddy / 讯飞 Loomy / MiniMax 各有开关（Trae 没有）；开关读写对应渠道插件自己的自动签到设置，由插件按自己的时间表执行
+- **启动补签**：`autoCheckinOnStart` 开启且 CPA 在运行时，DSH 启动会给支持签到、当天还没补签的渠道各补一次（WorkBuddy / Trae / 讯飞 Loomy；MiniMax 无手动签到，不参与）
+- **四个托管渠道**：WorkBuddy / Trae / 讯飞 Loomy / MiniMax 各一个页签；同一套账号卡，签到、任务与自动签到按渠道能力显示
 - **掉登录态会提示**：余额或凭据接口明确报 401、session dead、token expired、刷新令牌失效（20101）时，卡片显示「需重新登录」并提供入口
 - **可选路由前置**：设 `DSH_CPA_SWITCH_ROUTE_BASE_URL`（如 `http://127.0.0.1:8787/v1`）可让 CPA 渠道的模型请求先经过本地账本代理再转发到 CPA；默认直连，改值或撤掉后下一次推送立即生效（启动缓存与降级回推也一样）
-- **缓存与额度守住边界**：升级后旧启动缓存里的退役渠道（如已删除的 WorkBuddy（CPA））会被忽略，不再推回选择器；上游没给的额度字段保持未知（额度读不到），不编成 0 或已用尽
-- **可选目录与别名更稳**：free-model-hub / freetier-plugin 的模型能力目录只对当前配置了的相关渠道后台补齐，目录卡住不挡任何渠道路由刷新；新窗口/上限**成功落盘后**才自动再刷新一次，重复无变化或写盘失败即停，不形成刷新循环。同名模型别名按 CPA auth 实际的 provider 键写（如 `freehub`、`cpa-freetier-plugin`、`minimax-code*`），避免跨渠道轮询
+- **缓存与额度守住边界**：升级后旧启动缓存里的退役渠道会被忽略，不再推回选择器；上游没给的额度字段保持未知（额度读不到），不编成 0 或已用尽
 - **进程托管**：DSH 开则 CPA 起（已在跑就复用），DSH 关则一并停止
 - **起不来时说清为什么**：端口被占 / 配置代际不符 / 配置加载失败各自点明
-- **对话模型自动注册**：各接入渠道的模型自动进选择器，可按渠道分组、可只留常用的
+- **对话模型自动注册**：各接入渠道的模型自动进选择器，按渠道分组、可只留常用的
 - **侧栏入口默认不显示**：开关打开后入口出现在左侧栏那一列插件图标里
 
 配置字段、渠道差异、思考档位、故障提示的逐条说明 →
@@ -75,10 +71,12 @@
 
 ## 支持的渠道
 
-原四个托管渠道 WorkBuddy / Trae / Qoder / ZCode 各一个标签页；其余原生接入渠道共用同一套账号卡，
-「添加账号」按渠道打开 CPA OAuth 或该渠道自己的控制台。模型按渠道分组进选择器。各家的余额字段与能力
-**不是一套**：字段逐家适配、功能按能力降级（不支持的按钮不会画出来）。权威清单是
-[渠道注册表](src/channels/registry.ts) 与各 `ChannelSpec`；逐项使用说明 → [docs/USAGE.md](docs/USAGE.md)。
+四个托管渠道 **WorkBuddy / Trae / 讯飞 Loomy / MiniMax** 各一个标签页（按此顺序），共用同一套账号卡；
+「+ 添加账号」时，WorkBuddy / Trae / MiniMax 走 CPA 的浏览器 OAuth（MiniMax 的登录 provider 是
+`minimax-code`），讯飞 Loomy 用 DSH 原生弹窗完成短信验证码或密码登录。模型按渠道分组进选择器。
+各家的余额字段与能力**不是一套**：字段逐家适配、功能按能力降级（不支持的按钮不会画出来）。
+权威清单是 [渠道注册表](src/channels/registry.ts) 与各 `ChannelSpec`；逐项使用说明 →
+[docs/USAGE.md](docs/USAGE.md)。
 
 ## 安全
 
@@ -110,12 +108,12 @@
 
 本项目站在以下开源项目之上，特此致谢：
 
-| 部分                                                                                                                                      | 参考来源                                                                                                                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **工程骨架与插件机制**：tsdown 双目标构建、双 tsconfig、vitest / eslint / prettier、Cordis 集成、配置 schema、React 面板 UI、生命周期写法 | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                                                                                 |
-| **被管理宿主**：多渠道中转 ProxyAPI，以及账号文件、路由策略等管理 API（上游代码）                                                         | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                                                                                            |
-| **渠道协议与多渠道路由能力**：WorkBuddy / Trae / Qoder / ZCode 渠道插件，以及账号聚合、签到、任务、余额协议 —— 面板的渠道能力面由它定义   | [cpa-multi-plugins](https://github.com/mmqz/cpa-multi-plugins)（**上游已 404，见下方说明**）· [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source)（WorkBuddy 渠道协议参考） |
-| **宿主平台**                                                                                                                              | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                                                                                    |
+| 部分                                                                                                                                                                                                                            | 参考来源                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **工程骨架与插件机制**：tsdown 双目标构建、双 tsconfig、vitest / eslint / prettier、Cordis 集成、配置 schema、React 面板 UI、生命周期写法                                                                                       | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                  |
+| **被管理宿主**：多渠道中转 ProxyAPI，以及账号文件、路由策略等管理 API（上游代码）                                                                                                                                               | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                             |
+| **渠道协议与能力面**：WorkBuddy / Trae / 讯飞 Loomy / MiniMax 的渠道插件（`workbuddy` / `cpa-workbuddy`、`trae`、`loomy`、`cpa-minimax-oauth`），以及账号聚合、签到、任务、余额协议 —— 面板的渠道能力面按这些插件的实际能力适配 | 各渠道插件的维护者与上游项目 · [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source)（WorkBuddy 渠道协议参考） |
+| **宿主平台**                                                                                                                                                                                                                    | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                     |
 
 > CLIProxyAPI 运行时产物直接取自上游官方 [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 的 Release；开发与调研另参考 [zlZayn/CLIProxyAPI](https://github.com/zlZayn/CLIProxyAPI)（`local-autobrowser` 分支）。早期版本曾改从 [cslkkl/CLIProxyAPI](https://github.com/cslkkl/CLIProxyAPI) 的 `release-windows` 工作流取件，但那是**手工触发**的，2026-12-09 实测已落后官方两个月（v8.0.13 vs v8.1.18），会让「更新」把运行时**降级**，故已切回官方源。
 
@@ -123,7 +121,7 @@
 
 ## 免责声明
 
-本项目仅供个人学习与研究使用，与 WorkBuddy / Trae / Qoder / ZCode 等各平台官方无关，非官方产品。
+本项目仅供个人学习与研究使用，与 WorkBuddy / Trae / 讯飞 Loomy / MiniMax 等各平台官方无关，非官方产品。
 
 - 使用本项目产生的账号风险、额度变动及其它后果，均由使用者自行承担
 - 请勿用于商业用途

@@ -47,35 +47,36 @@ to GitHub Releases (configure a proxy where a direct connection does not work).
    appears among the plugin icons in the left sidebar.
 
 3. **Add an account**: the "+ Add account" entry at the end of each channel's list. WorkBuddy,
-   Trae, Qoder, ZCode and MiniMax use CPA's browser OAuth, opening the authorization page from a
-   DSH dialog and waiting for completion. Loomy password / SMS sign-in also lives in a native
-   DSH dialog. Free Tier OmniRush device authorization also runs in a native DSH dialog that shows
-   the user code and waits for approval. Only freetier, Free Model Hub and OMC still open their own
-   channel consoles. Their
-   models then appear in the chat model picker on their own.
+   Trae and MiniMax use CPA's browser OAuth, opening the authorization page from a DSH dialog and
+   waiting for completion. iFlytek Loomy signs in with a password or SMS code in a native DSH
+   dialog. Their models then appear in the chat model picker on their own.
 
 If it does not show up, or shows as "not running", see the active pitfalls in
 [AGENTS.md](AGENTS.md) (Chinese).
 
 ## What it does
 
-- **See account balances**: available / used / quota pool / package count; tokens and credits stay
-  separate, and balances at the million mark are abbreviated
-- **Quota cycle reminders**: when the provider gives a cycle end date, expand a notice within the
-  last seven days for the details
-- **Check in all / run all tasks**: one click per channel, or per account
-- **Enable / disable accounts**: "Use only this one" disables every other account in the channel, and a
-  disabled account is **never routed to** (the plugin turns off the channel's own credit-driven
-  auto-enable, so only you change that switch)
+- **See account balances**: each channel in the shape it provides — WorkBuddy shows remaining /
+  used / total credits, Trae shows only remaining credits (upstream gives no total or used, so no
+  progress bar), iFlytek Loomy shows available credits (permanent credits plus today's daily pool),
+  and MiniMax reads remaining credits per account; a field the upstream does not provide stays
+  unknown, never invented as zero or fully used
+- **Check in / run tasks**: one click for a whole channel, or per account; a button a channel does
+  not support is never drawn
+- **Enable / disable accounts**: "Use only this one" disables every other account in the channel,
+  and a disabled account is **never routed to** (the plugin turns off WorkBuddy's own
+  credit-driven auto-enable, so only you change that switch)
 - **Remembers your choice**: after a restart the account you picked is still in use; if something
   changes it back, a host-side guard restores your choice within minutes and the panel says so
-- **Automatic check-in**: check-ins missed while DSH was not running are caught up at startup
-- **More than four channels**: in addition to the four managed channels (WorkBuddy, Trae, Qoder,
-  ZCode), the plugin natively exposes freetier, Free Model Hub, OMC Free Tier, Loomy, MiniMax
-  and Free Tier — same account cards, with unsupported buttons omitted
-- **Free-pool rules in plain sight**: channels without a balance meter show their quota and rate
-  limit rules in the panel, localized to the UI language; the notice explains general rules and
-  never treats one local probe as permanent state
+- **Auto check-in switch**: WorkBuddy, iFlytek Loomy and MiniMax each have a switch (Trae does not);
+  the switch reads and writes the channel plugin's own auto check-in setting, and the plugin runs
+  it on its own schedule
+- **Startup catch-up**: with `autoCheckinOnStart` on and CPA running, DSH startup checks in once
+  for each channel that supports check-in and has not yet caught up today (WorkBuddy, Trae,
+  iFlytek Loomy; MiniMax has no manual check-in and takes no part)
+- **Four managed channels**: WorkBuddy, Trae, iFlytek Loomy and MiniMax each get a tab; the same
+  account cards, with check-in, tasks and auto check-in shown according to each channel's
+  capabilities
 - **Expired sign-ins are called out**: when a balance or credential API explicitly reports 401,
   session dead, token expired or an invalid refresh grant (20101), the account card shows
   "Sign in again" with an action
@@ -83,15 +84,9 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   `http://127.0.0.1:8787/v1`) to send CPA-channel model requests through a local ledger proxy
   first, which forwards them to CPA. The default is direct. A change or removal takes effect on
   the next push, including startup-cache and degraded pushes
-- **Cache and quota boundaries**: startup caches from older versions ignore retired channels (such
-  as the removed WorkBuddy (CPA) channel) instead of restoring them into the picker; a missing
-  upstream quota field stays unknown ("quota unavailable"), never invented as zero or fully used
-- **Safer optional catalogs and aliases**: capability catalogs from free-model-hub and
-  freetier-plugin are enriched in the background only for channels that are configured, so a slow
-  catalog never blocks any channel's route refresh; only persisted new windows/limits trigger
-  one more refresh, while unchanged catalogs or a failed write stop without a retry loop.
-  Same-name model aliases are keyed by CPA's real provider names
-  (`freehub`, `cpa-freetier-plugin`, `minimax-code*`) so traffic is not balanced across channels
+- **Cache and quota boundaries**: startup caches from older versions ignore retired channels
+  instead of restoring them into the picker; a missing upstream quota field stays unknown
+  ("quota unavailable"), never invented as zero or fully used
 - **Process hosting**: CPA starts with DSH (an already-running instance is reused) and stops with it
 - **Says why it will not start**: a taken port, a config-generation mismatch and a bad config each
   get their own message
@@ -105,13 +100,14 @@ Per-item detail (config fields, channel differences, thinking levels, failure no
 
 ## Supported channels
 
-The four managed channels WorkBuddy, Trae, Qoder and ZCode each get their own tab; natively
-integrated channels reuse the same account cards, and "Add account" either starts CPA OAuth or
-opens the channel's own console. Models are grouped by channel in the picker. Balance fields and
-capabilities differ by provider: fields are adapted per channel and features degrade by declared
-capability, so a missing feature is never shown as a dead button. The authoritative list is the
-[channel registry](src/channels/registry.ts) and each `ChannelSpec`; per-item usage detail →
-[docs/USAGE.md](docs/USAGE.md) (Chinese).
+The four managed channels — WorkBuddy, Trae, iFlytek Loomy and MiniMax — each get their own tab, in
+that order, and share the same account cards. Adding an account starts CPA's browser OAuth for
+WorkBuddy, Trae and MiniMax (MiniMax's login provider is `minimax-code`), while iFlytek Loomy signs
+in through a native DSH dialog with an SMS code or password. Models are grouped by channel in the
+picker. Balance fields and capabilities differ by channel: fields are adapted per channel and
+features degrade by declared capability, so a missing feature is never shown as a dead button. The
+authoritative list is the [channel registry](src/channels/registry.ts) and each `ChannelSpec`;
+per-item usage detail → [docs/USAGE.md](docs/USAGE.md) (Chinese).
 
 ## Security
 
@@ -145,12 +141,12 @@ How to use it, how to change it and why it is designed this way each have their 
 
 This project stands on the following open-source work, and thanks go to all of them:
 
-| Part                                                                                                                                                                                                                                             | Source                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Engineering skeleton and plugin mechanics**: tsdown dual-target build, dual tsconfig, vitest / eslint / prettier, Cordis integration, config schema, React panel UI, lifecycle patterns                                                        | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                                                                                                  |
-| **The managed host**: multi-channel proxy ProxyAPI, plus its account-file and routing management APIs (upstream code)                                                                                                                            | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                                                                                                             |
-| **Channel protocols and the multi-channel capability**: WorkBuddy / Trae / Qoder / ZCode channel plugins, plus their account aggregation, check-in, task and balance protocols — this is what defines the panel's per-channel capability surface | [cpa-multi-plugins](https://github.com/mmqz/cpa-multi-plugins) (**upstream is 404, see below**) · [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source) (WorkBuddy channel protocol reference) |
-| **Host platform**                                                                                                                                                                                                                                | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                                                                                                     |
+| Part                                                                                                                                                                                                                                                                                                                                 | Source                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Engineering skeleton and plugin mechanics**: tsdown dual-target build, dual tsconfig, vitest / eslint / prettier, Cordis integration, config schema, React panel UI, lifecycle patterns                                                                                                                                            | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                                                                          |
+| **The managed host**: multi-channel proxy ProxyAPI, plus its account-file and routing management APIs (upstream code)                                                                                                                                                                                                                | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                                                                                     |
+| **Channel protocols and capability surface**: the WorkBuddy / Trae / iFlytek Loomy / MiniMax channel plugins (`workbuddy` / `cpa-workbuddy`, `trae`, `loomy`, `cpa-minimax-oauth`), plus their account aggregation, check-in, task and balance protocols — the panel's capability surface follows what these plugins actually expose | The respective maintainers and upstream projects of the channel plugins · [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source) (WorkBuddy channel protocol reference) |
+| **Host platform**                                                                                                                                                                                                                                                                                                                    | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                                                                             |
 
 > The CLIProxyAPI runtime artifact is taken directly from the official upstream [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) release; development and research additionally reference [zlZayn/CLIProxyAPI](https://github.com/zlZayn/CLIProxyAPI) (`local-autobrowser` branch). Earlier versions pulled from the `release-windows` workflow of [cslkkl/CLIProxyAPI](https://github.com/cslkkl/CLIProxyAPI), but that workflow is **manually triggered** and, measured on 2026-12-09, was two months behind upstream (v8.0.13 vs v8.1.18) — enough for an "update" to _downgrade_ the runtime, so the source was switched back to official.
 
@@ -159,7 +155,7 @@ This project stands on the following open-source work, and thanks go to all of t
 ## Disclaimer
 
 This project is for personal study and research only. It is not an official product and is not
-affiliated with WorkBuddy, Trae, Qoder, ZCode or any other platform's official team.
+affiliated with WorkBuddy, Trae, iFlytek Loomy, MiniMax or any other platform's official team.
 
 - Account risk, credit changes and any other consequences arising from your use of this project
   are borne by you alone.

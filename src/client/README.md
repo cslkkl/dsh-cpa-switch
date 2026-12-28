@@ -78,13 +78,13 @@
     「数据到达不新增行」那一节
   - 状态条的圆点、主句与提示块**全部由 [status-text.ts](status-text.ts) 判**，
     这里只画 —— 所以那些判据在 Node 侧测得到
-  - 三条挂载读取**并行**发；单行用的页签默认用官方 `SegmentedControl`（可键盘移动）。**渠道页签是多行网格**：用宿主 `Pill` 原语（`active` 自带选中外观/焦点环）+ 外层 `role="tablist"`，`Panel` 只管 4 列分行与方向键/Home/End 的 roving tabindex，不自绘按钮样式、不拼条件类名；这是明确记录的例外，因为 `SegmentedControl` 的单一滑块只支持等宽单行
+  - 挂载读取（状态 / 环境 / 渠道清单 / 插件版本）**并行**发。**渠道页签用宿主 `Pill` 原语按 4 列分行**：`active` 自带选中外观 / 焦点环，外层 `role="tablist"`，`Panel` 只管 4 列分行与方向键 / Home / End 的 roving tabindex，不自绘按钮样式、不拼条件类名；当前四个托管渠道恰好一行（外部插件另起一行按钮）。改用 `Pill` 是因为 `SegmentedControl` 的单一滑块只支持等宽单行
   - 渠道清单到位后**预取全部渠道**的账号 —— 于是每个页签都秒开、零加载态
   - ⚠️ **刻意不给 `PluginPanel` 加 `key`**：加了会变成「卸载重挂」，缓存里明明有值
     也要等挂载后的 effect 才生效 → 切渠道必闪一帧。渠道间的局部状态由
     `PluginPanel` 在 `plugin` 变化时自己重置
 - **`PluginPanel.tsx`** —— 单渠道面板。
-  - 内容：余额汇总、额度包周期提醒（有可信结束日期且 7 天内才显示，可展开明细）、工具栏（**全部签到 → 全部任务 → 模型 → 刷新**）、账号网格、添加账号弹窗
+  - 内容：余额汇总、额度包周期提醒（有可信结束日期且 7 天内才显示，可展开明细）、工具栏（**全部签到 → 全部任务 → 模型 → 刷新**）、账号网格、添加账号弹窗（标准 OAuth 走授权页 / Loomy 走原生弹窗；OmniRush 弹窗已随渠道收口删除）
   - **工具栏顺序**（2026-10-26 维护者定案）：按**点的频率与分量**排，不按习惯 ——
     前三个是「对号做事」（签到 / 任务 / 选模型），`刷新` 是**读**、最坏情况只是
     「重看一遍」，所以放末尾。⚠️ 这几个按钮的渲染条件各不相同（签到 / 任务看渠道
@@ -210,6 +210,11 @@
 - **`use-account-login.ts`** —— 「添加账号」弹窗的状态机（`idle` / `starting` / `wait` / `error`）。
   - 授权轮询也走 `useResource` 的 `pollMs`（`POLL_MS = 2500`）；还没有 `state` 时不轮询
   - 到**终态**后 `invalidateReads(cacheKeys.accounts(plugin))` 让账号列表自己刷新
+- **`LoomyLoginModal.tsx`** —— Loomy 原生登录弹窗（短信验证码 / 密码二选一）。
+  - 只发 `loomy-send-code` / `loomy-sms-login` / `loomy-password` 三个动作给宿主 `auth` 路由；
+    密码、验证码只在本次表单里，`msgid` 只在宿主内存，浏览器只拿一次性 `flowId`
+  - `NativeLoginKind` 现在只剩 `'loomy'`；OmniRush 弹窗与相关文案已随渠道收口删除
+  - 成功后 `onAuthorized` 触发账号重读；`PluginPanel` 的「添加账号 / 重新登录」按 `meta.loginKind` 分流
 - **`ModelVisibility.tsx` + `use-model-visibility.ts` + `model-visibility.ts`** ——
   面板工具栏上的「模型」按钮 + 勾选弹窗：哪些模型**出现在 DSH 的模型选择器**里
   （2026-10-13）。
@@ -314,6 +319,9 @@
     import 不到，判据留在里面等于没有判据
 - **`empty-hint.ts`** —— 空渠道的说明：0 个账号时面板该多说一句什么（纯函数，无 JSX）。
   - 导出：`emptyHintOf` / 类型 `EmptyHintInput` / `EmptyHint`
+  - **引导句按登录方式分流**：`nativeLogin: true`（`meta.loginKind !== undefined`，当前只有 Loomy）
+    时用 `emptyNoAccountsHintNative`，否则用默认「在浏览器里完成登录」的句子；按钮名仍从
+    `{action}` 取 `addAccount`
   - ⚠️ **一半价值在「不说」**：读失败时**不许**说「还没有账号」（我们并不知道有几个 ——
     说了用户会去重加一个已存在的号）、加载中不说（那一段归骨架，说了会与骨架卡同屏）
   - ⚠️ **不是失败态也不画成卡片**：`.failed` 是 failure-only（见其注释），
@@ -404,8 +412,8 @@
     **满格 = 一点没用，空 = 用光**；颜色不动。`hasUsed` 仍单独管「已用」那格
   - ⚠️ 判据按「**有没有这个数**」判，**不按 `known` 判**：trae 实测是
     `credits_pool_known: true` 且完全没有 `size`，拿 `known` 判会错判成「数据不可信」
-  - ⚠️ 反面对照：workbuddy / qoder / zcode 的 `used` 与 `size` 都是真的，
-    必须照常画条 —— 判据写成「只有某类渠道才画」会误伤它们
+  - ⚠️ 反面对照：WorkBuddy 的 `quota` 仍给 `used` 与 `total`（即 `size`），
+    必须照常画条 —— 判据写成「只有某类渠道才画」会误伤它；Loomy / MiniMax 只给 `remain`、不画条
   - 与 `plan-text.ts` 同一个理由单独成文件：Node 侧测试要 import 得到
   - 实测与替代方案见[决策记录](../../.agents/notes/2026-10-05-credit-shape-per-channel.md)
 - **`action-text.ts`** —— 批量动作（全部签到 / 全部任务）的反馈文案。**同样不含 JSX**。
@@ -465,7 +473,7 @@
   - 导出：`paths`（路径的**唯一来源**，别处不许再写字面量）/ `fetchSetup` / `runSetup` /
     `fetchStatus` / `startCpa` / `runPluginUpdate` / `act` / `selectCpaAccount` /
     `setAccountEnabled` / `setAutoCheckin` / `autoCheckinOf` / `startAuth` / `authStatus` /
-    `authCancel`
+    `authCancel` / `nativeLogin`（只接受 Loomy 三个动作；OmniRush 动作已删）
   - 查渠道插件版本那条**没有** fetcher：读走 `useResource` + `paths.pluginsUpdate`，
     不为对称再造一个没人调用的导出
   - ⚠️ **写函数自己失效缓存**（不是让调用方记得）：`act` / `selectCpaAccount` /
@@ -504,7 +512,8 @@
   - 每个值要么是 `--dsw-*` token，要么抄自宿主 `settings-form/fields.module.css`
   - ⚠️ 不写颜色字面量；`--dsw-alias-bg-layer-N` **只到 3**
   - 按钮 / 开关 / 标签 / 状态点 / 页签 / 弹窗 / Toast 一律 primitives，不自绘
-    - 多行渠道页签用 `Pill`（选中态走 primitive 的 `active`，无自定义 hover/选中/焦点样式）；`Panel` 只保留网格布局与省略号截断的 CSS
+    - 渠道页签用 `Pill` 按 4 列分行（当前四个渠道恰好一行；选中态走 primitive 的 `active`，无自定义 hover/选中/焦点样式）；`Panel` 只保留网格布局与省略号截断的 CSS
+  - **面板视觉层**（2026-12-28）：`.wrap` 圆角渐变画布、`.status` 玻璃状态条、`.channelTabs` 页签托盘、`.addCard` 浮起卡片、`.summaryCell` 与 `.quotaNote` 层次，全部只用宿主 token + `color-mix`；`prefers-reduced-motion` 下关掉添加卡过渡
   - ⚠️ **卡片等高靠「固定槽位」**，不是 `min-height`、也不是 `grid-auto-rows` ——
     见下面「卡片与状态规范」
 
@@ -523,12 +532,12 @@
 
 三条容易顺手破坏、且**都不报错**的约束：
 
-- **昵称必须独占一行**。`.cardHead` 从前是 `flex-wrap: wrap`，长昵称
-  （ZCode 的 `zcode-zai-9327dad8-…`）会把同行元素挤到第二行（+21px），
-  四张卡高度立刻参差 —— 这是「高度飘忽」的真正触发器，比标签数量本身更关键。
+- **昵称必须独占一行**。`.cardHead` 从前是 `flex-wrap: wrap`，长昵称（如带长后缀的凭据名 /
+  手机号）会把同行元素挤到第二行（+21px），四张卡高度立刻参差 —— 这是「高度飘忽」的真正
+  触发器，比标签数量本身更关键。
 - **横向只给「对等的两个数」等分**。`numbers` 用 `flex` + `gap` 时每格按**自身内容宽度**
   排，左边数字一长就把右边推走（维护者原话：「会把右边的东西挤到右边」）。
-  标签行、按钮行的**数量随渠道变**（ZCode 无标签无按钮），硬套列会留出空洞，照旧左对齐。
+  标签行、按钮行的**数量随渠道能力变**（如 Trae 没有任务按钮、MiniMax 没有签到状态），硬套列会留出空洞，照旧左对齐。
 - **缺数据那格仍要占位**（填 `—`），不渲染会让切页签时右边缺一块。
 
 **按钮数量只看渠道能力，不看账号数量**：某渠道只开一个号时，卡片「签到」与工具栏
@@ -613,7 +622,7 @@ ghost 是无边框文字样式，混在按钮行里像一句普通说明。
   ——「平台灰底：一个没有状态含义的中性事实」——而「今天没签」正是这种事实：
   **可能是有意不签，不是异常**，所以既不能用 `warning` 也不能用 `danger`
   （与「红/警示色＝误报」同一条口径）。
-  ⚠️ **「不知道」不渲染**：`checkin === undefined`（Qoder / ZCode 没有签到状态）时
+  ⚠️ **「不知道」不渲染**：`checkin === undefined`（如 MiniMax / Loomy 没有签到状态）时
   整行什么都不显示 —— 那是设计不是漏渲染，把「不知道」画成「没签」会让用户以为号漏签了。
   判据 `tests/card-slots.test.ts` 的「未签到」一条。
 - **界面不拼中文标点**：占位符用 `{名字}`、标点写进文案。
@@ -642,8 +651,8 @@ ghost 是无边框文字样式，混在按钮行里像一句普通说明。
 那个入口常驻，而自动重拉不可控（发出去就收不回）。取舍见
 [决策记录](../../.agents/notes/2026-10-04-channel-switch-read-strategy.md)。
 
-**打开页面就预取四个渠道**：渠道只有四条、每条两个接口，一次性预取只多一点固定成本，
-换来「每个页签秒开、零加载态」。
+**打开页面就预取四个渠道**：渠道只有四条、每条一个 `/accounts` 读（自动签到开关值随它回来），
+一次性预取只多一点固定成本，换来「每个页签秒开、零加载态」。
 
 - 触发点是**渠道清单到位之后**（清单写在 `channels/registry.ts`，到位才知道有哪几条）。
 - 预取走 `read-cache.ts` 的 `prefetch()`，**失败不算错**：用户没点的渠道取不到不该影响界面。
@@ -696,7 +705,7 @@ ghost 是无边框文字样式，混在按钮行里像一句普通说明。
 | [Skeleton.tsx](Skeleton.tsx)                       | 首屏骨架：容器**全部复用真实布局类**（卡高 / 列宽 / 间距因此只有一份定义）；⚠️ **只盖「还没到的数据」**（「添加账号」是真按钮、网格始终渲染，不占位、不参与卡数）；⚠️ **加载期汇总必须一起占位**；⚠️ **扫光挂在「块」上、不在骨头上**（挂骨头上时同一张卡里会同时播两种动效）。判据 `tests/skeleton.test.ts`                                                                                                                                          |
 | [skeleton-hint.ts](skeleton-hint.ts)               | 骨架卡数的**提示**：⚠️ **不能「从缓存数账号」**（骨架出现的前提就是缓存为空）；它只决定摆几张骨架卡，**不参与任何显示或判断**，读不到 / 写不进 / 脏值一律回退兜底常量。判据 `tests/skeleton-hint.test.ts`                                                                                                                                                                                                                                             |
 | [channel-action-state.ts](channel-action-state.ts) | 渠道级动作状态的**归属**：在飞与结果**都属于发起它的渠道**，不是当前显示的页签 —— 面板不随渠道重挂载，所以这条是硬要求。⚠️ **不许退回「切渠道清空」**（清空管不住切换之后才回来的响应：提示会报在别的页签上、在飞标记会丢 → 重复签到）。判据 `tests/channel-action-state.test.ts`；守卫「不许有以 `plugin` 为唯一依赖的 effect」在 `tests/client-cache-keys.test.ts`；理由见[决策记录](../../.agents/notes/2026-10-07-channel-scoped-action-state.md) |
-| [empty-hint.ts](empty-hint.ts)                     | 空渠道的说明：⚠️ **读失败不许说「还没有账号」**（那是把「读不到」讲成「没有」）。判定顺序即语义（`loading` / `error` 必须排在 `count === 0` 之前）。⚠️ 说明块必须在 `.grid` **之外**（`grid-auto-rows: 1fr` 会把塞进去的那一行拉到与卡片同高）；不与 `.failed` 共用类。判据 `tests/empty-hint.test.ts`                                                                                                                                                |
+| [empty-hint.ts](empty-hint.ts)                     | 空渠道的说明：⚠️ **读失败不许说「还没有账号」**（那是把「读不到」讲成「没有」）。判定顺序即语义（`loading` / `error` 必须排在 `count === 0` 之前）。引导句按 `nativeLogin` 分流（Loomy 原生弹窗 vs 浏览器授权）。⚠️ 说明块必须在 `.grid` **之外**（`grid-auto-rows: 1fr` 会把塞进去的那一行拉到与卡片同高）；不与 `.failed` 共用类。判据 `tests/empty-hint.test.ts`                                                                                   |
 | [summary-hint.ts](summary-hint.ts)                 | 汇总三格「额度读不到」的呈现：⚠️ **一个额度都没读到时要照画三格（填 `—`）+ 说一句**，不许整块消失（原先就是那样，且不报错）。「有没有这个能力」与「读没读到」分开判；**部分读不到也要说**（合计不含它们，不说就是假数）。⚠️ 顺序即语义，且**不说原因**（我们不知道）。判据 `tests/summary-hint.test.ts`                                                                                                                                               |
 
 > 这里只列**本目录**的行；跨模块的（`src/index.ts` 装配、`src/contracts/**` 等）在
