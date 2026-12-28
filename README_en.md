@@ -68,15 +68,17 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   credit-driven auto-enable, so only you change that switch)
 - **Remembers your choice**: after a restart the account you picked is still in use; if something
   changes it back, a host-side guard restores your choice within minutes and the panel says so
-- **Auto check-in switch**: WorkBuddy, iFlytek Loomy and MiniMax each have a switch (Trae does not);
-  the switch reads and writes the channel plugin's own auto check-in setting, and the plugin runs
-  it on its own schedule
-- **Quota and check-in mechanics**: iFlytek Loomy gives 5,000 permanent credits plus a 5,000 daily
-  pool per account (daily is spent first and does not roll over; with `prefer_daily` an account
-  whose daily pool is used up is parked until the next day, and permanent credits are only spent
-  after every account's daily pool is gone); MiniMax check-in grants 400 credits valid for 30 days
-  (auto check-in runs daily at 00:00 Beijing time by default) — details and endpoints in
-  [docs/USAGE.md](docs/USAGE.md) §3.1
+- **Auto check-in switch**: all four channels have a switch (WorkBuddy, Trae, iFlytek Loomy and
+  MiniMax); it reads and writes the channel plugin's own auto check-in setting, and the plugin
+  runs it on its own schedule
+- **Check-in and quota mechanics**: WorkBuddy auto check-in defaults to 09:00 local time with a
+  ±3h per-account random spread (CN +100 per account; international Free 25 / Pro 50 / Pro+ 100 /
+  Ultra 200); Trae runs daily at 09:00 local time and currently grants +50 for the free plan into
+  the credits pool; iFlytek Loomy checks in after 00:10 daily for a 5,000 daily pool (reset around
+  00:05, no roll-over), and permanent credits are 5,000 initial + 10,000 one-time starter tasks +
+  5,000 each side for an invite code (one use per account, never expire; with `prefer_daily` an
+  account whose daily pool is spent is parked until the next day); MiniMax checks in at 00:00
+  Beijing time for 400 credits valid for 30 days — see [docs/USAGE.md](docs/USAGE.md) §3
 - **Startup catch-up**: with `autoCheckinOnStart` on and CPA running, DSH startup checks in once
   for each channel that supports check-in and has not yet caught up today (WorkBuddy, Trae,
   iFlytek Loomy; MiniMax has no manual check-in and takes no part)

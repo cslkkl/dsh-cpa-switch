@@ -69,16 +69,23 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     读与写**不是同一个接口、字段名也不同**，写方法也不统一 —— 见下面「自动签到开关」。
 - **`workbuddy.ts`** / **`trae.ts`** / **`loomy.ts`** / **`minimax-oauth.ts`** —— 各一个 spec。
   - WorkBuddy 浏览器 OAuth 的凭据由 CPA 的 `cpa-workbuddy` 插件接管：账号、额度、签到、模型
-    走该插件的新路径；`tasks` / `refresh` / `trial` / `import` / `autoCheckin` / `school`
-    仍走旧 `workbuddy` 插件路径（技术债，见架构 §8.6）。
+    与 `autoCheckin`（`/settings` → `config.auto_checkin_enabled`，默认开；基准 `auto_checkin_time`
+    默认 09:00 本机时区、每号 ±3h 随机错开）走该插件的新路径；`tasks` / `refresh` / `trial` /
+    `import` / `school` 仍走旧 `workbuddy` 插件路径（技术债，见架构 §8.6）。签到奖励：CN +100/号/天；
+    国际站按套餐 Free 25 / Pro 50 / Pro+ 100 / Ultra 200；旧 `workbuddy` 的 `checkin_auto`（09:00/21:00 CN）
+    若开着会额外触发（幂等）。
   - Trae 的余额结构与其余托管渠道**不同**：只有 `credits_pool_remain`，没有 `used` / `size`；
-    没有自动签到开关（`capabilities.autoCheckin = false`）。签到响应只回 `already_checked_in`
-    时由 `action-outcome.ts` 计入「今日已签到」。
+    `checkin_auto` 默认开、每天 09:00（本机时区），面板开关读写 `/v0/management/plugins/trae/config`。
+    签到响应只回 `already_checked_in` 时由 `action-outcome.ts` 计入「今日已签到」；签到奖励入积分池，
+    当前免费套餐实测 +50/号/天（以 `checkin_credits` 为准）。
   - Loomy：`accountsPath` / `creditsPath` 同指 `/v0/management/loomy/overview`；
     `loginKind: 'loomy'` 走 DSH 原生弹窗；自动签到读 `/activities`、写 POST `/settings`。
-    积分机制：永久积分（5000，用完即止）+ 当日积分池（每天 5000，先扣、不结转，约 00:05 清零）；
+    积分机制：永久积分（初始 5000 + 新手任务 10000 + 邀请码双方各 5000，不清零、用完即止）+
+    当日积分池（每天 5000，先扣、不结转，约 00:05 清零；默认 00:10 后自动签到领取）；
     跨账号调度由 Loomy 插件设置 `prefer_daily` / `daily_only` / `daily_floor` 控制
     （`POST /v0/management/loomy/settings`，护栏读 `/loomy/guard`，用量明细读 `/loomy/usage`）。
+    邀请码：每个号一个 6 位码（`invite_max: 1`），每号只能填一次；填完双方各 +5000 永久积分
+    （`POST /loomy/invite`，面板可从池内其它账号的码选择；三个号互填可行）。
     机制细节与接口见 [USAGE §3.1](../../docs/USAGE.md)。
   - MiniMax（渠道 id `minimax-oauth`）：`accountsPath` 指向共享的 `auth-files` + `accountFilter`；
     `modelsFromCredentials: true` 时模型目录由 `ops/accounts.models` 过滤后逐凭据读取；
