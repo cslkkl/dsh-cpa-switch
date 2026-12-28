@@ -64,6 +64,17 @@
 上游没给的字段保持未知（额度读不到），不编成 0 或已用尽。额度数字到百万级自动缩写
 （如 `508M`，只上一档 `M`，不改写成 B）。
 
+**额度与签到机制（速查）**
+
+| 渠道       | 每日额度                                         | 永久 / 一次性                   | 过期 / 重置                                                                                | 签到                                           |
+| ---------- | ------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| 讯飞 Loomy | 每天发放 5000，先扣这里、用不完不结转            | 当前每号 5000，不清零、用完即止 | 每日池北京时间约 00:05 清零；`days_left` 是短信登录会话剩余（14 天硬过期），**与积分无关** | 插件默认每天 00:10 后自动签到领取当日额度      |
+| MiniMax    | 签到 400 积分/天（免费积分；以签到接口返回为准） | —                               | 签到积分按批次到期，30 天有效（例：2026-12-28 签到 → 2027-01-27 00:00）                    | 自动签到默认开、每天北京时间 00:00；无手动签到 |
+
+- **Loomy 扣减顺序**：每个号先扣每日额度（5000），每日额度用完才扣永久积分（当前每号 5000）——永久积分未动时每号当天最多可用 10000；有 N 个号就是 N × 10000/天。
+- **Loomy 跨账号护栏**（Loomy 插件设置 `prefer_daily` / `daily_only` / `daily_floor`，`POST /v0/management/loomy/settings`）：`prefer_daily`（面板「优先使用快到期积分」）开启后，只要还有别的号剩每日额度，每日额度用完的号就先暂停（本地 429，冷却到次日换日）、不动永久积分；先用完高权重档的每日额度再用低权重档，全部用完才开始用永久积分。`daily_only`（「只用每日额度」）在每日积分剩到 `daily_floor`（今日积分底线）时暂停、不扣永久积分，等次日恢复；开启时覆盖 `prefer_daily`。护栏状态读 `GET /v0/management/loomy/guard`，用量明细读 `GET /v0/management/loomy/usage`（`today_daily` / `today_permanent`）。
+- **MiniMax 积分构成**：积分余额 / 已消耗 / 累计获得 / 积分批次 / 免费积分 / 付费积分 / 今日已签到次数；插件配置 `show-credit-details` 打开后额度视图展示这些明细，积分按批次到期（quota 描述带「最近到期 …」）。
+
 **按能力降级**：渠道不支持的功能不显示，不给「点了没反应」的按钮。
 
 ## 3.1 各渠道细则
@@ -72,8 +83,8 @@
 
 - **WorkBuddy**：账号、额度、签到与模型读自 `cpa-workbuddy` 插件（浏览器 OAuth 凭据由它保存）：账号看 `dashboard`、额度用 `POST credits`、签到走 `checkin`、模型走 `models?refresh=1`。面板显示 `WorkBuddy · 昵称`、剩余 / 已用 / 总额积分与今日签到态。手动签到可用；自动签到开关仍读 `workbuddy` 插件的 `checkin_auto`（写 `PATCH config`），任务等能力仍走 `workbuddy` 插件。
 - **Trae**：余额只显示剩余积分（上游不给总额与已用，不画进度条）。签到接口返回 `already_checked_in` 时显示「今日已签到」，不误报失败；签到成功后会先强制刷新 CPA 的 `credits` 再重读账号。有手动签到，没有自动签到开关，也没有任务。
-- **讯飞 Loomy**：登录走 DSH 原生弹窗（短信验证码或密码），对应 CPA 接口 `send-code` / `add` / `login`；短信 `msgid` 只在宿主内存代持、不回传浏览器。DSH 拉起 CPA 时默认注入 Loomy 签名环境变量（`LOOMY_ACCESS_KEY_ID`、`LOOMY_ACCESS_KEY_SECRET`），你显式设置的同名环境变量优先；否则 Loomy 插件会报签名凭据未配置。余额来自 `/v0/management/loomy/overview`（面板汇总显示可用积分）：积分分永久积分与当日积分池，合计为可用；当日 5000 池每天北京时间约 00:05 清零、需每日签到刷新，未用完不结转。Loomy 插件默认每天 00:10 后自动签到；cpa-switch 提供手动签到 / 全部签到、任务领取与自动签到开关（读 `/loomy/activities` 的 `auto_checkin`，写 `POST /loomy/settings` 的 `auto_checkin`）。模型来自 `/loomy/models`，实际清单以该接口为准。
-- **MiniMax**：登录走 CPA 标准 OAuth（登录 provider 是 `minimax-code`，映射见 `oauthProvider`）；凭据从 CPA 的 auth-files 里按 provider/type `minimax*` 过滤，昵称取账号的 label / name。余额按账号读 `/v0/management/plugins/cpa-minimax-oauth/quota?auth_index=…`，解析其中的「剩余 N 积分」；单个账号读不到就留空，不拖垮整份列表。模型从 auth-files/models 逐凭据读取。没有手动签到，也没有任务（按钮不显示）；有自动签到开关（读 / 写 `/v0/management/plugins/cpa-minimax-oauth/config` 的 `auto-checkin`，默认开，每天北京时间 00:00 由插件自动签到；关掉只停自动签到，不影响 OAuth 登录续期）。
+- **讯飞 Loomy**：登录走 DSH 原生弹窗（短信验证码或密码），对应 CPA 接口 `send-code` / `add` / `login`；短信 `msgid` 只在宿主内存代持、不回传浏览器。DSH 拉起 CPA 时默认注入 Loomy 签名环境变量（`LOOMY_ACCESS_KEY_ID`、`LOOMY_ACCESS_KEY_SECRET`），你显式设置的同名环境变量优先；否则 Loomy 插件会报签名凭据未配置。余额来自 `/v0/management/loomy/overview`（面板汇总显示可用积分）：**永久积分**（当前每号 5000，不清零、用完即止）+ **当日积分池**（每天发放 5000，先扣这里、用不完不结转，北京时间约 00:05 清零），可用 = 两者之和；扣减顺序是先扣当日池、当日池用完才扣永久积分。Loomy 插件默认每天 00:10 后自动签到领取当日额度；cpa-switch 提供手动签到 / 全部签到、任务领取与自动签到开关（读 `/loomy/activities` 的 `auto_checkin`，写 `POST /loomy/settings` 的 `auto_checkin`）。跨账号是否「先用完所有号的每日额度再动永久积分」由 Loomy 插件设置控制：`prefer_daily`（面板「优先使用快到期积分」）、`daily_only`（「只用每日额度」）、`daily_floor`（今日积分底线），见上方速查；cpa-switch 面板目前只暴露自动签到开关，其余三项用 `POST /v0/management/loomy/settings` 或 Loomy 插件自己的控制台设置。`days_left` 是短信登录账号的会话剩余（14 天硬过期，与积分无关）；存了密码的账号 `auto_renew` 自动续期。模型来自 `/loomy/models`，实际清单以该接口为准。
+- **MiniMax**：登录走 CPA 标准 OAuth（登录 provider 是 `minimax-code`，映射见 `oauthProvider`）；凭据从 CPA 的 auth-files 里按 provider/type `minimax*` 过滤，昵称取账号的 label / name。余额按账号读 `/v0/management/plugins/cpa-minimax-oauth/quota?auth_index=…`，解析其中的「剩余 N 积分」；单个账号读不到就留空，不拖垮整份列表。**每日签到 400 积分**（免费积分），按批次 30 天有效（例：2026-12-28 签到到账 400，到期 2027-01-27 00:00）；实际到账以签到接口返回的 `points` 与批次到期时间为准（上游可能调整）。插件配置 `show-credit-details` 打开后，额度视图额外显示积分余额 / 已消耗 / 累计获得 / 积分批次 / 免费积分 / 付费积分 / 今日已签到次数。模型从 auth-files/models 逐凭据读取。没有手动签到，也没有任务（按钮不显示）；有自动签到开关（读 / 写 `/v0/management/plugins/cpa-minimax-oauth/config` 的 `auto-checkin`，默认开，每天北京时间 00:00 由插件自动签到；关掉只停自动签到，不影响 OAuth 登录续期）。
 - **登录态失效提示**：余额或凭据接口明确报 401、session dead、token expired、刷新令牌失效（20101）等认证错误时，账号卡显示「需重新登录」并给出入口。WorkBuddy 的 credits `accounts[]`、Trae 的 credits `results[]` 以及 auth-files 里的凭据状态都会参与判断。
 
 ## 4. 对话里的模型

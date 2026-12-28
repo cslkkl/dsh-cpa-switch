@@ -76,9 +76,16 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     时由 `action-outcome.ts` 计入「今日已签到」。
   - Loomy：`accountsPath` / `creditsPath` 同指 `/v0/management/loomy/overview`；
     `loginKind: 'loomy'` 走 DSH 原生弹窗；自动签到读 `/activities`、写 POST `/settings`。
+    积分机制：永久积分（5000，用完即止）+ 当日积分池（每天 5000，先扣、不结转，约 00:05 清零）；
+    跨账号调度由 Loomy 插件设置 `prefer_daily` / `daily_only` / `daily_floor` 控制
+    （`POST /v0/management/loomy/settings`，护栏读 `/loomy/guard`，用量明细读 `/loomy/usage`）。
+    机制细节与接口见 [USAGE §3.1](../../docs/USAGE.md)。
   - MiniMax（渠道 id `minimax-oauth`）：`accountsPath` 指向共享的 `auth-files` + `accountFilter`；
     `modelsFromCredentials: true` 时模型目录由 `ops/accounts.models` 过滤后逐凭据读取；
     `creditsPerAccount: true` + `parseAccountCredits` 从 quota 响应的积分描述里取剩余。
+    每日签到 400 积分（免费积分，30 天有效，以签到接口返回 `points` 为准）；自动签到默认开、
+    每天 00:00；`show-credit-details` 打开后 quota 响应带余额 / 已消耗 / 累计获得 / 批次 / 免费 / 付费等明细。
+    机制细节见 [USAGE §3.1](../../docs/USAGE.md)。
   - 改后必测：`tests/channels.test.ts` / `tests/channels-registry.test.ts` / `tests/auto-checkin.test.ts`
 - **`registry.ts`** —— 唯一查询入口 + 全部派生表。
   - 导出：`CHANNELS` / `CHANNEL_IDS` / `channelOf` / `loginViaOf` / `channelLabel` / `channelOrder` /
