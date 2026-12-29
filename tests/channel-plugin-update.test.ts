@@ -752,6 +752,21 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     expect(order).toContain('update:cpa')
   })
 
+  it('⚠️ 有准备 / 自愈在跑：修复直接让路（setup-busy），不去抢锁撞 already-running', async () => {
+    // 2026-12-30 实机：boot 的启动自检正在升级本体，用户同时点修复 ——
+    // 撞出来的「CPA 本体升级失败：already-running」没人看得懂。
+    const ops = makeOps({
+      setup: {
+        running: true,
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(false)
+    if (result.ok === true) throw new Error('unreachable')
+    expect(result.reason).toBe('setup-busy')
+    expect(String(result.error)).toContain('自动修复')
+  })
+
   it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
     const order: string[] = []
     const ops = makeOps({

@@ -441,6 +441,14 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
    * 用户点「启动」后 `updateChannels` 才能从 CPA 元数据读到新版本。
    */
   async function updateChannels(rawChannels?: unknown): Promise<ChannelPluginsUpdateOutcome> {
+    /** 与 {@link repairChannels} 同一条让路口径：有准备 / 自愈在跑就不抢锁。 */
+    if (deps.setup.running) {
+      return {
+        ok: false,
+        reason: 'setup-busy',
+        error: '环境正在准备 / 自动修复中，请等它跑完再更新。',
+      }
+    }
     let wanted: ReadonlySet<string> | undefined
     if (rawChannels !== undefined) {
       if (!Array.isArray(rawChannels) || rawChannels.some((item) => typeof item !== 'string')) {
@@ -558,6 +566,19 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
    *    用户点的是「修复」，修完就该能直接登录账号。
    */
   async function repairChannels(): Promise<ChannelPluginsRepairOutcome> {
+    /**
+     * **入口先让路**：启动自检与用户点击可能同时命中同一条自愈（2026-12-30 实机：
+     * 对方机器 boot 正在升级本体，手动修复撞上 `already-running`，界面却把它显示成
+     * 「CPA 本体升级失败：already-running」—— 用户完全看不懂）。有任务在跑就直接
+     * 说清「正在自动修复，等它跑完」，不进去抢锁再撞。
+     */
+    if (deps.setup.running) {
+      return {
+        ok: false,
+        reason: 'setup-busy',
+        error: '环境正在准备 / 自动修复中（启动自检可能正在升级 CPA 本体），请等它跑完再点。',
+      }
+    }
     const status = await deps.runtime.status()
     if (status.foreign) {
       return {
@@ -722,7 +743,9 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
           }
         }
       } else {
-        coreUpgradeError = 'error' in upgraded ? String(upgraded.error) : 'unknown'
+        const raw = 'error' in upgraded ? String(upgraded.error) : 'unknown'
+        // already-running 不是「升级坏了」，是另一条准备 / 自愈在跑 —— 说人话。
+        coreUpgradeError = raw === 'already-running' ? '已有准备任务在跑' : raw
       }
     }
     if (notLoaded.length > 0) {
