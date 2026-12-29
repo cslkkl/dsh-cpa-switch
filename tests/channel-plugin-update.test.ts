@@ -663,6 +663,10 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
           order.push('setup.run')
           return { ok: true }
         },
+        update: async () => {
+          order.push('update:cpa')
+          return { ok: false, error: '下载失败：EOF' }
+        },
       } as unknown as SetupSession,
     })
     const result = await ops.repairChannels()
@@ -670,7 +674,11 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     if (result.ok === true) throw new Error('unreachable')
     expect(result.reason).toBe('plugin-not-loaded')
     expect(String(result.error)).toContain('CPA 没有加载')
-    expect(order).toEqual(['stop', 'setup.run', 'ensure'])
+    /**
+     * ⚠️ 回归判据（2026-12-30 实机「tar 退出码 1」）：`ensure()` 之后 CPA 又在跑了，
+     * 替换本体 exe 前**必须再停一次** —— 序列里第二个 `stop` 必须排在 `update:cpa` 前面。
+     */
+    expect(order).toEqual(['stop', 'setup.run', 'ensure', 'stop', 'update:cpa'])
   })
 
   it('⚠️ dll 就位但 CPA 清单没有 → 自动升级本体后加载成功，算修好', async () => {

@@ -144,7 +144,15 @@ for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
     const zip = join(staging, asset.name)
     console.log(`fetch ${source.pluginId} ${release.tag_name} ← ${asset.name}`)
     await downloadTo(asset.browser_download_url, zip)
-    const out = spawnSync('tar', ['-xf', zip, '-C', staging], { stdio: 'inherit' })
+    // 与 src/setup/download.ts 的 extract 同口径：Windows 上用 System32 的 bsdtar，
+    // 不碰 PATH —— Git 自带的 GNU tar 排在前面时解 zip 会「tar 退出码 1」。
+    const bsdtar =
+      process.platform === 'win32'
+        ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+        : 'tar'
+    const out = spawnSync(existsSync(bsdtar) ? bsdtar : 'tar', ['-xf', zip, '-C', staging], {
+      stdio: 'inherit',
+    })
     if (out.status !== 0) throw new Error(`tar 解压失败（退出码 ${out.status}）`)
     const dll = findFile(staging, `${source.pluginId}.dll`)
     if (dll === '') throw new Error(`压缩包里找不到 ${source.pluginId}.dll`)

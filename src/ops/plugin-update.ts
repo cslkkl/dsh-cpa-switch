@@ -726,26 +726,36 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
      */
     let coreUpgradeError: string | undefined
     if (notLoaded.length > 0) {
-      /** `update` 同步抛出（假对象缺方法 / 参数校验）也要接住，不许炸穿整次修复。 */
-      let upgraded: { ok?: boolean; error?: string }
-      try {
-        upgraded = await deps.setup.update('cpa')
-      } catch (error) {
-        upgraded = { ok: false, error: messageOf(error) }
-      }
-      if (upgraded.ok === true) {
-        const restarted = await deps.runtime.ensure()
-        if (restarted.running) {
-          notLoaded = await notLoadedOf()
-          if (notLoaded.length > 0) {
-            await new Promise((resolve) => setTimeout(resolve, deps.verifyDelayMs ?? 2000))
-            notLoaded = await notLoadedOf()
-          }
-        }
+      /**
+       * ⚠️ **替换 exe 前必须先停 CPA**（2026-12-30 实机：对方报「CPA 本体升级失败：
+       * tar 退出码 1」—— 走到这里时 `ensure()` 已经把 CPA 拉起来了，Windows 上
+       * 正在运行的 exe 覆盖不了，bsdtar 解压落盘直接失败）。停不掉就如实报，
+       * 不带病硬升。
+       */
+      const stoppedAgain = await deps.runtime.stop()
+      if (!stoppedAgain.stopped) {
+        coreUpgradeError = `停不掉正在运行的 CPA（${stoppedAgain.reason ?? 'unknown'}），无法替换本体`
       } else {
-        const raw = 'error' in upgraded ? String(upgraded.error) : 'unknown'
-        // already-running 不是「升级坏了」，是另一条准备 / 自愈在跑 —— 说人话。
-        coreUpgradeError = raw === 'already-running' ? '已有准备任务在跑' : raw
+        let upgraded: { ok?: boolean; error?: string }
+        try {
+          upgraded = await deps.setup.update('cpa')
+        } catch (error) {
+          upgraded = { ok: false, error: messageOf(error) }
+        }
+        if (upgraded.ok === true) {
+          const restarted = await deps.runtime.ensure()
+          if (restarted.running) {
+            notLoaded = await notLoadedOf()
+            if (notLoaded.length > 0) {
+              await new Promise((resolve) => setTimeout(resolve, deps.verifyDelayMs ?? 2000))
+              notLoaded = await notLoadedOf()
+            }
+          }
+        } else {
+          const raw = 'error' in upgraded ? String(upgraded.error) : 'unknown'
+          // already-running 不是「升级坏了」，是另一条准备 / 自愈在跑 —— 说人话。
+          coreUpgradeError = raw === 'already-running' ? '已有准备任务在跑' : raw
+        }
       }
     }
     if (notLoaded.length > 0) {
