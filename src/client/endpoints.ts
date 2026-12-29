@@ -35,6 +35,8 @@ export const paths = {
   channelSwitch: '/api/v1/cpa/channel-switch',
   /** CPA 运行状态。 */
   status: '/api/v1/cpa/status',
+  /** 显式取回本机管理密钥（面板「密钥」按钮点击才发，默认不显示）。 */
+  adminKeyReveal: '/api/v1/cpa/admin-key/reveal',
   /** 已装渠道清单（静态）。 */
   plugins: '/api/v1/cpa/plugins',
   /** 手动拉起 CPA。 */
@@ -161,6 +163,16 @@ export function runChannelPluginsUpdate(): Promise<ApiResult> {
     }
     return result
   })
+}
+
+/**
+ * 显式取回本机 CPA 管理密钥（面板「密钥」按钮点击才发）。
+ *
+ * ⚠️ **不进读缓存、不预取**：它能改 CPA 全部配置，只应在用户明确要求看到时
+ * 存在这一次；离开视图即丢弃。
+ */
+export function revealAdminKey(): Promise<ApiResult> {
+  return post(paths.adminKeyReveal, {})
 }
 
 /**

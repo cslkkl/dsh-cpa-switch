@@ -715,6 +715,43 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     expect(loadedIds.length).toBeGreaterThan(0)
   })
 
+  it('⚠️ 启动自检：DLL 在盘上却没加载 → 自动走渠道自愈（升级本体）；齐了不动', async () => {
+    // 齐：零动作 —— 不许每次 boot 都停用户正在用的 CPA。
+    const orderIdle: string[] = []
+    const idle = makeOps({ runtime: runtimeWith(orderIdle) })
+    const r1 = await idle.upgradeCoreIfPluginsNotLoaded()
+    expect(r1).toMatchObject({ ok: true, skipped: 'all-loaded' })
+    expect(orderIdle).toEqual([])
+
+    // 缺：beforeEach 已把 5 个 dll 写进 plugins/，清单却没有 cpa-workbuddy。
+    let loaded = false
+    const order: string[] = []
+    const ops = makeOps({
+      gateway: fakeGateway(() => ({
+        plugins: PLUGINS_PAYLOAD.plugins.filter(
+          (plugin) => loaded || plugin.id !== 'cpa-workbuddy',
+        ),
+      })),
+      runtime: runtimeWith(order),
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+        update: async () => {
+          order.push('update:cpa')
+          loaded = true
+          return { ok: true, tag: 'v8.1.40' }
+        },
+      } as unknown as SetupSession,
+    })
+    const r2 = await ops.upgradeCoreIfPluginsNotLoaded()
+    expect(r2.ok).toBe(true)
+    expect((r2 as { repaired?: string[] }).repaired).toContain('workbuddy')
+    expect(order).toContain('stop')
+    expect(order).toContain('update:cpa')
+  })
+
   it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
     const order: string[] = []
     const ops = makeOps({

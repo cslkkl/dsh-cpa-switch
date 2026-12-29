@@ -144,6 +144,24 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       },
     },
     {
+      /**
+       * **显式取回本机 CPA 管理密钥**（面板「密钥」按钮点击才发）。
+       *
+       * 为什么开这条：首次自动安装的密钥是随机生成的，用户根本不知道自己机器的
+       * 密钥是什么 —— 排查外部 CPA 实例、手动配控制台都要它。默认不摊在界面上
+       * （它能改 CPA 全部配置，截图与日志会把它带出去），所以：只在**用户显式点击**
+       * 时现读返回；宿主不缓存、不写日志；界面默认脱敏、再点一次即收起。
+       */
+      path: '/api/v1/cpa/admin-key/reveal',
+      methods: ['POST'],
+      handle: async () => {
+        if (adminKey.value === '') {
+          return json({ ok: false, error: 'no-admin-key' })
+        }
+        return json({ ok: true, key: adminKey.value, source: adminKey.source })
+      },
+    },
+    {
       path: '/api/v1/cpa/status',
       methods: ['GET'],
       handle: async () => {

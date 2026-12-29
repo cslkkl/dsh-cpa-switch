@@ -119,6 +119,13 @@ describe('runBoot', () => {
             return { ok: true, results: {} }
           },
         },
+        pluginUpdate: {
+          /** 本体自检：boot 起 CPA 后先跑它（有缺口才走渠道自愈）。 */
+          upgradeCoreIfPluginsNotLoaded: async () => {
+            calls.push('coreCheck')
+            return { ok: true, skipped: 'all-loaded' }
+          },
+        },
       } as unknown as Operations,
       setup: {
         autoInstall: async () => {
@@ -206,6 +213,7 @@ describe('runBoot', () => {
      */
     expect(calls).toEqual([
       'fillMissingDlls',
+      'coreCheck',
       'claim:workbuddy',
       'claim:trae',
       'claim:loomy',

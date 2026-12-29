@@ -296,6 +296,25 @@ describe('GET /plugins 的响应体形状', () => {
   })
 })
 
+/**
+ * 显式取回管理密钥的路由（面板「密钥」按钮）。
+ * 判无密钥分支：空值不许当密钥发出去（界面会显示一个假的可复制空串）。
+ */
+describe('POST /admin-key/reveal', () => {
+  it('没密钥时 ok:false + no-admin-key', async () => {
+    const route = routes.find((r) => r.path === '/api/v1/cpa/admin-key/reveal')
+    if (route === undefined) throw new Error('路由没注册')
+    const response = await route.handle(
+      new Request('http://localhost/api/v1/cpa/admin-key/reveal', {
+        method: 'POST',
+        body: '{}',
+      }),
+    )
+    const body = JSON.parse(await response.text()) as Record<string, unknown>
+    expect(body).toMatchObject({ ok: false, error: 'no-admin-key' })
+  })
+})
+
 describe('README 的路由索引与代码一致', () => {
   /** 从 `src/README.md` 的「内部 HTTP 路由」一节里读那张表。 */
   function readmeRoutes(): Map<string, string[]> {

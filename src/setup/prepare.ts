@@ -112,7 +112,25 @@ export async function fillMissingChannelDlls(
   return { filled, failed }
 }
 
-/** `prepare` 的入参。 */ export interface PrepareInput {
+/**
+ * 磁盘上已有 DLL、但 CPA 清单里没有的渠道 id —— 「本体太旧加载不了新插件」的形态
+ * （2026-12-30 实机：对方机器 loomy / freetier 正常，只有较新的
+ * cpa-workbuddy / cpa-minimax-oauth 在盘上却没被加载）。纯磁盘比对，不碰 CPA。
+ */
+export function pluginsOnDiskButNotLoaded(loadedIds: ReadonlySet<string>): string[] {
+  const dir = managedPluginsDir()
+  const out: string[] = []
+  for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+    if (source.unavailable === true) continue
+    if (existsSync(join(dir, `${source.pluginId}.dll`)) && !loadedIds.has(source.pluginId)) {
+      out.push(source.channel)
+    }
+  }
+  return out
+}
+
+/** `prepare` 的入参。 */
+export interface PrepareInput {
   readonly port: number
   readonly secretKey: string
   /**

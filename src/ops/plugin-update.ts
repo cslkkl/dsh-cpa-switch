@@ -32,6 +32,7 @@ import {
   findAsset,
   installChannelPlugin,
   patchPluginEnabled,
+  pluginsOnDiskButNotLoaded,
   readOfflineArchive,
 } from '../setup/index.ts'
 import type { Asset, InstallDeps, SetupSession, SourceKey } from '../setup/index.ts'
@@ -155,6 +156,11 @@ export interface PluginUpdateOps {
    * 过旧的 DLL → 重新启动 CPA。详见实现处的说明。
    */
   repairChannels(): Promise<ChannelPluginsRepairOutcome>
+  /**
+   * **启动自检**：渠道 DLL 在盘上却没被 CPA 加载 → 多半是本体太旧，自动走一次
+   * 渠道自愈（内含升级本体 + 重启 + 复验）。没有缺口时零动作（不打扰正在跑的 CPA）。
+   */
+  upgradeCoreIfPluginsNotLoaded(): Promise<OpsResult>
 }
 
 /** 渠道插件自愈的结果。 */
@@ -734,5 +740,45 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
     return { ok: true, started: true, updated, failed }
   }
 
-  return { check, update, checkChannels, updateChannels, repairChannels }
+  /**
+   * 启动自检（2026-12-30）：旧 CPA 本体加载不了较新的渠道 DLL（实机：loomy /
+   * freetier 正常，cpa-workbuddy / cpa-minimax-oauth 在盘上却不进清单）。
+   * 与其等用户点修复，boot 起 CPA 后直接查一次清单：**有缺口**才走渠道自愈
+   * （内含升级本体 + 重启 + 复验）；齐了就直接返回，不停进程、不查 GitHub。
+   */
+  async function upgradeCoreIfPluginsNotLoaded(): Promise<OpsResult> {
+    if (deps.gateway === undefined) {
+      return {
+        ok: false,
+        reason: 'gateway-unavailable',
+        error: 'CPA 网关不可用，无法读取已加载插件清单',
+      }
+    }
+    let loadedIds: ReadonlySet<string>
+    try {
+      const data = (await deps.gateway.fetch('/v0/management/plugins')) as {
+        plugins?: { id?: unknown }[]
+      }
+      loadedIds = new Set(
+        (data.plugins ?? []).map((plugin) => String(plugin.id ?? '')).filter((id) => id !== ''),
+      )
+    } catch (error) {
+      return { ok: false, reason: 'cpa-unreachable', error: messageOf(error) }
+    }
+    const gaps = pluginsOnDiskButNotLoaded(loadedIds)
+    if (gaps.length === 0) return { ok: true, skipped: 'all-loaded' }
+    const repaired = await repairChannels()
+    return repaired.ok
+      ? { ok: true, repaired: gaps, updated: repaired.updated, failed: repaired.failed }
+      : repaired
+  }
+
+  return {
+    check,
+    update,
+    checkChannels,
+    updateChannels,
+    repairChannels,
+    upgradeCoreIfPluginsNotLoaded,
+  }
 }

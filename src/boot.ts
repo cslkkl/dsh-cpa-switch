@@ -238,6 +238,16 @@ async function bootSequence(
   if (cancelled()) return
   if (state.running) {
     /**
+     * **本体新旧自检（2026-12-30 实机）**：渠道 DLL 在盘上却没被加载 = CPA 本体太旧
+     * （对方机器 loomy / freetier 正常，只有较新的 cpa-workbuddy / cpa-minimax-oauth
+     * 进不了清单）。命中时自动走渠道自愈（升级本体 + 重启 + 复验），不等用户点修复；
+     * 齐平时只是一次清单读 + 本地磁盘比对，零网络、不停进程。
+     */
+    const coreCheck = await ops.pluginUpdate.upgradeCoreIfPluginsNotLoaded()
+    deps.logger?.info?.('cpa-panel: core self-check %o', coreCheck)
+    if (cancelled()) return
+
+    /**
      * **先把 `disabled` 的所有权收回来**：关掉渠道插件自带的额度生命周期
      * （`lifecycle_auto`）。它会在 09:00 / 21:00 之后把用户禁用的号写回启用，
      * 而只要它开着，「禁用的号不会被用到」就只是「我们事后修得比较快」——

@@ -11,6 +11,7 @@ import { cacheKeys } from './cache-keys.ts'
 import {
   paths,
   repairChannelPlugins,
+  revealAdminKey,
   runChannelPluginsUpdate,
   runSetup,
   startCpa,
@@ -200,6 +201,13 @@ export function Panel(props: PanelProps): ReactNode {
     select: (result) => result as ChannelPluginsUpdateInfo,
   })
   const [updateAction, setUpdateAction] = useState<PluginUpdateAction>(null)
+
+  /**
+   * 展开显示的本机管理密钥（`undefined` = 没展开）。
+   *
+   * ⚠️ 只活在组件状态里：不进读缓存、不预取、不持久化 —— 收起即没有。
+   */
+  const [adminKey, setAdminKey] = useState<string | undefined>(undefined)
 
   const update = channelUpdatesView(updateResource.data, t)
   const updateOutcome: ChannelPluginsUpdateOutcome | null =
@@ -458,6 +466,46 @@ export function Panel(props: PanelProps): ReactNode {
             </Button>
           )}
           {status.hasAdminKey !== true && <Tag tone="warning">{t('noAdminKey')}</Tag>}
+          {/*
+           * 本机管理密钥：默认**不显示**（它能改 CPA 全部配置，截图与日志会把它带出去），
+           * 点了才现读一次、再点收起。随机生成的首装密钥用户本来不知道，
+           * 排查外部实例 / 手配控制台都需要它 —— 显式动作 + 警示文案承接风险。
+           */}
+          {status.hasAdminKey === true && (
+            <Button
+              variant="ghost"
+              size="sm"
+              title={t('adminKeyHint')}
+              onClick={() => {
+                if (adminKey !== undefined) {
+                  setAdminKey(undefined)
+                  return
+                }
+                void revealAdminKey().then((result) => {
+                  const key = typeof result.key === 'string' ? result.key : ''
+                  setAdminKey(key === '' ? t('adminKeyUnavailable') : key)
+                })
+              }}
+            >
+              {adminKey === undefined ? t('adminKeyShow') : t('adminKeyHide')}
+            </Button>
+          )}
+          {adminKey !== undefined && (
+            <>
+              <span className={css.statusText} title={t('adminKeyHint')}>
+                {adminKey}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(adminKey)
+                }}
+              >
+                {t('adminKeyCopy')}
+              </Button>
+            </>
+          )}
           {/*
            * 渠道插件版本这一段读数，与上面的状态读数**同一行**。
            *
