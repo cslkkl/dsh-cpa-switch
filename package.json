@@ -1,6 +1,6 @@
 {
   "name": "dsh-cpa-switch",
-  "version": "0.32.5",
+  "version": "0.32.6",
   "type": "module",
   "description": "DeepSeek Harness 插件：在 DSH 里管理 CLIProxyAPI 的账号 —— 余额、签到、任务、切换账号，并让 CPA 随 DSH 启停。",
   "license": "MIT",
@@ -40,6 +40,8 @@
     "locale/*.json",
     "vendor/plugins/*.dll",
     "vendor/plugins/manifest.json",
+    "vendor/cpa/*.zip",
+    "vendor/cpa/manifest.json",
     "README.md",
     "README_en.md",
     "LICENSE"

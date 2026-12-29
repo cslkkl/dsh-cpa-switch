@@ -41,10 +41,15 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const vendorDir = join(root, 'vendor', 'plugins')
 const manifestPath = join(vendorDir, 'manifest.json')
+/** CPA 本体的内置归档（zip 原样存，`installSource` 直接解）—— 本体升级也要下 GitHub，
+ *  受限网络下同样注定失败；唯一不依赖用户网络的办法是随包发（2026-12-30 实机）。 */
+const vendorCpaDir = join(root, 'vendor', 'cpa')
+const cpaManifestPath = join(vendorCpaDir, 'manifest.json')
 const force = process.argv.includes('--force')
 
 /** 与 `src/channel-plugin-updates.ts` 同一份事实源（直接 import，不再抄表）。 */
 const { CHANNEL_PLUGIN_UPDATE_SOURCES } = await import('../src/channel-plugin-updates.ts')
+const { SOURCES } = await import('../src/setup/paths.ts')
 
 /** 递归找文件名（zip 里可能带一层目录）。 */
 function findFile(dir, name) {
@@ -167,5 +172,48 @@ const packed = Object.keys(manifest).filter((id) => existsSync(join(vendorDir, `
 console.log(`vendor: ${packed.length} 个 dll → vendor/plugins/（${packed.join(', ')}）`)
 if (packed.length === 0) {
   console.error('没有任何内置件 —— 发布被阻断（否则用户拿到的是没有兜底的包）')
+  process.exitCode = 1
+}
+
+/**
+ * ── CPA 本体归档（zip 原样存，`installSource` 直接解）──
+ * 升级本体同样要下 GitHub：受限网络下「自动升级本体」注定失败（2026-12-30 实机），
+ * 唯一不依赖用户网络的办法是随包发。只保留最新一份，包不滚雪球。
+ */
+const cpaSource = SOURCES.cpa
+let cpaManifest = {}
+try {
+  cpaManifest = JSON.parse(readFileSync(cpaManifestPath, 'utf8'))
+} catch {
+  /* 首次生成 */
+}
+mkdirSync(vendorCpaDir, { recursive: true })
+try {
+  const release = await latestRelease(cpaSource.latestApi)
+  const asset = (release.assets ?? []).find((a) => cpaSource.assetPattern.test(a.name))
+  if (asset === undefined) throw new Error(`release ${release.tag_name} 没有 windows_amd64 资产`)
+  const known = cpaManifest[asset.name]
+  if (known?.tag === release.tag_name && existsSync(join(vendorCpaDir, asset.name))) {
+    console.log(`reuse cpa ${release.tag_name}`)
+  } else {
+    console.log(`fetch cpa core ${release.tag_name} ← ${asset.name}`)
+    await downloadTo(asset.browser_download_url, join(vendorCpaDir, asset.name))
+    for (const stale of Object.keys(cpaManifest)) {
+      if (stale !== asset.name) {
+        rmSync(join(vendorCpaDir, stale), { force: true })
+        delete cpaManifest[stale]
+      }
+    }
+    cpaManifest[asset.name] = {
+      tag: release.tag_name,
+      sha256: sha256(join(vendorCpaDir, asset.name)),
+      size: statSync(join(vendorCpaDir, asset.name)).size,
+      repo: cpaSource.repo,
+      fetchedAt: new Date().toISOString(),
+    }
+    writeFileSync(cpaManifestPath, `${JSON.stringify(cpaManifest, null, 2)}\n`, 'utf8')
+  }
+} catch (error) {
+  console.error(`FAIL cpa core: ${error.message}`)
   process.exitCode = 1
 }

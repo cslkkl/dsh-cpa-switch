@@ -32,6 +32,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -112,6 +113,11 @@ export interface InstallDeps {
    * 真实内置件 —— 本机绿、CI 红（CI 没有 vendor）反过来的形态同样危险。
    */
   readonly bundleDir?: string | undefined
+  /**
+   * 包内置本体归档的查找注入点（判据用）。默认查 {@link bundledCpaArchive}。
+   * ⚠️ 测试必须传 `() => undefined` 隔离开发机真实 `vendor/cpa/`，理由同 `bundleDir`。
+   */
+  readonly bundledCpa?: ((source: ReleaseSource) => Asset | undefined) | undefined
 }
 
 /** 备份落点。 */
@@ -258,10 +264,12 @@ export async function installSource(
   } catch (error) {
     /**
      * ⚠️ 回退**不受注入点影响**：`readOfflineArchive` 读的是磁盘上的真实归档，
-     * 而注入点（`options.findAsset`）换的只是「怎么问网络」。判据里归档目录
-     * 默认是空的（`DSH_HOME` 指临时目录），所以这条回退在测试中自然为空转。
+     * `bundledCpaArchive` 读的是**包内置**的本体 zip（2026-12-30：升级本体也要下
+     * GitHub，受限网络下同样失败 —— 内置件让「重装本体」不依赖用户网络）。
+     * 注入点（`options.findAsset`）换的只是「怎么问网络」。判据里两处归档默认
+     * 都是空的（`DSH_HOME` 指临时目录、包根向上找不到 vendor），自然空转。
      */
-    const archived = readOfflineArchive(source)
+    const archived = readOfflineArchive(source) ?? (options.bundledCpa ?? bundledCpaArchive)(source)
     if (archived === undefined) {
       return { ok: false, phase: 'query', error: (error as Error).message }
     }
@@ -282,7 +290,24 @@ export async function installSource(
       step('progress', { name: asset.name, size: asset.size, received, total })
     })
   } catch (error) {
-    return { ok: false, phase: 'download', error: (error as Error).message }
+    /**
+     * 查询通、下载断（受限网络的典型形态：`api.github.com` 可达而 release CDN 不可达）
+     * —— 同样先退归档 / 内置件，再退报错。
+     */
+    const archived = offline
+      ? undefined
+      : (readOfflineArchive(source) ?? (options.bundledCpa ?? bundledCpaArchive)(source))
+    if (archived === undefined) {
+      return { ok: false, phase: 'download', error: (error as Error).message }
+    }
+    step('offline', { name: archived.name, size: archived.size })
+    asset = archived
+    offline = true
+    try {
+      downloaded = await download(asset)
+    } catch (localError) {
+      return { ok: false, phase: 'download', error: (localError as Error).message }
+    }
   }
 
   const check = verify(downloaded, asset.digest)
@@ -369,25 +394,17 @@ export interface ChannelPluginInstallOptions extends InstallDeps {
 }
 
 /**
- * 包内置渠道 DLL 的目录（`<包根>/vendor/plugins`，随 npm 包发布）。
- *
- * 为什么存在（2026-12-29 实机）：受限网络下 `api.github.com` 查询通、release 二进制
- * 下载不通 —— 全新机器装得上 npm 包、装不上任何渠道插件，所有页签 404，而
- * 「修复 / 更新」同样要下载、同样失败。npm（含国内镜像）通而 GitHub 不通是这类
- * 机器的常态，所以把 dll 随包发布就能兜住。
- *
- * 包根从模块目录**向上找 package.json** 定：开发态（vitest 跑 `src/`）与产物
- * （宿主加载 `lib/index.js`、或 profile 里 symlink 回仓库）的相对深度不同，
- * 写死 `..` 会在其中一种形态下静默找不到内置件。
+ * 包根（含 `package.json` 且 name 为本包）—— 开发态（`src/`）、产物（`lib/`）
+ * 与 profile symlink 三种形态的相对深度不同，从模块目录向上找，别写死 `..`。
  */
-export function bundledPluginsDir(): string {
+function packageRoot(): string {
   let dir = import.meta.dirname
   for (let depth = 0; depth < 8; depth += 1) {
     try {
       const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
         name?: unknown
       }
-      if (pkg.name === 'dsh-cpa-switch') return join(dir, 'vendor', 'plugins')
+      if (pkg.name === 'dsh-cpa-switch') return dir
     } catch {
       /* 该层没有 package.json，继续向上 */
     }
@@ -396,6 +413,56 @@ export function bundledPluginsDir(): string {
     dir = parent
   }
   return ''
+}
+
+/**
+ * 包内置渠道 DLL 的目录（`<包根>/vendor/plugins`，随 npm 包发布）。
+ *
+ * 为什么存在（2026-12-29 实机）：受限网络下 `api.github.com` 查询通、release 二进制
+ * 下载不通 —— 全新机器装得上 npm 包、装不上任何渠道插件，所有页签 404，而
+ * 「修复 / 更新」同样要下载、同样失败。npm（含国内镜像）通而 GitHub 不通是这类
+ * 机器的常态，所以把 dll 随包发布就能兜住。
+ */
+export function bundledPluginsDir(): string {
+  const root = packageRoot()
+  return root === '' ? '' : join(root, 'vendor', 'plugins')
+}
+
+/**
+ * 包内置的 CPA 本体归档（`<包根>/vendor/cpa/`）。
+ *
+ * 为什么连本体也要内置（2026-12-30 实机）：渠道 dll 兜底后，「本体太旧不加载新插件」
+ * 的修复路径是升级本体 —— 而升级本体同样要下 GitHub，受限网络下注定失败。
+ * 唯一不依赖用户网络的办法就是随包发。manifest 只保留最新一份 zip。
+ */
+export function bundledCpaArchive(source: ReleaseSource): Asset | undefined {
+  const root = packageRoot()
+  if (root === '') return undefined
+  const dir = join(root, 'vendor', 'cpa')
+  let manifest: Record<string, { tag?: unknown; sha256?: unknown; size?: unknown }>
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
+  } catch {
+    return undefined
+  }
+  for (const [name, entry] of Object.entries(manifest)) {
+    if (!source.assetPattern.test(name)) continue
+    const path = join(dir, name)
+    if (!existsSync(path)) continue
+    const sha256 =
+      typeof entry.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(entry.sha256)
+        ? entry.sha256
+        : undefined
+    return {
+      tag: typeof entry.tag === 'string' ? entry.tag : '',
+      name,
+      url: `file:${path}`,
+      size: typeof entry.size === 'number' ? entry.size : statSync(path).size,
+      digest: sha256 === undefined ? '' : `sha256:${sha256}`,
+      localPath: path,
+    }
+  }
+  return undefined
 }
 
 /** 内置件的一条记录（manifest 缺失时 tag 为空、不校验 —— 仍然可装，如实报未校验）。 */

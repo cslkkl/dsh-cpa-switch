@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installChannelPlugin } from '../src/setup/install.ts'
+import { installSource } from '../src/setup/install.ts'
 import type { ChannelPluginInstallSource } from '../src/setup/install.ts'
 import type { Asset } from '../src/setup/download.ts'
 
@@ -136,5 +137,65 @@ describe('installChannelPlugin：包内置兜底', () => {
     expect(result).toMatchObject({ ok: true, tag: 'v0.9.9' })
     expect(result.offline).toBeUndefined()
     expect(readFileSync(destDll(), 'utf8')).toBe('fresh-from-upstream')
+  })
+})
+
+/**
+ * 包内置 **CPA 本体**归档的兜底（2026-12-30 实机：渠道 dll 兜底后，「升级本体」
+ * 这一步同样要下 GitHub —— 受限网络下照样失败，本体必须随包发）。
+ */
+describe('installSource：包内置本体归档', () => {
+  function fakeZipAsset(): Asset {
+    const zip = join(home, 'CLIProxyAPI_9.9.9_windows_amd64.zip')
+    writeFileSync(zip, 'fake-zip-bytes', 'utf8')
+    return {
+      tag: 'v9.9.9',
+      name: 'CLIProxyAPI_9.9.9_windows_amd64.zip',
+      url: `file:${zip}`,
+      size: 13,
+      digest: '',
+      localPath: zip,
+    }
+  }
+
+  it('上游查询失败 → 解包内置 zip，标 offline', async () => {
+    const result = await installSource('cpa', {
+      findAsset: async () => {
+        throw new Error('simulated: GitHub blocked')
+      },
+      bundledCpa: () => fakeZipAsset(),
+      extract: async (_zip, dest) => {
+        mkdirSync(dest, { recursive: true })
+        writeFileSync(join(dest, 'cli-proxy-api.exe'), 'bundled-core', 'utf8')
+        return { ok: true }
+      },
+    })
+    expect(result).toMatchObject({ ok: true, offline: true, tag: 'v9.9.9' })
+    expect(
+      readFileSync(join(home, 'cpa-panel', 'runtime', 'cpa', 'cli-proxy-api.exe'), 'utf8'),
+    ).toBe('bundled-core')
+  })
+
+  it('查询通但下载中断 → 同样退内置件（典型形态：api 可达、release CDN 不可达）', async () => {
+    const result = await installSource('cpa', {
+      findAsset: async () => ({
+        tag: 'v9.9.9',
+        name: 'CLIProxyAPI_9.9.9_windows_amd64.zip',
+        url: 'https://example.invalid/x.zip',
+        size: 1,
+        digest: '',
+      }),
+      download: ((asset: Asset) => {
+        if (asset.localPath === undefined) throw new Error('socket hang up')
+        return Promise.resolve({ path: asset.localPath, sha256: '', size: asset.size })
+      }) as typeof import('../src/setup/download.ts').download,
+      bundledCpa: () => fakeZipAsset(),
+      extract: async (_zip, dest) => {
+        mkdirSync(dest, { recursive: true })
+        writeFileSync(join(dest, 'cli-proxy-api.exe'), 'bundled-core', 'utf8')
+        return { ok: true }
+      },
+    })
+    expect(result).toMatchObject({ ok: true, offline: true })
   })
 })

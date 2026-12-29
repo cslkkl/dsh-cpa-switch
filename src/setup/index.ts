@@ -35,7 +35,12 @@ export {
   verify,
 } from './download.ts'
 export type { Asset, Downloaded, ReleaseSource, SetupStatus, VerifyResult } from './download.ts'
-export { installChannelPlugin, installSource } from './install.ts'
+export {
+  bundledCpaArchive,
+  bundledPluginsDir,
+  installChannelPlugin,
+  installSource,
+} from './install.ts'
 export type {
   ChannelPluginInstallOptions,
   ChannelPluginInstallOutcome,

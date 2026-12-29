@@ -181,14 +181,12 @@ guards in [Architecture](docs/ARCHITECTURE.md).
 ## Known limitations
 
 - **Windows only**: CPA currently ships as a Windows executable plus DLL plugins.
-- **Downloading the CPA core needs access to GitHub Releases**: a proxy is required where a direct
-  connection does not work (downloads honor the system proxy). The ~84 MB core binary is not
-  bundled with the npm package.
-- **Channel plugins are bundled as an offline fallback**: the npm package ships verified DLLs for
-  WorkBuddy / iFlytek Loomy / MiniMax / freetier. Where GitHub queries succeed but release-binary
-  downloads fail, auto-install falls back to the bundled DLLs, so a fresh machine is usable right
-  after `npm install`; the panel labels such installs "(bundled)" because they may be older than
-  upstream. When upstream is reachable, the latest upstream version always wins.
+- **The CPA core and all channel plugin DLLs are bundled in the npm package**: where GitHub is
+  slow or unreachable (queries succeed but release-binary downloads fail, or nothing works at
+  all), install and repair fall back to the bundled copies, so a fresh machine is usable right
+  after `npm install`. Bundled installs are labeled "(bundled)" because they are packaged-time
+  versions; when upstream is reachable, the latest upstream version always wins. The package is
+  ~60 MB (core zip ~30 MB + four channel DLLs). Downloads still honor the system proxy.
 - **Trae needs a manual plugin install**: its old bundle repository is gone; Trae now uses
   [omc-trae-oauth](https://github.com/omc-community/omc-trae-oauth) v0.1.4+ (Trae CN v5/generate channel).
   This panel's auto-install/update does not cover it yet, so fresh machines need `omc-trae-oauth.dll`

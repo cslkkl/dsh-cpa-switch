@@ -59,3 +59,14 @@
 - 内置版本随时间变旧：上游可达时用户拿最新，不可达时拿内置 —— 面板必须说清是后者，
   这条已由 `offline` 标注落实。
 - Trae 无可用上游（旧合集仓库已 404），内置件同样没有它；这是既有缺口，不在本次范围。
+
+## 追加（2026-12-30）：CPA 本体也内置
+
+渠道 dll 兜底装上后，修复报「CPA 本体升级失败」—— 因为**升级本体同样要下 GitHub**，
+受限网络下注定失败（实机：对方本体停在旧版，加载不了较新的 cpa-workbuddy /
+cpa-minimax-oauth）。所以 `vendor/cpa/` 连本体 zip（约 30 MB）一起内置：`installSource`
+的离线回退链变成「用户归档 `runtime/offline/` → 包内置 `vendor/cpa/`」，**查询失败与
+下载中断两处都接**（典型形态正是 api 可达、release CDN 不可达）。判据
+`tests/bundled-plugin.test.ts`（⚠️ 必须注入 `bundledCpa: () => undefined` 隔离开发机
+真实 `vendor/cpa/`，同 `bundleDir` 的理由）。包体总大小约 60 MB（tarball），
+npmmirror 同步时间相应变长 —— 发布后触发同步仍是必做项。

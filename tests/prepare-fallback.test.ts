@@ -36,6 +36,8 @@ function fakeInstall(
   return {
     /** 隔离开发机的真实 `vendor/`（见 `InstallDeps.bundleDir`）。 */
     bundleDir: '',
+    /** 同理隔离真实 `vendor/cpa/` 本体归档。 */
+    bundledCpa: () => undefined,
     findAsset: async (source) => {
       if (source.latestApi.includes('mmqz')) throw new Error('404 Not Found')
       if (
