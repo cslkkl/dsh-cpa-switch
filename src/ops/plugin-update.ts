@@ -49,6 +49,11 @@ const DEFAULT_KEY: SourceKey = 'plugins'
 /** 更新域的依赖。 */
 export interface PluginUpdateDeps {
   readonly runtime: CpaRuntime
+  /**
+   * 修复后「CPA 是否真的加载了插件」复检的重试间隔（毫秒），默认 2000。
+   * 判据注入 0：刚起口的插件注册是异步的，生产要等，测试不等。
+   */
+  readonly verifyDelayMs?: number | undefined
   readonly setup: SetupSession
   /** 按渠道更新时读 CPA 插件清单（拿已装版本）；旧合集包的两条路不碰它。 */
   readonly gateway?: CpaGateway | undefined
@@ -662,6 +667,36 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
         ok: false,
         reason: ensured.reason ?? 'start-failed',
         error: `环境已修复，但 CPA 没能启动（${ensured.reason ?? 'unknown'}）`,
+      }
+    }
+
+    /**
+     * ⚠️ **成功判据是「CPA 真的加载了渠道插件」，不是流程跑完**（2026-12-29 实机：
+     * 对方点修复后没有任何反馈、页签照旧 404 —— dll 就位、`enabled` 也写了，
+     * CPA 却不认它，多半是本体太旧）。刚起口的插件可能还在注册，读不到时短重试。
+     * 下载本来就失败的渠道（`failed` 里）不重复报 —— 那条原因更准。
+     */
+    const failedChannels = new Set(failed.map((item) => item.channel))
+    let notLoaded: readonly ChannelPluginUpdateEntry[] = []
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const after = await evaluateChannels()
+      if (after.ok !== true) break
+      notLoaded = after.entries.filter(
+        (entry) =>
+          entry.unavailable !== true &&
+          entry.installed === null &&
+          !failedChannels.has(entry.channel),
+      )
+      if (notLoaded.length === 0) break
+      await new Promise((resolve) => setTimeout(resolve, deps.verifyDelayMs ?? 2000))
+    }
+    if (notLoaded.length > 0) {
+      return {
+        ok: false,
+        reason: 'plugin-not-loaded',
+        error:
+          `渠道插件已就位并启用，但 CPA 没有加载：${notLoaded.map((entry) => entry.label).join('、')} —— ` +
+          '多半是 CPA 本体版本过旧（渠道 DLL 需要较新的 CPA 运行时）。先升级 CPA 本体再点修复。',
       }
     }
     return { ok: true, started: true, updated, failed }

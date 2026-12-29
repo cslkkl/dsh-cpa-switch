@@ -31,12 +31,15 @@ const PLUGINS_PAYLOAD = {
   ],
 }
 
-function fakeGateway(payload: unknown = PLUGINS_PAYLOAD, failure?: Error): CpaGateway {
+function fakeGateway(
+  payload: unknown | (() => unknown) = PLUGINS_PAYLOAD,
+  failure?: Error,
+): CpaGateway {
   return {
     async fetch(path: string): Promise<unknown> {
       if (path !== '/v0/management/plugins') throw new Error(`unexpected CPA call: ${path}`)
       if (failure !== undefined) throw failure
-      return payload
+      return typeof payload === 'function' ? payload() : payload
     },
   } as unknown as CpaGateway
 }
@@ -150,6 +153,8 @@ function makeOps(options: {
     setup: options.setup ?? ({} as SetupSession),
     gateway: options.gateway ?? fakeGateway(),
     install: options.install ?? fakeInstall(),
+    // 复检重试在生产等 2 秒（插件注册是异步的），判据不等。
+    verifyDelayMs: 0,
   })
 }
 
@@ -532,13 +537,28 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     expect(readFileSync(configPath(), 'utf8')).toContain('    freetier:\n      enabled: true')
   })
 
-  it('CPA 清单里没有该插件（DLL 在但没被加载/认出）：按上游重装最新版，不停在 404', async () => {
+  it('CPA 清单里没有该插件（DLL 在但没被加载/认出）：按上游重装最新版，重启后加载即算修好', async () => {
     const order: string[] = []
+    let restarted = false
     const ops = makeOps({
-      gateway: fakeGateway({
-        plugins: PLUGINS_PAYLOAD.plugins.filter((plugin) => plugin.id !== 'loomy'),
-      }),
-      runtime: runtimeWith(order),
+      // 重启前 loomy 不在 CPA 清单里；重装 + 重启后回到完整清单（修复的终态判据）。
+      gateway: fakeGateway(() =>
+        restarted
+          ? PLUGINS_PAYLOAD
+          : { plugins: PLUGINS_PAYLOAD.plugins.filter((plugin) => plugin.id !== 'loomy') },
+      ),
+      runtime: {
+        status: async () => ({ running: true, owned: true, foreign: false }),
+        stop: async () => {
+          order.push('stop')
+          return { stopped: true }
+        },
+        ensure: async () => {
+          restarted = true
+          order.push('ensure')
+          return { running: true, owned: true }
+        },
+      } as unknown as CpaRuntime,
       setup: {
         run: async () => {
           order.push('setup.run')
@@ -618,6 +638,39 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     const workbuddy = result.failed.filter((item) => item.channel === 'workbuddy')
     expect(workbuddy).toHaveLength(1)
     expect(String(workbuddy[0]?.error)).toContain('EOF')
+  })
+
+  it('⚠️ DLL 就位但 CPA 清单没有：报 plugin-not-loaded（修复不许把无反馈留给界面）', async () => {
+    // 2026-12-29 实机：对方点修复后没有任何提示、页签照旧 404 —— dll 与 enabled
+    // 都就位，CPA 却不加载（多半是本体太旧）。流程跑完 ≠ 修好了。
+    const order: string[] = []
+    const ops = makeOps({
+      // 重启后清单依旧为空 —— 这就是对方机器的形态。
+      gateway: fakeGateway({ plugins: [] }),
+      runtime: {
+        status: async () => ({ running: true, owned: true, foreign: false }),
+        stop: async () => {
+          order.push('stop')
+          return { stopped: true }
+        },
+        ensure: async () => {
+          order.push('ensure')
+          return { running: true, owned: true }
+        },
+      } as unknown as CpaRuntime,
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(false)
+    if (result.ok === true) throw new Error('unreachable')
+    expect(result.reason).toBe('plugin-not-loaded')
+    expect(String(result.error)).toContain('CPA 没有加载')
+    expect(order).toEqual(['stop', 'setup.run', 'ensure'])
   })
 
   it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
