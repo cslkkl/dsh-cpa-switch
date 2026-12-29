@@ -39,6 +39,7 @@ const CONFIG: PluginConfig = {
   reasoningEfforts: true,
   maxOutputTokens: 384000,
   startTimeoutSeconds: 30,
+  context1mChannels: '',
 }
 
 const readConfig = (): PluginConfig => CONFIG
