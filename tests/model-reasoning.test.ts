@@ -29,10 +29,11 @@ import { CHANNEL_IDS } from '../src/channels/registry.ts'
  * （`minimal`/`low`/`medium`/`high`/`xhigh`/`max` 实测都收），但**收下不等于会照做**。
  * 测不出差别的刻度不给用户，是我们替用户做的判断。
  *
- * ⚠️ **2026-12-29 起 WorkBuddy 是有意例外**：它自己的凭据快照逐模型声明了
- * `efforts`（23 条；只两条 deepseek 含 `none`），插件经 `ModelCaps.reasoningEfforts`
- * 数组暴露 `low/medium/high/xhigh/max`（`none` 归 `off`）。默认两档仍用于
- * 没有逐模型声明的渠道 —— 下面这组常量测的是那条默认路径。
+ * ⚠️ **2026-12-29 起 WorkBuddy / Loomy / MiniMax / Trae 是有意例外**：各渠道自己的上游
+ * 目录逐模型声明档位（WorkBuddy 凭据 `efforts` 23 条；Loomy `/loomy/models`；
+ * MiniMax catalog `effort_options`；Trae `reasoning_effort_config`），插件经
+ * `ModelCaps.reasoningEfforts` 数组暴露（`none` 归 `off`；Trae 的 `light` / `extra_high`
+ * 在发出去时映射）。默认两档仍用于没有逐模型声明的渠道 —— 下面这组常量测的是那条默认路径。
  */
 describe('REASONING_EFFORTS', () => {
   it('只有两档：关与开', () => {
@@ -105,11 +106,12 @@ describe('reasoningEffortsOf', () => {
 })
 
 /**
- * 显式档位（2026-12-29，目前仅 WorkBuddy）：上游逐模型声明 `low/medium/high/xhigh/max`
- * 的子集，插件照抄并只把 `none` 归一成宿主键 `off`。**没有 `off` 的模型不补「关」** ——
- * 给不收 `none` 的模型挂「关」就是用户一点整轮 400（v0.29.1 修过的那个 bug）。
+ * 显式档位（2026-12-29，WorkBuddy / Loomy / MiniMax / Trae）：上游逐模型声明
+ * `low/medium/high/xhigh/max` 的子集，插件照抄并把 `none` 归一成宿主键 `off`。
+ * **没有 `off` 的模型不补「关」** —— 给不收 `none` 的模型挂「关」就是用户一点整轮 400
+ * （v0.29.1 修过的那个 bug）。Trae 的原生档位词是 `light` / `extra_high`，发出去前映射。
  */
-describe('显式档位（WorkBuddy 逐模型声明）', () => {
+describe('显式档位（逐模型声明）', () => {
   it('none 归一成 off，其余档位同名原样发', () => {
     expect(reasoningEffortsOf(true, 'workbuddy', false, ['off', 'low', 'high', 'max'])).toEqual({
       off: 'none',
@@ -137,6 +139,39 @@ describe('显式档位（WorkBuddy 逐模型声明）', () => {
     expect(reasoningEffortsOf(true, 'zcode', false, ['off', 'high'])).toEqual({
       off: 'none',
       high: 'high',
+    })
+  })
+
+  it('Loomy 的显式 off 仍发 none', () => {
+    expect(reasoningEffortsOf(true, 'loomy', false, ['off', 'low', 'high', 'xhigh'])).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      xhigh: 'xhigh',
+    })
+  })
+
+  it('⚠️ Trae 的显式档位按原生拼写发：low→light、xhigh→extra_high', () => {
+    expect(reasoningEffortsOf(true, 'trae', false, ['low', 'high', 'xhigh'])).toEqual({
+      low: 'light',
+      high: 'high',
+      xhigh: 'extra_high',
+    })
+    expect(reasoningEffortsOf(true, 'trae', false, ['low', 'high'])).toEqual({
+      low: 'light',
+      high: 'high',
+    })
+  })
+
+  it('其它渠道的显式档位值保持同名（MiniMax 五档）', () => {
+    expect(
+      reasoningEffortsOf(true, 'minimax-oauth', false, ['low', 'medium', 'high', 'xhigh', 'max']),
+    ).toEqual({
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      xhigh: 'xhigh',
+      max: 'max',
     })
   })
 
@@ -169,9 +204,14 @@ describe('关的拼写按渠道给', () => {
   })
 
   it('其余渠道保持 off（实测它们接受 off 且与 none 等效）', () => {
-    for (const channel of ['qoder', 'minimax-oauth', 'raccoon', '']) {
+    for (const channel of ['qoder', 'minimax-oauth', '']) {
       expect(reasoningEffortsOf(true, channel)).toEqual({ off: 'off', high: 'high' })
     }
+  })
+
+  it('⚠️ 小浣熊整渠道暂不声明档位（CPA freetier 插件没把 thinking 字段接进请求）', () => {
+    expect(reasoningEffortsOf(true, 'raccoon')).toBeUndefined()
+    expect(reasoningEffortsOf(true, 'raccoon', false, ['low', 'high'])).toBeUndefined()
   })
 
   it('渠道大小写与空白不影响判定', () => {
@@ -188,8 +228,12 @@ describe('关的拼写按渠道给', () => {
     }
   })
 
-  it('⚠️ 默认两档下每个托管渠道都要能取到「关」的值，且不许是空串', () => {
+  it('⚠️ 默认两档下的托管渠道都要能取到「关」的值，且不许是空串（小浣熊整渠道隐藏除外）', () => {
     for (const channel of CHANNEL_IDS) {
+      if (channel === 'raccoon') {
+        expect(reasoningEffortsOf(true, channel)).toBeUndefined()
+        continue
+      }
       const declared = reasoningEffortsOf(true, channel) ?? {}
       expect(typeof declared.off).toBe('string')
       expect((declared.off as string).length).toBeGreaterThan(0)

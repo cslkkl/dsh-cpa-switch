@@ -5,6 +5,9 @@
 取代[同日上午的逐模型决策](2026-12-29-reasoning-effort-per-model.md)中「WorkBuddy 除两条
 deepseek 外整行省略档位」的部分；「关」词与「没有 `none` 不能发 `off`」的结论继续有效。
 
+> 2026-12-29 下午：同一做法已推广到 Loomy / MiniMax / Trae，见
+> [全渠道档位决策](2026-12-29-reasoning-efforts-all-channels.md)；小浣熊的边界也在该文。
+
 ## 问题
 
 v0.29.1 把 WorkBuddy 23 个模型里没有 `none` 的 21 个模型**整行摘掉档位** —— 原因是

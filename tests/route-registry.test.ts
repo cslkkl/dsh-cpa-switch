@@ -2084,13 +2084,15 @@ one）。
    * 所以顺带钉住「标记真的接上线」：若 `buildCpaRouteProfile` 漏传第三个参数，这条会红。
    */
   /**
-   * ⚠️ **只带档位标记的条目不许顺带改窗口**（2026-10-12）。
+   * ⚠️ **只带档位声明的条目不许顺带改窗口**（2026-10-12）。
    *
-   * 校准表里有些条目**只有档位标记、没有窗口**（Trae 平台模型的窗口按渠道口径不填）。
+   * 校准表里有些条目**只有档位声明、没有窗口**（Trae 平台模型的窗口按渠道口径不填）。
    * 那时推送侧必须**一个字段都不写** —— 写了 `contextWindow: undefined` 或顺手补个
    * 兜底值，就等于把「宿主兜底 262144」静默改成别的数，而**没有任何报错**。
+   * 档位声明可以是 `false` 或数组；这里用 Trae 的 `Doubao-Seed-2.1-Pro`（数组、无窗口）
+   * 钉住数组也不会顺手补窗口，并顺带验证 Trae 的档位拼写映射接上了推送。
    */
-  it('⚠️ 只有档位标记的模型：摘了档位、窗口一个字段都不写', async () => {
+  it('⚠️ 只有档位声明的模型：窗口一个字段都不写', async () => {
     const cpa = fakeCpa({
       files: [{ name: 't1', provider: 'trae' }],
       models: { t1: ['Doubao-Seed-2.1-Pro'] },
@@ -2105,8 +2107,8 @@ one）。
 
     const row = (pushed.at(-1)?.rows ?? []).find((item) => item.id === 'Doubao-Seed-2.1-Pro')
     expect(row).toBeDefined()
-    // 档位摘掉
-    expect(row?.reasoningEfforts).toBeUndefined()
+    // 档位数组照声明输出；Trae 的 low/xhigh 已换成原生词 light/extra_high
+    expect(row?.reasoningEfforts).toEqual({ low: 'light', high: 'high' })
     // 窗口不写（宿主落自己的兜底）
     expect(row?.contextWindow).toBeUndefined()
     expect(Object.keys(row ?? {})).not.toContain('contextWindow')

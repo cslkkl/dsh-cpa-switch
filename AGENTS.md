@@ -133,8 +133,9 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
 - [ ] **`model-caps.ts` 硬编码不可持续** —— 通路已存在，缺的是渠道插件没填值（实测 72 条 0 条带值）。
       删表判据是「**实测响应体带上字段**」，不是上游源码里有 →
       [决策记录](.agents/notes/2026-10-06-why-manual-table-remains.md)。
-- [ ] **Trae 与小浣熊的思考档位仍未判定** —— Trae 上游目录的 `reasoning_effort_config` 只给少数模型（见下条），且推理通道被 `4011 access_rejected` 拒（设备绑定不一致）⇒ 需维护者在 Trae 面板重登重绑后实测；小浣熊上游真正的控制字段是 `params.raccoon_thinking`，而 freetier 插件不解析它、只透传 `reasoning_effort`（发什么都 200）⇒ 需响应内容差分才能定 → [思考档位核对](.agents/notes/2026-12-29-reasoning-effort-per-model.md)、[维护手册](docs/MODEL-CAPS.md)。
-- [ ] **思考档位也该由渠道目录运行时同步** —— 现在 WorkBuddy 23 条档位靠手工转录凭据快照（`model_snapshot.models[].efforts`，9 个号一致；`none` 归 `off`），上游一改声明就漂；`caps-overrides` 已有窗口/看图通路，缺的是把 efforts 声明也读进来（运行时补丁目前只承载 `reasoningEfforts: false`，不承载档位数组）→ 与上面那条硬编码待办同源。
+- [ ] **Trae 档位效果待重绑后实测** —— Trae 原始模型列表的 `reasoning_effort_config` 已拿到并落表（原生 `light/high/extra_high` → 宿主 `low/high/xhigh`；发出去经 `LEVEL_SPELLING` 换回）；但推理通道被 `4011 access_rejected` 拒（设备绑定不一致），需在 Trae 面板重登重绑后实测（尤其确认 CPA Trae 插件原样转发 `reasoning_effort` 时 `light` / `extra_high` 是否生效）→ [全渠道档位决策](.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)、[维护手册](docs/MODEL-CAPS.md)。
+- [ ] **小浣熊档位被 CPA 插件卡住** —— 上游 `model_catalog` 逐模型有 `params.raccoon_thinking`（`display_levels` = `level_1..5`、`can_disable`、`default_level`），请求要顶层 `raccoon_thinking_level`；CPA freetier 插件不解析也不翻译、聊天 body 原样转发，DSH 只能发 `reasoning_effort` ⇒ 当前 `raccoon` 整渠道隐藏 Effort 行（`NO_EFFORT_CHANNELS`），不挂假旋钮。要接通需 freetier 插件补映射或加转发层；上游数据在 [全渠道档位决策](.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。
+- [ ] **思考档位也该由渠道目录运行时同步** —— 现在 WorkBuddy / Loomy / MiniMax / Trae 的档位表都是手工转录各自目录（WorkBuddy 凭据 `efforts`、Loomy `/loomy/models`、MiniMax catalog `effort_options`、Trae `reasoning_effort_config`），上游一改声明就漂；`caps-overrides` 已有窗口/看图通路，缺的是把 efforts 声明也读进来（运行时补丁目前只承载 `reasoningEfforts: false`，不承载档位数组；Trae 还要把原生 `light`/`extra_high` 映射存下来）→ 与上面那条硬编码待办同源。
 - [ ] **Trae 侧 12 条既无窗口也无图像能力** —— 按「渠道侧证据不足」留空走兜底；
       别搬其它渠道的值 → [channels 手册](src/channels/README.md)。
 - [ ] **清理已删渠道的残留** —— 可选目录 cap sync（只服务已删的 `free-model-hub` /

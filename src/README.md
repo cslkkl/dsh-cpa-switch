@@ -445,15 +445,20 @@
     - `reasoningEfforts: false` —— **摘掉档位**（关那一档照样思考的「关不掉」且上游没给
       可选档位、两档都 0 思考的「真·假 high」）。省略后宿主不显示该模型的 Effort 行
     - `reasoningEfforts: readonly ReasoningLevel[]` —— **上游逐模型声明的档位**
-      （2026-12-29 起，仅 WorkBuddy 23 条照凭据快照；`none` 归一为 `off`，没有 `none` 的
-      模型不含 `off`）。写错档位名会让整个 provider 注册失败；依据见
-      [决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)
+      （2026-12-29 起：WorkBuddy 23 条照凭据快照、Loomy 5 条照 `/loomy/models`、MiniMax 3 条
+      照上游目录 `effort_options`、Trae 24 条照原始 `reasoning_effort_config`；`none` 归一为
+      `off`；Trae 原生 `light` / `extra_high` 映射成 low / xhigh，发出去经 `LEVEL_SPELLING`
+      换回。写错档位名会让整个 provider 注册失败；依据见
+      [全渠道决策记录](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)）
+    - `NO_EFFORT_CHANNELS`（当前仅 `raccoon`）—— **整渠道暂不声明档位**（上游要顶层
+      `raccoon_thinking_level`，CPA freetier 插件不翻译）→ `reasoningEffortsOf` 一律返回 undefined
     - `reasoningEffortsSwapped: true` —— **对调两个档位的值**（方向相反的模型：
       关比开想得多）。界面仍是关/开两个键，只把发出去的词换过来。
       ⚠️ 它**只修方向**，不保证「关 = 0 思考」
     - `false` / 数组与 `swapped` **互斥**；默认两档里「测不准」（两档区间重叠）的**一律不标**
   - 判据 `tests/model-caps.test.ts`（含全表不变量：互斥、只认 `true`、窗口写成正整数、
-    显式档位只用宿主键、WorkBuddy 23 条照凭据表）；
+    显式档位只用宿主键、四渠道逐模型表）；`tests/model-reasoning.test.ts` 另钉 Trae 拼写与
+    Raccoon 整渠道隐藏；
     分类口径与清单见[决策记录](../.agents/notes/2026-10-12-reasoning-effort-retriage.md)
   - 改后必测：`tests/model-caps.test.ts` + `tests/model-reasoning.test.ts`
 

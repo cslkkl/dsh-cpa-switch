@@ -144,16 +144,16 @@ describe('capsOf', () => {
    * 所以：**档位标记与窗口是两条独立的证据轴**，标记不能成为编窗口的理由。
    * 这里只钉「确有出处的那几条」不填窗口；别处的窗口值有各自出处，不受本条约束。
    */
-  it('⚠️ 只带档位标记的条目不填窗口（别拿标记当编窗口的理由）', () => {
+  it('⚠️ 只带档位声明的条目不填窗口（别拿声明当编窗口的理由）', () => {
     const flagOnly = [
-      // Trae 平台模型：窗口无渠道侧出处，按口径走兜底
-      ['trae', 'Doubao-Seed-2.1-Pro'],
-      ['workbuddy', 'step-5-preview'],
+      // Trae 平台模型：窗口无渠道侧出处，按口径走兜底（档位数组来自原始目录）
+      ['trae', 'Doubao-Seed-2.1-Pro', ['low', 'high']],
+      ['workbuddy', 'step-5-preview', false],
     ] as const
-    for (const [channel, model] of flagOnly) {
+    for (const [channel, model, expected] of flagOnly) {
       const caps = capsOf(channel, model)
       expect(caps, `${channel}.${model} 应有档位标记`).toBeDefined()
-      expect(caps?.reasoningEfforts, `${channel}.${model}`).toBe(false)
+      expect(caps?.reasoningEfforts, `${channel}.${model}`).toEqual(expected)
       expect(caps?.contextWindow, `${channel}.${model} 不该有窗口出处`).toBeUndefined()
     }
   })
@@ -233,7 +233,7 @@ describe('WorkBuddy 档位表照凭据快照（2026-12-29）', () => {
     }
   })
 
-  it('⚠️ 显式档位只出现在这 23 条（表外模型不凭印象补档位）', () => {
+  it('⚠️ WorkBuddy 显式档位只出现在这 23 条（表外模型不凭印象补档位）', () => {
     const declared = Object.entries(calibratedTable().workbuddy ?? {})
       .filter(([, caps]) => Array.isArray(caps.reasoningEfforts))
       .map(([model]) => model)
@@ -257,6 +257,116 @@ describe('WorkBuddy 档位表照凭据快照（2026-12-29）', () => {
           expect(hostLevels, `${channel}.${model} 档位 ${level} 不在宿主枚举里`).toContain(level)
         }
       }
+    }
+  })
+})
+
+/**
+ * **Loomy 档位表**（2026-12-29）：照 `/v0/management/loomy/models` 的 `efforts` 抄；
+ * `none` 归一为宿主键 `off`。`none` 是 Loomy 网关通用「不思考」词 —— GLM-5.3-Flash 的
+ * `efforts` 未列 `none`，但同日上午逐模型实测全收 `none`、拒 `off`，所以也保留「关」。
+ * 非思考模型（`spark-x2.6`）与绘图 / 视频模型仍整行摘掉。
+ */
+describe('Loomy 档位表照 /loomy/models（2026-12-29）', () => {
+  const EXPECTED: Readonly<Record<string, readonly string[]>> = {
+    'lm/GLM-5.3-Flash': ['off', 'low', 'high', 'xhigh'],
+    'lm/Hy4-Flash': ['off', 'low', 'medium', 'high', 'xhigh'],
+    'lm/deepseek-v4.1-flash-1214': ['off', 'low', 'medium', 'high', 'xhigh'],
+    // auth-files/models 的另一条 id 形态（同显示名），沿用同一组档位。
+    'lm/DeepSeek-V4.1-Flash': ['off', 'low', 'medium', 'high', 'xhigh'],
+    'lm/qwen3.8-flash': ['off', 'low', 'medium', 'high', 'xhigh'],
+  }
+
+  it('chat 思考模型按目录 efforts（`none`→`off`；GLM-5.3-Flash 也保留网关通用关闭档）', () => {
+    for (const [model, expected] of Object.entries(EXPECTED)) {
+      expect(capsOf('loomy', model)?.reasoningEfforts, model).toEqual(expected)
+    }
+  })
+
+  it('非思考模型与绘图 / 视频模型仍整行摘掉', () => {
+    for (const model of [
+      'lm/spark-x2.6',
+      'lm/seedance-2-0',
+      'lm/seedance-2-0-fast',
+      'lm/seedance-2-5',
+      'lm/Hy-Image-3.5-preview',
+      'lm/doubao-seedream-5-lite',
+    ]) {
+      expect(capsOf('loomy', model)?.reasoningEfforts, model).toBe(false)
+    }
+  })
+})
+
+/**
+ * **MiniMax 档位表**（2026-12-29）：实查 CPA MiniMax 插件同一份上游目录
+ * `…/mavis/api/v1/models?region=cn&buildEnv=prod`。当前 3 条均 `thinking_config.mode=forced_on`
+ * （不能关），`effort_options` 去掉 `default` 标记后都是 low/medium/high/xhigh/max。
+ * `MiniMax-M3` 不在当前直播目录（只在插件兜底列表里），不按印象补档位。
+ */
+describe('MiniMax 档位表照上游 catalog（2026-12-29）', () => {
+  it('当前 3 条 forced_on 模型都是五档、无 off', () => {
+    for (const model of ['MiniMax-M4', 'DeepSeek-Flash', 'MiniMax-M3.1-Flash']) {
+      expect(capsOf('minimax-oauth', model)?.reasoningEfforts, model).toEqual([
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ])
+    }
+  })
+
+  it('MiniMax-M3 不在当前直播目录，不按印象补档位', () => {
+    expect(capsOf('minimax-oauth', 'MiniMax-M3')?.reasoningEfforts).toBeUndefined()
+  })
+})
+
+/**
+ * **Trae 档位表**（2026-12-29）：直接读 Trae 原始模型列表的 `reasoning_effort_config`
+ * （当前 21 个 + 表内 3 个旧模型，共 24 条）。原生 `options` 是 `light` / `high` / `extra_high`
+ * → 宿主键 `low` / `high` / `xhigh`；无 `support_thinking`/无 config 的整行摘掉。
+ * ⚠️ Magpie 的 `providers-state.json` 给这些模型的是**通用兜底全档位**（含 none/minimal），
+ * 与本机原始目录不符（例如 kimi-k2.6 原始是 `support_thinking:false`）—— 以原始目录为准。
+ */
+describe('Trae 档位表照原始 reasoning_effort_config（2026-12-29）', () => {
+  const EXPECTED: Readonly<Record<string, readonly string[] | false>> = {
+    'deepseek-v4.1-flash': ['low', 'high', 'xhigh'],
+    'glm-5.2': ['high', 'xhigh'],
+    'glm-5.3': ['low', 'high', 'xhigh'],
+    'glm-5.3-flash': ['low', 'high', 'xhigh'],
+    'kimi-k2.6': false,
+    'minimax-m3': false,
+    custom_model_gemini: false,
+    'DeepSeek-V4-Pro-Official': ['low', 'high', 'xhigh'],
+    'glm-5.3-flashx': ['low', 'high', 'xhigh'],
+    'glm-5.4': ['low', 'high', 'xhigh'],
+    'kimi-k3': ['low', 'high', 'xhigh'],
+    'kimi-k3.1-pro': ['low', 'high', 'xhigh'],
+    'kimi-k3.1-pro-highspeed': ['low', 'high', 'xhigh'],
+    'kimi-k3.2-flash': ['low', 'high', 'xhigh'],
+    'mimo-v2.6-flash': false,
+    'mimo-v2.6-pro': false,
+    'minimax-m3.1-flash': ['low', 'high', 'xhigh'],
+    'minimax-m4': ['low', 'high', 'xhigh'],
+    'minimax-m4-highspeed': ['low', 'high', 'xhigh'],
+    'qwen3.8-max': ['low', 'high', 'xhigh'],
+    'qwen4-max': ['low', 'high', 'xhigh'],
+    'Doubao-Seed-2.1-Pro': ['low', 'high'],
+    'Doubao-Seed-2.1-Turbo': ['low', 'high'],
+    'step-5-preview': ['low', 'high'],
+  }
+
+  it('24 条逐模型对齐：light→low、extra_high→xhigh；无思考/无 config → false', () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(24)
+    for (const [model, expected] of Object.entries(EXPECTED)) {
+      expect(capsOf('trae', model)?.reasoningEfforts, model).toEqual(expected)
+    }
+  })
+
+  it('⚠️ 原始目录没有 off/none：当前没有任何 Trae 模型声明「关」', () => {
+    for (const [model, caps] of Object.entries(calibratedTable().trae ?? {})) {
+      if (!Array.isArray(caps.reasoningEfforts)) continue
+      expect(caps.reasoningEfforts, model).not.toContain('off')
     }
   })
 })

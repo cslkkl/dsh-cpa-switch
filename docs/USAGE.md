@@ -21,19 +21,19 @@
 
 ## 2. 配置字段
 
-| 字段                  | 默认            | 说明                                                                  |
-| --------------------- | --------------- | --------------------------------------------------------------------- |
-| `adminKey`            | 空              | CPA 管理密钥；留空则用凭据库里的引用                                  |
-| `adminKeyRef`         | `CPA_ADMIN_KEY` | 凭据库里的引用名                                                      |
-| `port`                | `8317`          | CPA 监听端口                                                          |
-| `exePath`             | 空              | CPA 可执行文件路径；留空自动探测                                      |
-| `manageLifecycle`     | `true`          | 是否由插件负责 CPA 的启动和停止                                       |
-| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到（见 §5）                                       |
-| `openControlPanel`    | `false`         | CPA 启动时是否同时打开它自带的网页控制台                              |
-| `reasoningEfforts`    | `true`          | 是否让模型可切思考档位（默认关 / 开两档；WorkBuddy 按上游逐模型多档） |
-| `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明                                |
-| `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                                               |
-| `context1mChannels`   | 空              | 逗号分隔的渠道 id；命中的渠道按 1M 上下文协商（见下）                 |
+| 字段                  | 默认            | 说明                                                              |
+| --------------------- | --------------- | ----------------------------------------------------------------- |
+| `adminKey`            | 空              | CPA 管理密钥；留空则用凭据库里的引用                              |
+| `adminKeyRef`         | `CPA_ADMIN_KEY` | 凭据库里的引用名                                                  |
+| `port`                | `8317`          | CPA 监听端口                                                      |
+| `exePath`             | 空              | CPA 可执行文件路径；留空自动探测                                  |
+| `manageLifecycle`     | `true`          | 是否由插件负责 CPA 的启动和停止                                   |
+| `autoCheckinOnStart`  | `true`          | 启动时补一次漏掉的签到（见 §5）                                   |
+| `openControlPanel`    | `false`         | CPA 启动时是否同时打开它自带的网页控制台                          |
+| `reasoningEfforts`    | `true`          | 是否让模型可切思考档位（默认关 / 开两档；四渠道按上游逐模型多档） |
+| `maxOutputTokens`     | `384000`        | 推给宿主的每模型输出上限；`0` = 不声明                            |
+| `startTimeoutSeconds` | `30`            | 等待 CPA 就绪的最长秒数                                           |
+| `context1mChannels`   | 空              | 逗号分隔的渠道 id；命中的渠道按 1M 上下文协商（见下）             |
 
 **1M 上下文（可选）**：把某渠道 id 填进 `context1mChannels`（如 `minimax-oauth`），插件会给该渠道推给宿主的 provider 带上 `anthropic-beta: context-1m-2025-08-07`，并把该渠道里 `model-caps` 声明了 `supportedContextWindows` 的模型窗口取到上限（如 MiniMax 的 `DeepSeek-Flash` / `MiniMax-M4` 从默认 400K → 1M）。⚠️ **默认关闭**：1M 更费额度，且要真正生效还依赖 CPA 打开 `passthrough-headers`（把请求头透传给渠道插件）与渠道插件本身透传 `anthropic-beta`——MiniMax 见上游 PR [enihsyou/cpa-minimax-oauth#1](https://github.com/enihsyou/cpa-minimax-oauth/pull/1)，未满足时开了也只是 DSH 侧压缩阈值放宽，上游仍按默认窗口处理。
 
@@ -131,12 +131,26 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
 - **关**：不让模型输出思考过程，直接给答案
 - **开**（默认）：模型先想再答，思考过程在对话里**看得见**
 
-**WorkBuddy 是例外**：它按上游自己的凭据目录逐模型声明档位，所以 23 个模型都列出
-各自可选的档位（`low` / `medium` / `high` / `xhigh` / `max` 的组合，见
-[模型能力维护手册](MODEL-CAPS.md)）。其中只有 `deepseek-v4.1-flash`（`none` / `low` /
-`high` / `max`）与 `deepseek-v4-pro`（`none` / `high` / `xhigh`）有**「关」**；
-其余 21 个模型没有「关」，但仍有上游声明的其它档位。`none` 在界面上显示为「关」，
-发出去仍是 `none`。
+**WorkBuddy / Loomy / MiniMax / Trae 的档位是逐模型列出的**（2026-12-29 起）：插件按各自
+上游目录声明，每个有思考能力的模型列出自己可选的档位；没有思考能力 / 上游不给档位的模型
+不显示 Effort 行。四家的差别：
+
+- **WorkBuddy**：23 个模型里只有 `deepseek-v4.1-flash`（`off` / `low` / `high` / `max`）与
+  `deepseek-v4-pro`（`off` / `high` / `xhigh`）有**「关」**；其余 21 个只有上游声明的其它档位。
+- **Loomy**：4 个思考模型都有「关」（发 `none`）；`GLM-5.3-Flash` 另可选 `low` / `high` /
+  `xhigh`，`Hy4-Flash`、`deepseek-v4.1-flash-1214`、`qwen3.8-flash` 另可选 `low` / `medium` /
+  `high` / `xhigh`。
+- **MiniMax**：当前 3 个模型都是 `forced_on`（**没有「关」**），可选 `low` / `medium` / `high` /
+  `xhigh` / `max`。
+- **Trae**：当前模型按上游原始目录列档位，原生 `light` / `high` / `extra_high` 在界面显示为
+  `low` / `high` / `xhigh`（`glm-5.2` 只有 `high` / `xhigh`，`Doubao-Seed-2.1-Pro` /
+  `Doubao-Seed-2.1-Turbo` / `step-5-preview` 只有 `low` / `high`）；**没有「关」**；
+  目录写 `support_thinking: false` 或没有配置的模型不显示 Effort 行。
+
+**小浣熊暂不开放档位**：上游 `model_catalog` 虽逐模型声明了 `params.raccoon_thinking`
+（`level_1..5`），但 CPA 的 freetier 插件不解析它，聊天也不把 `reasoning_effort` 翻成上游要的
+`raccoon_thinking_level`；当前链路下挂任何档位都不会生效，所以整渠道不显示 Effort 行
+（等插件支持后再开放）。逐渠道来源见[模型能力维护手册](MODEL-CAPS.md)的思考档位一节。
 
 默认**打开**（`reasoningEfforts: true`）。想整体关掉就去插件设置里关这个开关 ——
 关掉后 Effort 那一行会消失，回到不带档位的老行为。
@@ -146,21 +160,23 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
 所以只暴露两个语义确定的值：**关**与**开**。理由与实测数据见
 [决策记录](../.agents/notes/2026-10-06-reasoning-effort-two-levels.md)。
 
-⚠️ **WorkBuddy 的多档是按上游声明展示的，不代表刻度一定生效。** 2026-12-29 实测
+⚠️ **这些多档是按上游声明展示的，不代表刻度一定生效。** 2026-12-29 实测
 `wb/fast-model` 的 `none` / `low` / `medium` / `high` / `max` 与 `balanced-model` /
 `deep-model` 的 `low` / `high` / `max` 都返回 200，但 `reasoning_tokens` 区间重叠
-（`high` 甚至可能少于 `low`）—— **收下 ≠ 照做**。选 `max` 不一定想得更多；详见
-[WorkBuddy 档位决策](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)。
+（`high` 甚至可能少于 `low`）；Loomy / MiniMax 这次只按上游目录登记、未重做完整差分；
+Trae 推理通道正被上游 `4011 access_rejected` 拒，档位效果尚无法实测 —— **收下 ≠ 照做**。
+选 `max` 不一定想得更多；详见
+[全渠道档位决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。
 
 ⚠️ **不是每个模型都有「关」。** 上游对「能不能关掉思考」是**逐模型**声明的，
-对不上就是整轮 400，所以「关」只挂在声明了 `none` 的模型上（WorkBuddy 23 个里只有 2 个）；
-仍**不显示 Effort 行**的有 Loomy 的绘图 / 视频模型、MiniMax 的 `forced_on` 模型，
-以及实测两档都无思考的模型（如 `hunyuan-chat`），由上游按自己的默认档位处理。
-逐渠道的声明来源与「关」词见[模型能力维护手册](MODEL-CAPS.md)的思考档位一节。
+对不上就是整轮 400，所以「关」只挂在声明了 `none` 的模型上：WorkBuddy 23 个里只有 2 个
+deepseek、Loomy 的 4 个思考模型；MiniMax / Trae 当前没有「关」。仍有模型整行不显示 Effort：
+Loomy 的 `spark-x2.6` 与绘图 / 视频模型、Trae 的 `kimi-k2.6` / `mimo-v2.6-*` / `minimax-m3` /
+`custom_model_gemini`、WorkBuddy 实测无思考的模型（如 `hunyuan-chat`）等，由上游按自己的默认档位处理。
 
-⚠️ **「关」发出去的值由插件按渠道映射**（WorkBuddy / Loomy 发 `none`，MiniMax 发 `off`）；
-WorkBuddy 的其它档位按上游声明的名字原样发。如果上游某个时刻拒绝档位值（整轮对话报错），
-**把上面那个开关关掉**即可恢复。
+⚠️ **「关」与档位值的拼写由插件按渠道映射**：`off` 在 WorkBuddy / Loomy 发 `none`，
+MiniMax 发 `off`；Trae 的原生档位 `light` / `extra_high` 由插件在发 `low` / `xhigh` 时换上，
+其它档位的词同名发。如果上游某个时刻拒绝档位值（整轮对话报错），**把上面那个开关关掉**即可恢复。
 
 > **菜单里为什么有一行 `Default`**：它是 DSH 在「路由没声明默认档位」时补的，
 > 语义就是**什么都不发、由上游自己决定**。档位这事各模型差别很大、上游还常改，

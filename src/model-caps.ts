@@ -108,8 +108,8 @@
 /**
  * 宿主 `dsh-llm-pi-ai` 的 `THINKING_LEVELS` 全集，按升级顺序。
  *
- * 只用于 {@link ModelCaps.reasoningEfforts} 的显式档位声明（目前仅 WorkBuddy）：
- * 键必须在这里，值由 {@link reasoningEffortsOf} 给 —— `off` 按渠道换词，其余同名原样发。
+ * 只用于 {@link ModelCaps.reasoningEfforts} 的显式档位声明（WorkBuddy / Loomy / MiniMax / Trae）：
+ * 键必须在这里，值由 {@link reasoningEffortsOf} 给 —— `off` 按渠道换词，其余按渠道拼写（默认同名）。
  */
 export type ReasoningLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -166,14 +166,18 @@ export interface ModelCaps {
    * - `false`：**摘掉**整行 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
    *   只认实测反证（两档都 0 思考的「真·假 high」；或既不能关、上游也没给可选档位）。
    * - 档位数组：**上游逐模型声明**的档位（宿主键名，见 {@link ReasoningLevel}）。
-   *   `off` 表示该模型可关，发出去按渠道换成 `none` / `off`；其余键同名原样发。
-   *   目前只有 WorkBuddy 使用（2026-12-29 按凭据快照 `model_snapshot.models[].efforts`
-   *   逐模型登记；23 条里只有两条 deepseek 含 `off`）。这是对「默认两档」的例外，
-   *   详见[决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)。
+   *   `off` 表示该模型可关，发出去按渠道换成 `none` / `off`；其余档位按渠道拼写
+   *   （默认同名；Trae 的 `low` / `xhigh` 要发 `light` / `extra_high`，见 {@link LEVEL_SPELLING}）。
+   *   2026-12-29 起：WorkBuddy 23 条（凭据快照 `model_snapshot.models[].efforts`；只有两条
+   *   deepseek 含 `off`）、Loomy（`/loomy/models` 的 `efforts` + 网关通用 `none`，4 个思考模型
+   *   含 `off`）、MiniMax（上游目录 `effort_options` / `thinking_config`，当前 3 条均
+   *   `forced_on` 所以无 `off`）、Trae（列表 `reasoning_effort_config`，当前模型均无 `off`）。
+   *   其余渠道不写 = 默认两档。这是对「默认两档」的例外，详见
+   *   [决策记录](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。
    *
    * ⚠️ 数组必须只用宿主的 `THINKING_LEVELS`，且**至少一个非 `off`**；写错不是
    * 「这个模型没档位」，而是**整个 provider 注册失败、全部模型消失**。
-   * 实测「声明 ≠ 生效」：WorkBuddy 的中间档上游 200 收下，但思考量测不出稳定差别，
+   * 实测「声明 ≠ 生效」：各渠道中间档上游 200 收下，但思考量测不出稳定差别；
    * 别把 `max` 当成「一定更想」。判据 [tests/model-caps.test.ts](../tests/model-caps.test.ts) +
    * [tests/model-reasoning.test.ts](../tests/model-reasoning.test.ts)。
    *
@@ -260,11 +264,12 @@ export interface ModelCaps {
  *
  * - 有实测反证（两档都完全不思考 / 无档位可用）的模型，由
  *   {@link ModelCaps.reasoningEfforts} 写 `false` **省略**声明（2026-10-10，`hunyuan-chat`）；
- * - **WorkBuddy 2026-12-29 起**按上游逐模型声明登记档位数组（`ModelCaps.reasoningEfforts`），
- *   选择器会显示 `low` / `medium` / `high` / `xhigh` / `max` 等上游收下的档位，只有两条
- *   deepseek 声明了 `off`。⚠️ 实测中间档思考量测不出稳定差别（见
- *   [决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)）—— 这是维护者要求
- *   照上游目录展示的有意例外，不是「刻度真的有用」的证据。
+ * - **2026-12-29 起 WorkBuddy / Loomy / MiniMax / Trae** 按上游逐模型声明登记档位数组
+ *   （`ModelCaps.reasoningEfforts`）：选择器显示各模型自己可选的档位。WorkBuddy 只有两条
+ *   deepseek 含 `off`，Loomy 的 4 个思考模型含 `off`，MiniMax / Trae 的当前模型都没有 `off`。
+ *   ⚠️ 实测中间档思考量大多测不出稳定差别（见
+ *   [决策记录](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)）—— 这是照上游
+ *   目录展示的有意例外，不是「刻度真的有用」的证据。
  */
 export const REASONING_EFFORTS = { off: 'off', high: 'high' } as const
 
@@ -345,8 +350,32 @@ const OFF_SPELLING: Readonly<Record<string, string>> = {
   workbuddy: 'none',
 }
 
+/**
+ * 整渠道**暂不声明** Effort 的渠道（不是「这个模型没档位」，是这条路暂时走不通）。
+ *
+ * 小浣熊：上游 `model_catalog` 有逐模型 `params.raccoon_thinking`（display_levels 用
+ * `level_1..5`），但 CPA 的 freetier 插件不解析它，聊天只是把 OpenAI body 原样转发；
+ * 上游要的是顶层 `raccoon_thinking_level`，而 DSH 只能发 `reasoning_effort` ⇒ 发什么
+ * 都不会生效。给 UI 挂上任何档位都是假旋钮，先整渠道隐藏 Effort 行；等插件补映射
+ * （或加转发层）后把 `raccoon` 从这里删掉。见[全渠道决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。
+ */
+const NO_EFFORT_CHANNELS: ReadonlySet<string> = new Set(['raccoon'])
+
 /** 「开」发出去的值 —— 各上游实测都收 `high`（Loomy / WorkBuddy / MiniMax），暂无按渠道差异。 */
 const HIGH_SPELLING = REASONING_EFFORTS.high
+
+/**
+ * 显式档位里「宿主键 → 上游实际收的词」的例外表（默认同名）。
+ *
+ * 目前只有 Trae：原始模型目录的 `reasoning_effort_config.options` 用
+ * `light` / `high` / `extra_high`（以及可能的 `medium` / `max`）；CPA 的 Trae 插件把
+ * `reasoning_effort` 原样送给上游（插件里没有 light / extra_high 的映射表），所以这里
+ * 必须直接发 Trae 的词。对照 Magpie Trae relay 的 LEVELS 映射与 2026-12-29 原始目录。
+ */
+const LEVEL_SPELLING: Readonly<Record<string, Readonly<Partial<Record<ReasoningLevel, string>>>>> =
+  {
+    trae: { low: 'light', xhigh: 'extra_high' },
+  }
 
 /**
  * 某渠道「关」发出去的值（查不到就是 `off`）。
@@ -391,17 +420,19 @@ export function offSpellingOf(channel: string): string {
  *
  * 形状由本函数保证（默认两档 / 显式档位数组都经它产出），**调用方别自己拼**。
  * 判据见 [tests/model-reasoning.test.ts](../tests/model-reasoning.test.ts)。
+ * 整渠道暂不支持的（`NO_EFFORT_CHANNELS`，目前仅 `raccoon`）一律返回 `undefined`。
  *
  * ⚠️ **档位名与发出去的值是两回事**：
  * - 默认两档：键恒为 `off` / `high`；「关」的值（`'off'` / `'none'`）按渠道给。
  * - 显式档位（{@link ModelCaps.reasoningEfforts} 数组）：键是上游声明的档位名
- *   （宿主 `THINKING_LEVELS` 子集）；`off` 仍按渠道换词，其余键同名原样发。
+ *   （宿主 `THINKING_LEVELS` 子集）；`off` 仍按渠道换词，其余按 {@link LEVEL_SPELLING} 映射
+ *   （没有例外的渠道原名发）。
  *
  * @param enabled 面板上的总开关（「允许切换思考档位」）。
  * @param channel 渠道 id；决定「关」发哪个词（见 {@link OFF_SPELLING}）。
  * @param swapped 对调两个档位的值（见 {@link ModelCaps.reasoningEffortsSwapped}）——
  *   仅用于默认两档的「方向相反」模型；给了 `levels` 时以显式档位为准。
- * @param levels 上游逐模型声明的档位；省略 = 默认两档。`off` 按渠道换词，其余同名。
+ * @param levels 上游逐模型声明的档位；省略 = 默认两档。`off` 按渠道换词，其余按渠道拼写。
  */
 export function reasoningEffortsOf(
   enabled: boolean,
@@ -410,10 +441,15 @@ export function reasoningEffortsOf(
   levels?: readonly ReasoningLevel[],
 ): Readonly<Record<string, string>> | undefined {
   if (!enabled) return undefined
+  const key = String(channel ?? '')
+    .trim()
+    .toLowerCase()
+  if (NO_EFFORT_CHANNELS.has(key)) return undefined
   if (levels !== undefined) {
     const declared: Record<string, string> = {}
     for (const level of levels) {
-      declared[level] = level === 'off' ? offSpellingOf(channel) : level
+      declared[level] =
+        level === 'off' ? offSpellingOf(channel) : (LEVEL_SPELLING[key]?.[level] ?? level)
     }
     // 宿主硬约束：除 off 外至少一个档位。畸形声明宁可不发，也不让整个 provider 消失。
     return Object.keys(declared).some((level) => level !== 'off') ? declared : undefined
@@ -669,12 +705,36 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
    * 不把 `vision: true` 但 `context: 0` 的 seedance / 图片生成模型列进来。
    */
   loomy: {
-    'lm/GLM-5.3-Flash': { contextWindow: 1_048_576, supportsImages: true },
-    'lm/Hy4-Flash': { contextWindow: 1_000_000, supportsImages: true },
-    'lm/deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, supportsImages: true },
+    // ── 档位（2026-12-29 实读 `/loomy/models`）──
+    // 思考模型的 `efforts` 照抄（`none` 归一为宿主键 `off`）。`none` 是 Loomy 网关通用的
+    // 「不思考」词：GLM-5.3-Flash 目录未列 none，但同日上午逐模型实测它同样收 none、拒 off；
+    // 所以 4 个思考模型都保留「关」。spark-x2.6 没有 efforts，绘图 / 视频模型也没有，保持 false。
+    'lm/GLM-5.3-Flash': {
+      contextWindow: 1_048_576,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'high', 'xhigh'],
+    },
+    'lm/Hy4-Flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'medium', 'high', 'xhigh'],
+    },
+    'lm/deepseek-v4.1-flash-1214': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'medium', 'high', 'xhigh'],
+    },
     // auth-files/models 里同显示名（DeepSeek V4.1 Flash 1214）的另一条 id 形态。
-    'lm/DeepSeek-V4.1-Flash': { contextWindow: 1_000_000, supportsImages: true },
-    'lm/qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'lm/DeepSeek-V4.1-Flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'medium', 'high', 'xhigh'],
+    },
+    'lm/qwen3.8-flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'medium', 'high', 'xhigh'],
+    },
     'lm/spark-x2.6': { contextWindow: 1_048_576, reasoningEfforts: false },
     // ── 档位行省略（2026-12-29 上游目录核对）──
     // Loomy `/api/v1/models` 对这些模型写 `capabilities.reasoning: false`（绘图 / 视频 /
@@ -788,36 +848,112 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     // 窗口出处：Trae 插件持久化的 model_cache（`get_detail_param.context_window_tokens.dev`，
     // 两个凭据 2026-12-23 快照一致；除 Doubao-Seed-2.1-Turbo 256K / Gemini 300K 外均为 200K）。
     // 2026-12-29 复核：之前表里写的 1M 与当前上游目录不一致，已按上游值改正。
-    'deepseek-v4.1-flash': { contextWindow: 200_000, supportsImages: true },
-    // 档位摘掉：off=[865,572,530] high=[337,371,436] —— 关不掉，且「开」比「关」还少。
-    'glm-5.2': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
-    'glm-5.3': { contextWindow: 200_000 },
-    // 档位摘掉：off=[347,404,335] high=[203,151,198] —— 关不掉。
-    'glm-5.3-flash': { contextWindow: 200_000, reasoningEfforts: false },
-    // 档位摘掉：off=[877,797,753] high=[545,497,529] —— 关不掉。
-    'kimi-k2.6': { contextWindow: 256_000, supportsImages: true, reasoningEfforts: false },
-    'minimax-m3': { contextWindow: 200_000, supportsImages: true },
-    custom_model_gemini: { contextWindow: 300_000 },
-    'DeepSeek-V4-Pro-Official': { contextWindow: 200_000 },
-    'glm-5.3-flashx': { contextWindow: 200_000 },
-    'glm-5.4': { contextWindow: 200_000 },
-    'kimi-k3': { contextWindow: 200_000 },
-    'kimi-k3.1-pro': { contextWindow: 200_000 },
-    'kimi-k3.1-pro-highspeed': { contextWindow: 200_000 },
-    'kimi-k3.2-flash': { contextWindow: 200_000 },
-    'mimo-v2.6-flash': { contextWindow: 200_000 },
-    'mimo-v2.6-pro': { contextWindow: 200_000 },
-    'minimax-m3.1-flash': { contextWindow: 200_000 },
-    'minimax-m4': { contextWindow: 200_000 },
-    'minimax-m4-highspeed': { contextWindow: 200_000 },
-    'qwen3.8-max': { contextWindow: 200_000 },
-    'qwen4-max': { contextWindow: 200_000 },
-    // 档位摘掉：off=[155,122,148] high=[164,200,167] —— 关不掉。
-    'Doubao-Seed-2.1-Pro': { reasoningEfforts: false },
-    // 档位摘掉：off=[578,557,553] high=[709,598,661] —— 关不掉。
-    'Doubao-Seed-2.1-Turbo': { contextWindow: 256_000, reasoningEfforts: false },
-    // 档位摘掉：off=[189,188,537] high=[149,134,172] —— 关不掉。
-    'step-5-preview': { contextWindow: 200_000, reasoningEfforts: false },
+    //
+    // ── 档位（2026-12-29，直接读 Trae 原始模型列表）──
+    // 源：`/api/ide/v1/batch_get_detail_param`（CPA 凭据以 SOLO 0.1.69 / IDE 3.4.30 各拉一次；
+    // 112 个模型，当前 21 个在两者里都有）。每条的 `reasoning_effort_config.options` 是 Trae
+    // 原生名 light / high / extra_high（可能还有 medium / max），支持者才有 `support_thinking: true`；
+    // 映射到宿主键 light→low、extra_high→xhigh，发出去再由 LEVEL_SPELLING 换回 Trae 的原生词。
+    // `support_thinking: false` / 无 config 的模型（kimi-k2.6、mimo-v2.6-flash/pro、minimax-m3、
+    // custom_model_gemini）整行摘掉。**没有模型含 off/none** —— Trae 配置里没有「关」；
+    // 旧实测 off/high 都 200 只是因为它忽略不认识的词（当时把「关不掉」误当成「没有档位」）。
+    // ⚠️ 推理通道此刻被 Trae 4011 access_rejected 拒（两号未绑定），档位效果无法实测；
+    // 这里依据上游自己的目录声明，待重绑后复验。`default_level` 不登记：路由级默认仍是禁区。
+    'deepseek-v4.1-flash': {
+      contextWindow: 200_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'glm-5.2': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['high', 'xhigh'],
+    },
+    'glm-5.3': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'glm-5.3-flash': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'kimi-k2.6': {
+      contextWindow: 256_000,
+      supportsImages: true,
+      reasoningEfforts: false,
+    },
+    'minimax-m3': {
+      contextWindow: 200_000,
+      supportsImages: true,
+      reasoningEfforts: false,
+    },
+    custom_model_gemini: { contextWindow: 300_000, reasoningEfforts: false },
+    'DeepSeek-V4-Pro-Official': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'glm-5.3-flashx': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'glm-5.4': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'kimi-k3': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'kimi-k3.1-pro': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'kimi-k3.1-pro-highspeed': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'kimi-k3.2-flash': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'mimo-v2.6-flash': {
+      contextWindow: 200_000,
+      reasoningEfforts: false,
+    },
+    'mimo-v2.6-pro': {
+      contextWindow: 200_000,
+      reasoningEfforts: false,
+    },
+    'minimax-m3.1-flash': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'minimax-m4': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'minimax-m4-highspeed': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'qwen3.8-max': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    'qwen4-max': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
+    // 该条没有窗口出处（按渠道口径走宿主兜底），只登记档位。
+    'Doubao-Seed-2.1-Pro': { reasoningEfforts: ['low', 'high'] },
+    'Doubao-Seed-2.1-Turbo': {
+      contextWindow: 256_000,
+      reasoningEfforts: ['low', 'high'],
+    },
+    'step-5-preview': {
+      contextWindow: 200_000,
+      reasoningEfforts: ['low', 'high'],
+    },
   },
   /**
    * MiniMax OAuth：上游 MiniMax Code 目录的 **默认窗口** 是 `limit.context`，1M 是
@@ -828,22 +964,27 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
    * 插件 catalog.go 取 `max(limit.context, windows...)`，向 CPA 报的是上限 1M；
    * 但它的请求路径没有选择窗口的参数，所以 DSH/路由按**默认窗口**取，避免误以为默认就是 1M。
    * DeepSeek-Flash 的上游显示名是 `DeepSeek-Flash-1214`。
+   * 档位（2026-12-29 实查 `…/mavis/api/v1/models?region=cn&buildEnv=prod`）：当前 3 条
+   * 均 `thinking_config.mode = forced_on`（不能关），`effort_options` 去掉 `default` 标记后
+   * 都是 low / medium / high / xhigh / max —— 照此登记数组，不再整行省略。
+   * ⚠️ `MiniMax-M3` 不在当前直播目录（只在插件兜底列表里），保持原样；其它账号若给出
+   * 它自己的 effort_options，应以目录为准再补。
    */
   'minimax-oauth': {
     'MiniMax-M4': {
       contextWindow: 400_000,
       supportedContextWindows: [400_000, 1_000_000],
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     'DeepSeek-Flash': {
       contextWindow: 400_000,
       supportedContextWindows: [400_000, 1_000_000],
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     'MiniMax-M3.1-Flash': {
       contextWindow: 512_000,
       supportedContextWindows: [512_000, 1_000_000],
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     'MiniMax-M3': { contextWindow: 1_000_000 },
   },
