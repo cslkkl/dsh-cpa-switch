@@ -19,10 +19,13 @@ import {
   AUTO_CHECKIN_PATHS,
   CHANNEL_IDS,
   SCHEDULER_MODE,
+  CHANNEL_SWITCHES,
+  channelSwitchOf,
   configPathOf,
 } from '../channels/registry.ts'
 import { cacheKeys, type CpaGateway } from '../gateway.ts'
 import { autoCheckinValueOf } from '../channels/spec.ts'
+import { markSwitchChoice, readSwitchChoices } from '../state.ts'
 import { messageOf, type OpsResult, requireReady, requireRunning } from './result.ts'
 
 /** 调度域的依赖。 */
@@ -42,6 +45,17 @@ export interface SchedulingOps {
   getAutoCheckin(plugin: string): Promise<OpsResult>
   /** 写某渠道的自动签到开关。 */
   setAutoCheckin(plugin: string, enabled: boolean): Promise<OpsResult>
+  /** 读一个渠道级布尔开关（面板主读已带值；这条留作独立诊断 / 兜底）。 */
+  getSwitch(plugin: string, id: string): Promise<OpsResult>
+  /** 写一个渠道级布尔开关。 */
+  setSwitch(plugin: string, id: string, enabled: boolean): Promise<OpsResult>
+  /**
+   * 落实「我们要求的默认值」：只处理**从没表过态**的开关。
+   *
+   * 上游默认与我们的期望不一致时（Loomy 的「用完每日积分即停」上游默认关），
+   * 只能开机写一次；用户手动关过就记进意图，之后**永不再自动打开**。
+   */
+  applySwitchDefaults(): Promise<OpsResult>
 }
 
 /** 组装调度域。 */
@@ -97,6 +111,85 @@ export function createSchedulingOps(deps: SchedulingDeps): SchedulingOps {
     } catch (error) {
       return { ok: false, error: messageOf(error) }
     }
+  }
+
+  /**
+   * 读一个渠道级布尔开关。
+   *
+   * 面板的值随账号列表一起回来（见 `ops/accounts.loadAccounts` 的 `switches`），
+   * 这条留作独立诊断 / 兜底，按「渠道 + 开关 id」缓存。
+   */
+  async function getSwitch(plugin: string, id: string): Promise<OpsResult> {
+    const sw = channelSwitchOf(plugin, id)
+    if (sw === undefined) return { ok: false, error: 'unsupported' }
+
+    return await deps.gateway.read<OpsResult>(cacheKeys.channelSwitch(plugin, id), async () => {
+      const refusal = await requireRunning(deps.gateway)
+      if (refusal !== undefined) return refusal
+      try {
+        const data = (await deps.gateway.fetch(sw.readFrom)) as Record<string, unknown> | undefined
+        return { ok: true as const, enabled: autoCheckinValueOf(sw, data) === true }
+      } catch (error) {
+        return { ok: false as const, error: messageOf(error) }
+      }
+    })
+  }
+
+  /**
+   * 写一个渠道级布尔开关：写完回读，**以回读值为准**，并记下这次表态。
+   *
+   * ⚠️ 记的是回读值而不是请求值（F33）：上游把写入挡回来时，若把请求值当成
+   * 「用户表过态」存下来，开机补默认就会永远不再执行 —— 那个开关等于既没生效
+   * 也再没人管。
+   */
+  async function setSwitch(plugin: string, id: string, enabled: boolean): Promise<OpsResult> {
+    const sw = channelSwitchOf(plugin, id)
+    if (sw === undefined) return { ok: false, error: 'unsupported' }
+
+    const state = await requireRunning(deps.gateway)
+    if (state !== undefined) return state
+
+    try {
+      if (!deps.gateway.hasAdminKey()) return { ok: false, error: 'no-admin-key' }
+
+      await deps.gateway.fetch(sw.write, {
+        method: sw.method ?? 'PATCH',
+        body: JSON.stringify({ [sw.field]: enabled }),
+      })
+      const after = (await deps.gateway.fetch(sw.readFrom).catch(() => undefined)) as
+        Record<string, unknown> | undefined
+      const read = autoCheckinValueOf(sw, after) === true
+      markSwitchChoice(plugin, id, read)
+      deps.gateway.invalidateChannel(plugin)
+      return { ok: true, enabled: read }
+    } catch (error) {
+      return { ok: false, error: messageOf(error) }
+    }
+  }
+
+  /**
+   * 开机落实「默认开」：只动**从没表过态**的开关。
+   *
+   * 上游默认与我们的期望不一致（Loomy 的 `daily_only` 上游默认关），只能写一次去落实 ——
+   * 靠显示层假装它是开的，就是在替上游撒谎。用户手动关过就记进意图，之后不再打开。
+   * 每一项失败只记进结果，不抛（这是附加行为，不该拖垮开机流程）。
+   */
+  async function applySwitchDefaults(): Promise<OpsResult> {
+    const choices = readSwitchChoices()
+    const results: Record<string, string> = {}
+    for (const [plugin, list] of Object.entries(CHANNEL_SWITCHES)) {
+      for (const sw of list) {
+        if (sw.bootstrapEnabled !== true) continue
+        const key = `${plugin}/${sw.id}`
+        if (choices[key] !== undefined) {
+          results[key] = 'already-set'
+          continue
+        }
+        const written = await setSwitch(plugin, sw.id, true)
+        results[key] = written.ok ? 'set' : `failed: ${written.error}`
+      }
+    }
+    return { ok: true, results }
   }
 
   /**
@@ -193,5 +286,14 @@ export function createSchedulingOps(deps: SchedulingDeps): SchedulingOps {
     }
   }
 
-  return { getRouting, setRouting, normalizeSchedulerMode, getAutoCheckin, setAutoCheckin }
+  return {
+    getRouting,
+    setRouting,
+    normalizeSchedulerMode,
+    getAutoCheckin,
+    setAutoCheckin,
+    getSwitch,
+    setSwitch,
+    applySwitchDefaults,
+  }
 }

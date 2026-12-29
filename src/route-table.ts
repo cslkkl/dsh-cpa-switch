@@ -19,6 +19,7 @@ import {
   CHANNEL_IDS,
   CHANNELS,
   dailyCreditsUrlOf,
+  channelOf,
   loginConsolePathOf,
   loginViaOf,
   nativeLoginKindOf,
@@ -242,6 +243,14 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
             loginKind: nativeLoginKindOf(channel.id),
             /** 免费池没有余额可显示：返回稳定 id，面板按界面语言取机制说明。 */
             quotaNotice: quotaNoticeOf(channel.id),
+            /**
+             * 渠道级布尔开关的定义（面板按它画开关）。
+             *
+             * 只下发 **id**：文案归浏览器半边（`PluginPanel` 的 `SWITCH_TEXT`）——
+             * 文案表要求每个键都在 `src/client/**` 里以字面量出现，把键名从宿主传过来
+             * 会让「这条文案有没有引用」变成零信号。未知 id 在客户端**不渲染**。
+             */
+            switches: (channelOf(channel.id)?.switches ?? []).map((sw) => ({ id: sw.id })),
             /** 官方每日积分领取入口；面板渲染为外链，只负责跳转，不代领。 */
             dailyCreditsUrl: dailyCreditsUrlOf(channel.id),
             /**
@@ -569,6 +578,30 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
         if (request.method === 'GET') return json(await ops.scheduling.getAutoCheckin(plugin))
         const body = await readBody(request)
         return json(await ops.scheduling.setAutoCheckin(plugin, body.enabled === true))
+      },
+    },
+    {
+      /**
+       * 渠道级布尔开关（如 Loomy 的「用完每日积分即停」）。
+       *
+       * 面板通常**不用读** —— 值随 `/accounts` 一起回来；这条给独立诊断与
+       * 直接兜底用。写路径与自动签到同形：写完回读、以回读值回复。
+       */
+      path: '/api/v1/cpa/channel-switch',
+      methods: ['GET', 'POST'],
+      handle: async (request) => {
+        const url = new URL(request.url)
+        const plugin = url.searchParams.get('plugin') ?? ''
+        const id = url.searchParams.get('id') ?? ''
+        if (request.method === 'GET') return json(await ops.scheduling.getSwitch(plugin, id))
+        const body = await readBody(request)
+        return json(
+          await ops.scheduling.setSwitch(
+            plugin,
+            typeof body.id === 'string' ? body.id : id,
+            body.enabled === true,
+          ),
+        )
       },
     },
     {

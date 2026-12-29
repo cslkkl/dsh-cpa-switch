@@ -133,6 +133,9 @@ export const zh = {
    * 说「账号失效」会让用户以为余额没了。
    */
   needsRelogin: '需重新登录',
+  /** 卡片标签：登录态还剩几天（只有上游给了来源的渠道才出现）。 */
+  sessionDays: '登录态剩 {days} 天',
+  sessionDaysHint: '距离凭据过期、需要重新登录还有几天（按上游给的到期时间换算）',
   /**
    * 标签行那一排里放不下时的完整解释（`title`）。
    *
@@ -283,6 +286,8 @@ export const zh = {
   exhausted: '已耗尽',
   remain: '可用',
   used: '已用',
+  /** 双池渠道（Loomy）的第二格：上游给的是「今日已从每日池扣掉」，不是累计已用。 */
+  usedDaily: '每日已用',
   /** trae 的 `credits_pool_unlimited` —— 无限量时剩余数没有意义，标签也跟着换。 */
   unlimited: '剩余',
   totalRemain: '剩余',
@@ -294,6 +299,10 @@ export const zh = {
   totalDaily: '每日积分',
   autoCheckin: '自动签到',
   autoCheckinHint: '开启后由对应渠道插件按自己的时间表自动签到',
+  /** 渠道级布尔开关：Loomy 的「用完每日积分即停」。 */
+  dailyOnly: '用完每日积分即停',
+  dailyOnlyHint:
+    '开启后：当日积分用完就拦住付费模型的请求，不去动一次性的永久积分（免费模型照常放行）',
   checkinMechanismWorkbuddy:
     '签到：默认每天 09:00（本机时区）±3 小时随机错开；CN 每号 +100 积分，国际站 Free 25 / Pro 50 / Pro+ 100 / Ultra 200。套餐额度按周期重置，额外积分包按各自到期日失效。',
   checkinMechanismTrae:
@@ -536,6 +545,10 @@ export const en: Record<LocaleKey, string> = {
   disabled: 'Disabled',
   /** See the Chinese table: the account itself is fine — only that session is dead. */
   needsRelogin: 'Sign in again',
+  /** 见中文表：登录态剩余天数标签。 */
+  sessionDays: '{days}d until re-login',
+  sessionDaysHint:
+    'Days before the credential expires and you need to sign in again (from the expiry the upstream reports)',
   needsReloginHint:
     'The upstream invalidated this account\u2019s sign-in session, so check-ins and tasks do not take effect. Use the "Sign in again" button on this card to authorize it once more; the balance is not lost.',
   relogin: 'Sign in again',
@@ -618,6 +631,8 @@ export const en: Record<LocaleKey, string> = {
   exhausted: 'Exhausted',
   remain: 'Available',
   used: 'Used',
+  /** 见中文表：双池渠道的第二格是「今日已从每日池扣掉」。 */
+  usedDaily: 'Daily used',
   unlimited: 'Available',
   totalRemain: 'Remaining',
   totalUsed: 'Used',
@@ -627,6 +642,10 @@ export const en: Record<LocaleKey, string> = {
   totalDaily: 'Daily',
   autoCheckin: 'Auto check-in',
   autoCheckinHint: 'Runs the channel plugin’s own automatic check-in schedule',
+  /** 渠道级布尔开关，见中文表。 */
+  dailyOnly: 'Stop when daily credits run out',
+  dailyOnlyHint:
+    'When on: paid-model requests are blocked once today’s credits are spent, so the one-off permanent credits are never touched (free models still pass through)',
   checkinMechanismWorkbuddy:
     'Check-in: daily around 09:00 local time, randomized within ±3h per account; CN +100 credits per account, international Free 25 / Pro 50 / Pro+ 100 / Ultra 200. Plan credits reset per cycle; extra credit packs expire on their own dates.',
   checkinMechanismTrae:

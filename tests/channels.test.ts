@@ -319,3 +319,63 @@ describe('上游 plan 值的本地化', () => {
     expect(planText(enT, null)).toBeUndefined()
   })
 })
+
+/**
+ * 登录态剩余天数（卡片标签的数据源）。
+ *
+ * 四条各对应一种「上游真的这么回」的形状，坏掉都不报错、只是数字不对：
+ * 给天数就用天数、只给到期时刻就按传入的「现在」换算、**两样都没有时必须缺字段**
+ * （那表示这个渠道不暴露会话期，界面据此整格不画；填 0 会让每张卡都写着「今天到期」）。
+ */
+describe('会话期剩余天数', () => {
+  const NOW = Date.parse('2026-12-29T00:00:00Z')
+  const daysOf = (plugin: string, account: Record<string, unknown>): number | undefined =>
+    normalizeAccounts(plugin, { accounts: [account] }, undefined, undefined, NOW)[0]
+      ?.sessionDaysLeft
+
+  it('Loomy 直接给 days_left：取 floor，不四舍五入', () => {
+    expect(daysOf('loomy', { auth_index: 'a', file: 'loomy-1.json', days_left: 13.7 })).toBe(13)
+    expect(daysOf('loomy', { auth_index: 'a', file: 'loomy-1.json', days_left: 0.9 })).toBe(0)
+  })
+
+  it('WorkBuddy 只给 expires_at：按传入的「现在」换算', () => {
+    expect(
+      daysOf('workbuddy', {
+        auth_index: 'a',
+        auth_id: 'wb-1.json',
+        expires_at: '2027-01-25T20:17:45Z',
+      }),
+    ).toBe(27)
+  })
+
+  it('⚠️ 上游两样都没给时缺字段（不是 0）—— 界面整格不画', () => {
+    const [normalized] = normalizeAccounts(
+      'trae',
+      { accounts: [{ auth_index: 'a', auth_id: 'trae-1.json', nickname: '甲' }] },
+      undefined,
+      undefined,
+      NOW,
+    )
+    expect(normalized?.sessionDaysLeft).toBeUndefined()
+    expect('sessionDaysLeft' in (normalized ?? {})).toBe(false)
+  })
+
+  it('已过期的说 0，不报负数', () => {
+    expect(
+      daysOf('workbuddy', {
+        auth_index: 'a',
+        auth_id: 'wb-1.json',
+        expires_at: '2026-12-01T00:00:00Z',
+      }),
+    ).toBe(0)
+    expect(daysOf('loomy', { auth_index: 'a', file: 'x', days_left: -3 })).toBe(0)
+  })
+
+  it('认不出的值不编数：null / 空串 / 乱码日期一律 undefined', () => {
+    expect(daysOf('loomy', { auth_index: 'a', file: 'x', days_left: null })).toBeUndefined()
+    expect(daysOf('workbuddy', { auth_index: 'a', auth_id: 'x', expires_at: '' })).toBeUndefined()
+    expect(
+      daysOf('workbuddy', { auth_index: 'a', auth_id: 'x', expires_at: 'tomorrow-ish' }),
+    ).toBeUndefined()
+  })
+})

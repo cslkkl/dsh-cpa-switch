@@ -53,6 +53,14 @@ const trae: CreditEntry = {
 }
 const traeUnknown: CreditEntry = { remain: 0, packages: [], known: false }
 const traeUnlimited: CreditEntry = { remain: 0, packages: [], unlimited: true, known: true }
+/** Loomy 的实测形状：双池、**不给** used / size，另由 `/usage` 给今日已扣。 */
+const loomy: CreditEntry = {
+  remain: 29315,
+  permanent: 25000,
+  daily: 4315,
+  usedToday: 685,
+  packages: [],
+}
 
 describe('单位文案：判定只有一处', () => {
   it('两个单位在中英两表都翻得到', () => {
@@ -139,11 +147,42 @@ describe('两格数字：缺数就是 `—`，不编 0', () => {
     const view = creditViewOf({ t: tzh, unit: 'credits', credits: trae })
     expect(view.usedText).toBe('—')
     expect(view.meter.hasUsed).toBe(false)
+    // 没有每日已用这个数时**不许**偷偷换成「每日已用」标签
+    expect(view.usedLabel).toBe('used')
   })
 
   it('有 `used` 就照常显示，并带上单位', () => {
     const view = creditViewOf({ t: tzh, unit: 'credits', credits: workbuddy })
     expect(view.usedText).toBe('49 积分')
+    expect(view.usedLabel).toBe('used')
+  })
+
+  /**
+   * 双池渠道（Loomy）不上报累计 `used`，那一格原本恒为 `—`；
+   * 上游给了「今日已从每日池扣掉」就换成它，并把标签改成「每日已用」。
+   * 判据是「有没有这个数」，不是渠道名 —— 这里用数据形状钉住。
+   */
+  it('⚠️ 有 usedToday → 第二格显示每日已用并把标签换成「每日已用」', () => {
+    const view = creditViewOf({ t: tzh, unit: 'credits', credits: loomy })
+    expect(view.usedLabel).toBe('usedDaily')
+    expect(view.usedText).toBe('685 积分')
+    // 中文全角、英文半角各断言一次（标点写进文案表，见 F28）
+    expect(tzh('usedDaily')).toBe('每日已用')
+    expect(ten('usedDaily')).toBe('Daily used')
+  })
+
+  it('⚠️ usedToday 优先于 used，但两者都不许相加或互相顶替', () => {
+    const both: CreditEntry = { ...loomy, used: 9999, size: 40000 }
+    const view = creditViewOf({ t: tzh, unit: 'credits', credits: both })
+    expect(view.usedLabel).toBe('usedDaily')
+    expect(view.usedText).toBe('685 积分')
+  })
+
+  it('usedToday 非有限数时按「没有这个数」处理（退回累计 used）', () => {
+    const bad: CreditEntry = { remain: 100, packages: [], used: 20, usedToday: Number.NaN }
+    const view = creditViewOf({ t: tzh, unit: 'credits', credits: bad })
+    expect(view.usedLabel).toBe('used')
+    expect(view.usedText).toBe('20 积分')
   })
 
   it('⚠️ 0 不带单位（`0 token` 是废话）', () => {

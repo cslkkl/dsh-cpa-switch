@@ -19,7 +19,7 @@
  */
 
 import type { NativeLoginKind, QuotaNoticeId } from '../contracts/domain.ts'
-import type { AutoCheckinPath, ChannelSpec } from './spec.ts'
+import type { AutoCheckinPath, ChannelSpec, ChannelSwitch } from './spec.ts'
 import { TRAE } from './trae.ts'
 import { WORKBUDDY } from './workbuddy.ts'
 import { LOOMY } from './loomy.ts'
@@ -295,6 +295,20 @@ export const AUTO_CHECKIN_PATHS: Readonly<Record<string, AutoCheckinPath>> = Obj
     channel.autoCheckin === undefined ? [] : [[channel.id, channel.autoCheckin] as const],
   ),
 )
+
+/**
+ * 各渠道面板上的其它布尔开关（`id` → 定义）。
+ *
+ * 由 {@link CHANNELS} 派生 —— 新增一个开关只改那个 spec，注册表、路由与界面
+ * 都跟着走，不在别处再列一份渠道名。
+ */
+export const CHANNEL_SWITCHES: Readonly<Record<string, readonly ChannelSwitch[]>> =
+  Object.fromEntries(CHANNEL_SPECS.map((channel) => [channel.id, channel.switches ?? []]))
+
+/** 按 `渠道 + 开关 id` 找定义；找不到返回 `undefined`（调用方如实报「不支持」）。 */
+export function channelSwitchOf(plugin: string, id: string): ChannelSwitch | undefined {
+  return CHANNEL_SWITCHES[plugin]?.find((item) => item.id === id)
+}
 
 /**
  * 渠道应设的调度模式。

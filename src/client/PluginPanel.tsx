@@ -23,7 +23,7 @@ import { cacheKeys } from './cache-keys.ts'
 import { AccountCard } from './AccountCard.tsx'
 import { unitTextOf } from './credit-text.ts'
 import { emptyHintOf } from './empty-hint.ts'
-import { paths, removeAccount } from './endpoints.ts'
+import { paths, removeAccount, setChannelSwitch } from './endpoints.ts'
 import { fmt } from './format.ts'
 import { amountWithUnit, sumCredits } from './meter-text.ts'
 import { ModelVisibility } from './ModelVisibility.tsx'
@@ -32,6 +32,7 @@ import { enabledCountOf } from './select-visibility.ts'
 import { rememberAccountCount } from './skeleton-hint.ts'
 import { SkeletonCards, SkeletonStatus, SkeletonSummary } from './Skeleton.tsx'
 import { summaryViewOf } from './summary-hint.ts'
+import { effectiveSwitchOf, switchValuesOf, type SwitchDraft } from './switch-state.ts'
 import { useAccountLogin } from './use-account-login.ts'
 import type { LoginIntent } from './use-account-login.ts'
 import { useChannelActions } from './use-channel-actions.ts'
@@ -61,6 +62,22 @@ const CHECKIN_NOTE_KEYS: Record<string, LocaleKey> = {
   'minimax-oauth': 'checkinMechanismMinimax',
 }
 
+/**
+ * 面板认识的渠道级布尔开关文案。
+ *
+ * ⚠️ **键名必须写在这里、以字面量出现**：宿主只下发开关的 `id`。
+ * 一是文案的家在浏览器半边（`locales.ts` 两张表），二是
+ * `tests/locales.test.ts` 扫的就是 `src/client/**` 里的带引号字面量 ——
+ * 把键名从宿主传过来（`t(sw.labelKey)`）会让「这两条文案有没有人用」变成零信号，
+ * 删掉文案也不会有任何东西变红。
+ *
+ * 表里没有的 id **不渲染**（新开关要先在这里补一行文案，否则面板上看不见 ——
+ * 那是有意的：看不见比显示一个没有说明的开关好）。
+ */
+const SWITCH_TEXT: Readonly<Record<string, { label: LocaleKey; hint: LocaleKey }>> = {
+  dailyOnly: { label: 'dailyOnly', hint: 'dailyOnlyHint' },
+}
+
 /** 宿主 `/plugins` 上报的一个渠道。 */
 export interface PluginMeta {
   readonly id: string
@@ -79,6 +96,13 @@ export interface PluginMeta {
   readonly dailyCreditsUrl?: string
   /** DSH 原生登录弹窗类型；旧 OAuth 渠道为 undefined。 */
   readonly loginKind?: NativeLoginKind | undefined
+  /**
+   * 渠道级布尔开关的定义（宿主从 spec 下发）。
+   *
+   * 只给 id；文案在 {@link SWITCH_TEXT}，值随 `/accounts` 的 `switches` 回来 ——
+   * **读不到那一格就不画那个开关**，把「不知道」画成「关」会让用户以为是自己关掉的。
+   */
+  readonly switches?: readonly { readonly id: string }[]
 }
 
 /** 宿主 `/accounts` 里本插件要用的部分。 */
@@ -86,6 +110,8 @@ interface AccountsPayload {
   readonly accounts: readonly NormalizedAccount[]
   /** 顶层 `checkin_auto` —— 与 `/auto-checkin` 是同一个响应同一个字段。 */
   readonly autoCheckin?: boolean
+  /** 渠道级布尔开关的当前值（键 = 开关 id）；缺格 = 不知道。 */
+  readonly switches?: Record<string, boolean | undefined>
   /**
    * 用户禁用过、**现在却启用了**的账号（凭据文件名）。
    *
@@ -136,10 +162,13 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
         accounts?: unknown
         autoCheckin?: unknown
         intentDrift?: unknown
+        switches?: unknown
       }
       return {
         accounts: Array.isArray(raw.accounts) ? (raw.accounts as NormalizedAccount[]) : [],
         autoCheckin: raw.autoCheckin === true,
+        /** 渠道级布尔开关的当前值；缺格 = 读不到 ⇒ 那个开关不画。 */
+        switches: switchValuesOf(raw.switches),
         // 形状坏掉时按「没有漂移」处理：它是**动作的触发信号**，
         // 认不出来宁可不写，也不能凭一个坏字段去改用户账号。
         intentDrift: driftNamesOf(raw.intentDrift),
@@ -249,6 +278,42 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
   useEffect(() => {
     setNativeLoginIntent(null)
   }, [plugin])
+
+  /**
+   * 渠道级布尔开关的在飞值（乐观覆盖）。
+   *
+   * ⚠️ 必须**按渠道 + 按开关认领归属**（判定在 `switch-state.ts`）：面板不随渠道
+   * 重挂载，直接写一个布尔的话，在 A 页签点的开关会跟着显示到 B 页签上，
+   * 而且**不报错**。切渠道即清空，写入完成后也清空 —— 之后一律以回读为准。
+   */
+  const [switchDraft, setSwitchDraft] = useState<SwitchDraft | null>(null)
+  useEffect(() => {
+    setSwitchDraft(null)
+  }, [plugin])
+
+  /**
+   * 写一个渠道级开关。
+   *
+   * ⚠️ 失败提示要带**这个开关自己的名字** —— 复用「自动签到」会让用户去点错的开关。
+   * 在飞值最后一律清空：成功时后端已回读、列表也重取过，失败时回到服务端那份
+   * （把失败的乐观值留着显示，就是替用户记了一次没发生的操作）。
+   */
+  const toggleSwitch = async (id: string, next: boolean, label: string): Promise<void> => {
+    setSwitchDraft({ plugin, id, value: next })
+    try {
+      const result = await setChannelSwitch(plugin, id, next)
+      if (!result.ok) {
+        actions.report(result, label)
+        return
+      }
+      // F33：界面值取后端回读的那一份，不拿请求值当结论
+      const read = result.enabled === true
+      setSwitchDraft({ plugin, id, value: read })
+      await reload({ force: true })
+    } finally {
+      setSwitchDraft(null)
+    }
+  }
 
   /**
    * 「删除账号」的待确认对象 —— `null` 表示没有弹窗。
@@ -708,6 +773,38 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
             </span>
           </div>
         )}
+        {/*
+         * 渠道级的其它布尔开关（如 Loomy 的「用完每日积分即停」）。
+         *
+         * 定义由宿主从 spec 下发（`meta.switches`），值随 `/accounts` 回来 ——
+         * 面板**不按渠道名分叉**：没下发定义就没有开关，读不到值也不画
+         * （把「不知道」画成「关」会让用户以为是自己关掉的）。
+         */}
+        {(meta.switches ?? []).map((sw) => {
+          const text = SWITCH_TEXT[sw.id]
+          if (text === undefined) return null
+          const value = effectiveSwitchOf(
+            switchDraft,
+            plugin,
+            sw.id,
+            accountsResource.data?.switches?.[sw.id],
+          )
+          if (value === undefined) return null
+          return (
+            <div className={css.switchRow} key={sw.id}>
+              <Switch
+                checked={value}
+                disabled={actions.busy}
+                label={t(text.label)}
+                title={t(text.hint)}
+                onChange={(next) => void toggleSwitch(sw.id, next, t(text.label))}
+              />
+              <span className={css.switchText} title={t(text.hint)}>
+                {t(text.label)}
+              </span>
+            </div>
+          )
+        })}
         {/* 重验提示：安静地在末尾加四个字，不动其它任何布局 */}
         {accountsResource.revalidating && <span className={css.hint}>{t('refreshing')}</span>}
       </div>

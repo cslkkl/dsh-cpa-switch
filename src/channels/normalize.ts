@@ -9,7 +9,7 @@
 
 import type { CreditEntry, NormalizedAccount } from '../contracts/domain.ts'
 import { CHANNEL_IDS, channelLabel, channelOf } from './registry.ts'
-import type { AccountPayload } from './spec.ts'
+import { numberOrUndefined, type AccountPayload } from './spec.ts'
 
 /** 额度接口的 error 是否像「登录态掉了」（401 / credential rejected / invalid grant）。
  *  ⚠️ 渠道层是纯数据层，不许 import ../relogin.ts（check:layering）。 */
@@ -69,6 +69,8 @@ function isChannelName(label: string): boolean {
  * @param reloginOf - 凭据名（`auth_id`）→ 是否需要重新登录。
  *   **不传 = 不知道**（该渠道没读到 `auth-files`），此时 `needsRelogin` 留 `undefined`，
  *   界面据此**不显示**那条提示 —— 与「知道它是好的」是两件事（见 `src/relogin.ts`）。
+ * @param nowMs - 换算会话期用的「现在」（毫秒）。默认系统时钟；判据传固定值 ——
+ *   否则「还剩几天」这条判据就依赖跑它的那台表的腕子。
  * @returns 统一形状的账号数组；未知渠道返回空数组。
  */
 export function normalizeAccounts(
@@ -76,6 +78,7 @@ export function normalizeAccounts(
   accountsPayload: unknown,
   creditsPayload: unknown,
   reloginOf?: (authId: string) => boolean | undefined,
+  nowMs = Date.now(),
 ): NormalizedAccount[] {
   const channel = channelOf(plugin)
   if (channel === undefined) return []
@@ -150,6 +153,8 @@ export function normalizeAccounts(
     const fromNote = reloginOf === undefined ? undefined : reloginOf(authId)
     const needsRelogin =
       fromNote === true || creditErrorIndexes.has(account.auth_index) ? true : fromNote
+    /** 会话期还剩几天；`undefined` = 该渠道上游不暴露它（界面对此**整格不画**）。 */
+    const sessionDaysLeft = sessionDaysOf(account, nowMs)
     return {
       authIndex: account.auth_index,
       authId: account.auth_id,
@@ -162,6 +167,27 @@ export function normalizeAccounts(
       credits: credit ?? null,
       checkin: channel.parseCheckin(account, credit),
       ...(needsRelogin === undefined ? {} : { needsRelogin }),
+      ...(sessionDaysLeft === undefined ? {} : { sessionDaysLeft }),
     }
   })
+}
+
+/**
+ * 会话期还剩几天：**上游给的天数优先**（那是它自己算好的），否则拿到期时间减现在。
+ *
+ * ⚠️ 两条都没有时返回 `undefined` —— 那是「这个渠道不暴露会话期」（实测 Trae /
+ * MiniMax / 小浣熊的管理接口都没有，CPA 的 `/auth-files` 条目里也没有 `expires_at`），
+ * 不是「已经过期」。填 0 会让每张卡都写着「今天到期」，那是我们编的（F40）。
+ *
+ * 取 `floor` 不取 `round`：13.7 天说「还剩 13 天」是保守读数，
+ * 说「14 天」会把明天就到期的人骗整整一天。
+ */
+function sessionDaysOf(account: AccountPayload, nowMs: number): number | undefined {
+  const direct = numberOrUndefined(account.session_days_left)
+  if (direct !== undefined) return Math.max(0, Math.floor(direct))
+  const raw = account.session_expires_at
+  if (typeof raw !== 'string' || raw === '') return undefined
+  const at = Date.parse(raw)
+  if (!Number.isFinite(at)) return undefined
+  return Math.max(0, Math.floor((at - nowMs) / 86_400_000))
 }

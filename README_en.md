@@ -64,7 +64,7 @@ If it does not show up, or shows as "not running", see the active pitfalls in
 
 - **See account balances**: each channel in the shape it provides — WorkBuddy shows remaining /
   used / total credits, Trae shows only remaining credits (upstream gives no total or used, so no
-  progress bar), iFlytek Loomy shows available credits (permanent credits plus today's daily pool),
+  progress bar), iFlytek Loomy shows available credits (permanent + daily pools) and turns the "used" slot into "daily used" (taken from the upstream points ledger, not grant minus remaining),
   MiniMax reads remaining credits per account, and SenseTime Raccoon shows available credits (no
   total or used when upstream only reports a balance); a field the upstream does not provide stays
   unknown, never invented as zero or fully used
@@ -89,12 +89,19 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   5,000 each side for an invite code (one use per account, never expire; with `prefer_daily` an
   account whose daily pool is spent is parked until the next day); MiniMax checks in at 00:00
   Beijing time for 400 credits valid for 30 days — see [docs/USAGE.md](docs/USAGE.md) §3
+- **Stop when daily credits run out** (iFlytek Loomy): once an account's daily pool is
+  spent, requests to paid models are blocked instead of eating the one-off permanent credits
+  (free models still pass). This plugin turns it on by default — the upstream ships it off, so
+  it is written once at startup, and never re-enabled after you turn it off by hand
 - **Startup catch-up**: with `autoCheckinOnStart` on and CPA running, DSH startup checks in once
   for each channel that supports check-in and has not yet caught up today (WorkBuddy, Trae,
   iFlytek Loomy; MiniMax has no manual check-in and takes no part)
 - **Five managed channels**: WorkBuddy, Trae, iFlytek Loomy, MiniMax and SenseTime Raccoon each get
   a tab; the same account cards, with check-in, tasks and auto check-in shown according to each
   channel's capabilities (Raccoon shows no check-in / task button and no auto check-in switch)
+- **Days until re-login**: each account card can show "Nd until re-login" (turns
+  warning-toned within 3 days), only where the upstream reports an expiry; it is separate from
+  "Sign in again"
 - **Expired sign-ins are called out**: when a balance or credential API explicitly reports 401,
   session dead, token expired or an invalid refresh grant (20101), the account card shows
   "Sign in again" with an action

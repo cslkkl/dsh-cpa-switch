@@ -31,6 +31,8 @@ export const paths = {
     '/api/v1/cpa/plugins-update?key=' + encodeURIComponent(key),
   /** 按渠道检查 / 更新上游插件（各自独立的 GitHub 仓库）。 */
   channelPluginsUpdate: '/api/v1/cpa/channel-plugins-update',
+  /** 渠道级布尔开关（值随 `/accounts` 回来；这条是写与独立诊断）。 */
+  channelSwitch: '/api/v1/cpa/channel-switch',
   /** CPA 运行状态。 */
   status: '/api/v1/cpa/status',
   /** 已装渠道清单（静态）。 */
@@ -273,6 +275,19 @@ export function fetchDrift(plugin: string): Promise<ApiResult> {
  */
 export function setAutoCheckin(plugin: string, enabled: boolean): Promise<ApiResult> {
   return post(paths.autoCheckin(plugin), { enabled }).then((result) => {
+    if (result.ok) invalidateReads(cacheKeys.accounts(plugin))
+    return result
+  })
+}
+
+/**
+ * 写一个渠道级布尔开关（如 Loomy 的「用完每日积分即停」）。
+ *
+ * 后端写完会回读并以回读值回复，所以调用方**取响应里的 `enabled`**，
+ * 不拿请求值当结论（F33）。成功后作废该渠道的账号读 —— 开关的值随它一起回来。
+ */
+export function setChannelSwitch(plugin: string, id: string, enabled: boolean): Promise<ApiResult> {
+  return post(paths.channelSwitch, { plugin, id, enabled }).then((result) => {
     if (result.ok) invalidateReads(cacheKeys.accounts(plugin))
     return result
   })

@@ -264,10 +264,10 @@
   - 骨架在 `cordis.patch.yml`（随包发布），清单走 volatile —— **两层缺一不可**
   - ⚠️ **但骨架会被「同 id 的用户行」整行吃掉**（2026-10-19 实机）：profile 的
     `cordis.patch.yml` 若也写了 `- id: llm-pi-ai`，后层**整行替换、不深合并** ⇒
-    随包发布的那四行 `cpa-*` **每次启动都不生效**，provider 只能靠运行时推；
+    随包发布的那些 `cpa-*` 行 **每次启动都不生效**，provider 只能靠运行时推；
     而推有三个空窗（装配时条目未出现、`boot` 链要等 CPA、设置写入重建 fiber），
     窗口里发消息就报 `no adapter registered for provider`。
-    所以**覆盖了这个 id 的用户 patch 必须自己声明那四行骨架**（`models` 省略即可 ——
+    所以**覆盖了这个 id 的用户 patch 必须自己声明全部 `cpa-*` 骨架行**（`models` 省略即可 ——
     启动走 deferred 校验，空清单合法；只有运行时 update 是 strict）。
     本仓为此加了**幂等自愈**（见下方 `ensureProviders`），但自愈只能补「推晚」，
     补不了「一启动就没有适配器」——那一半只能靠 patch 层声明。
@@ -517,6 +517,7 @@
 | `/api/v1/cpa/account-drift`          | GET/POST | GET 只探不写（`?plugin=`，**便宜探针**）；POST `{plugin}` → 把**被上游重新启用**的用户禁用号禁回去（只此一个方向）                                                             |
 | `/api/v1/cpa/auth`                   | GET/POST | 起登录（`?plugin=`）/ 查进度（`?state=`）/ 取消（POST + `{state}`）                                                                                                            |
 | `/api/v1/cpa/auto-checkin`           | GET/POST | 自动签到开关                                                                                                                                                                   |
+| `/api/v1/cpa/channel-switch`         | GET/POST | 渠道级布尔开关（如 Loomy 的「用完每日积分即停」）：值随 `/accounts` 回来，这条是写与独立诊断                                                                                   |
 | `/api/v1/cpa/model-rows`             | GET      | 某渠道**会被推送的候选行**（面板勾选清单的来源，键与推送侧同一份）                                                                                                             |
 | `/api/v1/cpa/model-visibility`       | GET/POST | 哪些模型进**选择器**（`{channel, names}` 是**要隐藏**的那批）                                                                                                                  |
 | `/api/v1/cpa/model-health`           | GET/POST | 模型健康探测：`GET ?plugin=` 只列能探哪些；`POST {plugin}` **真跑一轮**（会烧额度）→ 每行 `healthy`/`empty`/`failed`；⚠️ 401/403 时整轮 `ok:false`（钥匙不对不是「模型全坏」） |

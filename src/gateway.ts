@@ -39,6 +39,8 @@ const DEFAULT_TIMEOUT_MS = 20000
 export const cacheKeys = {
   accounts: (plugin: string): string => `accounts:${plugin}:`,
   autoCheckin: (plugin: string): string => `autockin:${plugin}:`,
+  /** 渠道级布尔开关的独立读（面板主读已带值，这条留作诊断 / 兜底）。 */
+  channelSwitch: (plugin: string, id: string): string => `switch:${plugin}:${id}:`,
 } as const
 
 /** 前置不满足的原因。字段语义与业务层的失败形状一致，但不带 `ok`。 */

@@ -48,6 +48,11 @@ export const WORKBUDDY = {
     nickname: String(raw.nickname ?? raw.label ?? raw.auth_index ?? ''),
     disabled: raw.disabled === true,
     status: raw.token_expired === true ? 'error' : raw.status,
+    /**
+     * 凭据到期时间（`expires_at`，另有更晚的 `refresh_expires_at`）。
+     * 宿主按当前时间换算成「还剩几天」—— 上游只给时刻、不给天数。
+     */
+    session_expires_at: raw.expires_at,
   }),
   parseCredits: (payload) => {
     const map = parseNestedCredits(payload)

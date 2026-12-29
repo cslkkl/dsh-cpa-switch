@@ -42,12 +42,36 @@ export const LOOMY = {
     field: 'auto_checkin',
     method: 'POST',
   },
+  /**
+   * 「用完每日积分即停」= Loomy 插件的 `daily_only`：每日余额到线时对**付费模型**
+   * 请求直接本地 429，不去动那份一次性的永久积分（免费模型照常放行）。
+   *
+   * 上游默认是 `false`，而维护者要求默认开 ⇒ `bootstrapEnabled: true`
+   * 由开机流程写一次；用户手动关过就记进意图，之后不再自动打开。
+   * 读的是账号列表同一份 `overview`（`settings.daily_only`），不多打一次请求。
+   */
+  switches: [
+    {
+      id: 'dailyOnly',
+      readFrom: '/v0/management/loomy/overview',
+      readPath: ['settings', 'daily_only'],
+      write: '/v0/management/loomy/settings',
+      field: 'daily_only',
+      method: 'POST',
+      bootstrapEnabled: true,
+    },
+  ],
   mapAccount: (raw) => ({
     auth_index: String(raw.auth_index ?? ''),
     auth_id: String(raw.file ?? ''),
     nickname: String(raw.phone ?? ''),
     disabled: raw.state === 'disabled',
     status: raw.state,
+    /**
+     * 上游直接算好的会话剩余（短信登录 14 天硬过期，存了密码的号会自动续期）。
+     * 与积分无关 —— 见 `docs/USAGE.md` 的 Loomy 说明。
+     */
+    session_days_left: raw.days_left,
   }),
   parseCredits: (payload) => {
     const map = new Map<unknown, CreditEntry>()
@@ -73,4 +97,19 @@ export const LOOMY = {
     return map
   },
   parseCheckin: () => undefined,
+  /**
+   * 「今日每日池已扣」取上游积分流水的 `today_daily`，而不是拿 5000 减剩余 ——
+   * 每日发放额是**按号**报的（`dailyQuota`），写死常数会在发放额不同的号上编出假数。
+   */
+  creditsExtraPath: '/v0/management/loomy/usage',
+  parseCreditsExtra: (payload) => {
+    const map = new Map<unknown, Partial<CreditEntry>>()
+    const list = (payload as { items?: Record<string, unknown>[] } | undefined)?.items ?? []
+    for (const item of list) {
+      const usedToday = numberOrUndefined(item.today_daily)
+      if (usedToday === undefined) continue
+      map.set(item.auth_index, { usedToday })
+    }
+    return map
+  },
 } as const satisfies ChannelSpec

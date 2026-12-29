@@ -31,6 +31,10 @@ export interface AccountPayload {
   plan?: unknown
   region?: unknown
   status?: unknown
+  /** 上游直接给的「还剩几天」（Loomy 的 `days_left`，可以是小数）。 */
+  session_days_left?: unknown
+  /** 上游给的会话到期时间（WorkBuddy 的 `expires_at`，ISO 串），由宿主换算成天数。 */
+  session_expires_at?: unknown
   checkin?: {
     today_checked_in?: boolean
     streak_days?: number
@@ -86,6 +90,27 @@ export interface AutoCheckinPath {
   readonly method?: 'PATCH' | 'POST' | 'PUT'
   /** 响应里没有该字段时的默认值（Trae / MiniMax 的开关默认开）。 */
   readonly defaultEnabled?: boolean
+}
+
+/**
+ * 面板上的一个**渠道级布尔开关**（自动签到之外的设置，走同一套读写形状）。
+ *
+ * 为什么与 {@link AutoCheckinPath} 同形而不合并：自动签到在每个渠道都有专属的
+ * 路径与语义（还带开机补签），而这类开关是「渠道自己的一份布尔设置」——
+ * 读写机制一样，**含义不同**，混在一个概念里以后谁也说不清哪个是哪个。
+ */
+export interface ChannelSwitch extends AutoCheckinPath {
+  /** 稳定 id：写请求、界面状态与开机补写都用它。改名等于换一个开关。 */
+  readonly id: string
+  /**
+   * 我们要求的默认行为：**开机时若用户从没手动改过，就把它写成 `true`**。
+   *
+   * ⚠️ 与 {@link AutoCheckinPath.defaultEnabled} 是两件事 —— 那位说的是
+   * 「上游响应里缺这个键时按什么值显示」；这里是「上游明明给了 false，
+   * 但我们要默认开」，只能**写一次**去落实，不能靠显示层撒谎。
+   * 用户手动关过就记进意图，之后永不再自动打开。
+   */
+  readonly bootstrapEnabled?: true
 }
 
 /**
@@ -235,6 +260,19 @@ export interface ChannelSpec {
   /** 余额接口要 POST 时（如 freetier 的 /quotas）给方法和请求体；省略默认 GET。 */
   readonly creditsRequest?: { readonly method: 'POST'; readonly body: string }
   /**
+   * **逐账号补充额度**的接口（与 {@link ChannelSpec.creditsPath} 各读一次）。
+   *
+   * 用在「主额度接口不给某个数、另一个接口给」的渠道：实测 Loomy 的 `/overview`
+   * 给 `permanent` / `daily` 但**不给今日已用**，而 `/usage` 从上游积分流水给出
+   * `today_daily`。
+   *
+   * ⚠️ 这条读是**附加**的：读失败 / 没有该号时**不合并**（那格退回「上游没给」
+   * 的状态显示 `—`），绝不能因为它把整份账号列表拖垮（同 `auth-files` 那条口径）。
+   */
+  readonly creditsExtraPath?: string
+  /** 把 {@link ChannelSpec.creditsExtraPath} 的响应折成 `auth_index` → 要并进的字段。 */
+  readonly parseCreditsExtra?: (payload: unknown) => Map<unknown, Partial<CreditEntry>>
+  /**
    * 模型目录接口。
    *
    * ⚠️ 各渠道**不同构**：zcode 是 `/models`，其余是 `/models/groups?refresh=1`
@@ -247,6 +285,12 @@ export interface ChannelSpec {
   readonly actionBody?: (kind: string, authIndex: string | undefined) => string
   /** 自动签到开关；没有这个能力的渠道省略。 */
   readonly autoCheckin?: AutoCheckinPath
+  /**
+   * 该渠道面板上的**其它布尔开关**（如 Loomy 的「用完每日积分即停」）。
+   *
+   * 面板按这张表画开关 —— 没有的渠道一个都不画，**不在浏览器按渠道名分叉**。
+   */
+  readonly switches?: readonly ChannelSwitch[]
   /**
    * 上游自带**额度生命周期**的开关字段名（workbuddy / qoder / zcode 是
    * `lifecycle_auto`，trae 没有）。

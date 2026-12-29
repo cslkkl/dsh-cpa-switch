@@ -126,7 +126,7 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
        */
       const creditsPath = channel.creditsPath
       const hasCredits = channel.capabilities.credits && creditsPath !== undefined
-      const [base, creditData, authFilesData] = await Promise.all([
+      const [base, creditData, authFilesData, creditsExtraData] = await Promise.all([
         deps.gateway.fetch(accountsPath),
         hasCredits && channel.creditsPerAccount !== true
           ? deps.gateway
@@ -144,6 +144,15 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
          * 升级成一次 outage（见 {@link reloginLookup}）。
          */
         deps.gateway.fetch('/v0/management/auth-files').catch(() => undefined),
+        /**
+         * 逐账号补充额度（Loomy 的「今日每日池已扣」）。
+         *
+         * ⚠️ 同样**失败就当没读到**：那一格退回「上游没给」显示 `—`，
+         * 不能因为一个附加读数把整份列表拖垮。
+         */
+        channel.creditsExtraPath === undefined
+          ? Promise.resolve(undefined)
+          : deps.gateway.fetch(channel.creditsExtraPath).catch(() => undefined),
       ])
       const autoReadPath = channel.autoCheckin?.readFrom
       const autoData =
@@ -151,6 +160,31 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
           ? undefined
           : ((await deps.gateway.fetch(autoReadPath).catch(() => undefined)) as
               Record<string, unknown> | undefined)
+      /**
+       * 渠道级布尔开关的当前值（面板据此画开关，值随账号一起回来，
+       * 不必每个开关单发一次请求 —— 与 `autoCheckin` 同一套做法）。
+       *
+       * ⚠️ 读不到时**不给值**（响应里就没有这一格），界面据此**不画那个开关** ——
+       * 把「不知道」画成「关」，用户会以为自己关掉了它（F40 / F33 同一条口径）。
+       */
+      const switchDefs = channel.switches ?? []
+      const switchPaths = switchDefs
+        .map((sw) => sw.readFrom)
+        .filter((path, index, all) => path !== accountsPath && all.indexOf(path) === index)
+      const switchReads = await Promise.all(
+        switchPaths.map((path) => deps.gateway.fetch(path).catch(() => undefined)),
+      )
+      const switches: Record<string, boolean> = {}
+      for (const sw of switchDefs) {
+        const source =
+          sw.readFrom === accountsPath
+            ? base
+            : (switchReads[switchPaths.indexOf(sw.readFrom)] as Record<string, unknown> | undefined)
+        if (source === undefined || source === null) continue
+        const value = autoCheckinValueOf(sw, source)
+        if (value === undefined) continue
+        switches[sw.id] = value
+      }
       const normalized = normalizeAccounts(
         plugin,
         base,
@@ -158,6 +192,11 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
         reloginLookup(authFilesData, plugin),
       )
       const creditByAuth = new Map<string, (typeof normalized)[number]['credits']>()
+      /** 补充接口的逐账号补丁；没有该接口 / 没读到 → 不合并。 */
+      const extraByAuth =
+        channel.parseCreditsExtra === undefined || creditsExtraData === undefined
+          ? undefined
+          : channel.parseCreditsExtra(creditsExtraData)
       if (hasCredits && channel.creditsPerAccount === true && creditsPath !== undefined) {
         await Promise.all(
           normalized.map(async (account) => {
@@ -190,17 +229,29 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
        */
       const day = localDay()
       const ledger = readCheckinLedger()
-      const accounts = normalized.map((account) => ({
-        ...account,
-        credits: creditByAuth.get(account.authIndex ?? '') ?? account.credits,
-        checkin: applyLedger(
-          account.checkin,
-          ledger,
-          plugin,
-          account.authIndex ?? '',
-          day,
-        ) as typeof account.checkin,
-      }))
+      const accounts = normalized.map((account) => {
+        const merged = creditByAuth.get(account.authIndex ?? '') ?? account.credits
+        const patch = extraByAuth?.get(account.authIndex ?? '')
+        /**
+         * ⚠️ 只在**该号真有额度条目**时并补丁：`credits` 为 `null` 表示
+         * 「取不到余额」，往 `null` 上并字段等于凭空造一份余额。
+         */
+        const credits =
+          patch === undefined || merged === null || merged === undefined
+            ? merged
+            : { ...merged, ...patch }
+        return {
+          ...account,
+          credits,
+          checkin: applyLedger(
+            account.checkin,
+            ledger,
+            plugin,
+            account.authIndex ?? '',
+            day,
+          ) as typeof account.checkin,
+        }
+      })
       const baseRecord = base as
         { server_time?: unknown; schedule?: unknown; checkin_auto?: unknown } | undefined
 
@@ -240,6 +291,7 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
               : autoData === undefined
                 ? undefined
                 : autoCheckinValueOf(channel.autoCheckin, autoData),
+          ...(switchDefs.length === 0 ? {} : { switches }),
           accounts,
           intentDrift,
         },

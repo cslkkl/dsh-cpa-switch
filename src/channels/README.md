@@ -79,7 +79,7 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     签到响应只回 `already_checked_in` 时由 `action-outcome.ts` 计入「今日已签到」；签到奖励入积分池，
     当前免费套餐实测 +50/号/天（以 `checkin_credits` 为准）。
   - Loomy：`accountsPath` / `creditsPath` 同指 `/v0/management/loomy/overview`；
-    `loginKind: 'loomy'` 走 DSH 原生弹窗；自动签到读 `/activities`、写 POST `/settings`。
+    `loginKind: 'loomy'` 走 DSH 原生弹窗；自动签到读 `/activities`、写 POST `/settings`。`creditsExtraPath` = `/usage`：把上游积分流水的 `today_daily` 并成 `credits.usedToday`，供卡片第二格显示「每日已用」（读失败只丢那一格，不拖垮整份列表）。
     积分机制：永久积分（初始 5000 + 新手任务 10000 + 邀请码双方各 5000，不清零、用完即止）+
     当日积分池（每天 5000，先扣、不结转，约 00:05 清零；默认 00:10 后自动签到领取）；
     跨账号调度由 Loomy 插件设置 `prefer_daily` / `daily_only` / `daily_floor` 控制
@@ -151,6 +151,11 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     provider 是路由身份，给不进路由的渠道编 id 只会造出空组
   - ⚠️ **改 `PROVIDER_PREFIX` = 移民事**：已保存的模型选择是 `providerId/modelId`，
     改前缀会让**所有会话的选择一次性失效**（需重选）
+    ⚠️ **会话期剩余天数只搬运不编造**：`mapAccount` 交 `session_days_left`（上游直接给天数，
+    实测 Loomy）或 `session_expires_at`（只给到期时刻，实测 WorkBuddy），`normalizeAccounts`
+    按传入的 `nowMs` 取 `floor` 折成 `sessionDaysLeft`；**两条都没有就是缺字段**（Trae /
+    MiniMax / 小浣熊的管理接口不暴露会话期），界面据此整格不画 —— 填 0 会让每张卡都写着
+    「今天到期」。判据 `tests/channels.test.ts` 的「会话期剩余天数」。
 - **`normalize.ts`** —— 上游 payload → `NormalizedAccount`。
   - 导出：`normalizeAccounts`
   - 显示名兜底链：`nickname`（非空）→ `label`（且不是渠道名）→ `auth_id` 去 `.json` → `auth_index`
@@ -179,6 +184,25 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
   仍保留为独立读/诊断（按渠道缓存）。
 - **写后回读 + 作废缓存**：`ops/scheduling.setAutoCheckin` 写完后重新 GET `readFrom`，返回值取回读值，
   并 `invalidateChannel(plugin)`。判据 `tests/auto-checkin.test.ts`。
+
+## 渠道级布尔开关（`ChannelSpec.switches`）
+
+自动签到之外的渠道设置（目前只有 Loomy 的 `dailyOnly` = 上游 `daily_only`，
+「用完每日积分即停」）。读写机制与自动签到同形（`readFrom` / `readPath` / `write` /
+`field` / `method`），由 `registry.ts` 的 `CHANNEL_SWITCHES` 派生，路由是
+`/api/v1/cpa/channel-switch`。
+
+- **值的搬运在 spec，文案在浏览器半边**：宿主只下发开关的 `id`，面板用
+  `client/PluginPanel.tsx` 的 `SWITCH_TEXT` 查文案 —— 键名从宿主传过来会让
+  `tests/locales.test.ts` 那张「每个文案键都要有人用」的判据变成零信号。
+  表里没有的 id 不渲染（新开关先补文案再上线）。
+- **值随 `/accounts` 一起回来**（`switches: { id: boolean }`），读不到就不给这一格，
+  界面据此不画开关；写路径 `ops/scheduling.setSwitch` 写完回读、以回读值回复并作废缓存。
+- ⚠️ `bootstrapEnabled: true` 是「**我们要求默认开、而上游默认关**」：开机时只对该开关
+  **从没表过态**的情况写一次（`state.ts` 的 `cpa-panel-switches.json` 记表态），
+  用户手动关过就永不再自动打开。靠显示层假装它是开的，等于替上游撒谎 —— 理由与替代方案见[决策记录](../../.agents/notes/2026-12-29-switch-default-bootstrap.md)。
+- 判据 `tests/channel-switch.test.ts`（读写路径与方法、回读说了算、记表态、
+  开机只动没表过态的、写失败不记表态）与 `tests/boot.test.ts`（它在开机流程里的位置）。
 
 ## 变更影响路由
 

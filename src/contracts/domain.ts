@@ -161,6 +161,18 @@ export interface CreditEntry {
    * 本层**不做加法校验**，只搬运上游给的两个数。
    */
   readonly daily?: number | undefined
+  /**
+   * **今日已从每日池扣掉**的数额（来自上游积分流水，不是「总额减剩余」）。
+   *
+   * 只有把额度拆成双池、且另给一份流水统计的渠道才有（实测 Loomy 的
+   * `/loomy/usage` → `today_daily`）。有了它，卡片的第二格就从「已用」（这些
+   * 渠道根本不上报，恒为 `—`）换成「**每日已用**」—— 见 `credit-text.ts` 的
+   * `CreditView.usedLabel`。
+   *
+   * ⚠️ 与 {@link CreditEntry.used} 是**两个不同的数**：`used` 是累计已用，
+   * `usedToday` 是本业务日从每日池扣掉的量。不许互相顶替，也不许缺一个时拿另一个凑。
+   */
+  readonly usedToday?: number | undefined
 }
 
 /** 解析后的签到状态。`undefined` 表示该渠道/该账号取不到可靠状态。 */
@@ -205,6 +217,18 @@ export interface NormalizedAccount {
    * `undefined` = 不知道（没读到 `auth-files`，或该渠道不提供这个信号）。
    */
   readonly needsRelogin?: boolean | undefined
+  /**
+   * **登录态还剩几天**（向上取整前的整天数，0 = 今天到期）。
+   *
+   * 只有上游真给了来源的渠道才有：实测 Loomy 直接给 `days_left`（短信会话 14 天硬过期），
+   * WorkBuddy 给 `expires_at` / `refresh_expires_at`（宿主按当前时间换算）。
+   *
+   * ⚠️ `undefined` = **这个渠道的上游不暴露会话期**（实测 Trae / MiniMax / 小浣熊的
+   * 管理接口都没有：CPA 的 `/auth-files` 条目里没有 `expires_at`，也没有凭据详情端点）。
+   * 界面在 `undefined` 时**整格不画** —— 画一个 `—` 会把「渠道没这个概念」说成
+   * 「这个号的数据读不到」，那是两件事。
+   */
+  readonly sessionDaysLeft?: number | undefined
 }
 
 /** 一次批量动作里**失败的那一个**账号。 */

@@ -98,6 +98,15 @@ export interface CreditView {
    * ⚠️ `—` 是**「上游没给这个数」，不是 0**（解析层不编 0，见 `CreditEntry`）。
    */
   readonly usedText: string
+  /**
+   * 第二格的标签键：上游给了「今日已从每日池扣掉」（{@link CreditEntry.usedToday}）
+   * 时是 `usedDaily`（「每日已用」），否则是 `used`（「已用」）。
+   *
+   * ⚠️ 判据是「**有没有这个数**」，不是渠道名 —— 浏览器半边按渠道硬编分叉是禁区
+   * （见根 [AGENTS.md](../../AGENTS.md)）。双池渠道（实测 Loomy）根本不上报累计
+   * `used`，那一格原本恒为 `—`；换成每日已用才是它真正给的东西。
+   */
+  readonly usedLabel: 'used' | 'usedDaily'
   /** 说明行拼好的整串；没有可说的就是空串。 */
   readonly factsText: string
   /** 进度条判据，原样取自 `meterDecision`。 */
@@ -158,16 +167,28 @@ export function creditViewOf(input: CreditViewInput): CreditView {
       ? '∞'
       : amountWithUnit(credits === null ? null : credits.remain, unitText, fmt(credits?.remain))
 
-  const usedText = amountWithUnit(
-    credits === null || !meter.hasUsed ? null : Number(credits.used),
-    unitText,
-    fmt(credits?.used),
-  )
+  /**
+   * 第二格取数：**有 `usedToday` 就用它**（标签跟着换成「每日已用」），
+   * 否则退回累计 `used`；两个都没有 → `null` → `—`，**不填 0**。
+   *
+   * ⚠️ 不许拿 `used` 顶替 `usedToday`（或反之）：它们回答的是两个问题
+   * （「今天从每日池扣了多少」 vs 「累计已用多少」）。
+   */
+  const usedToday = credits?.usedToday
+  const hasDailyUsed = typeof usedToday === 'number' && Number.isFinite(usedToday)
+  const usedText = hasDailyUsed
+    ? amountWithUnit(usedToday, unitText, fmt(usedToday))
+    : amountWithUnit(
+        credits === null || !meter.hasUsed ? null : Number(credits.used),
+        unitText,
+        fmt(credits?.used),
+      )
 
   return {
     unitText,
     remainText,
     usedText,
+    usedLabel: hasDailyUsed ? 'usedDaily' : 'used',
     factsText: factsOf(t, credits).join(FACTS_SEP),
     meter,
   }

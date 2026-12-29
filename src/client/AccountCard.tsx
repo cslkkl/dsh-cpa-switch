@@ -407,6 +407,24 @@ function AccountCardView(props: AccountCardProps): ReactNode {
         {streakDays > 0 && (
           <Tag tone="quiet">{t('streak') + ' ' + String(streakDays) + t('days')}</Tag>
         )}
+        {account.sessionDaysLeft !== undefined && (
+          /*
+           * 登录态还剩几天 —— **只有上游给了这个数的渠道才出现**：实测 Loomy 直接给
+           * `days_left`、WorkBuddy 给 `expires_at`（宿主换算），而 Trae / MiniMax /
+           * 小浣熊的管理接口都没有这个信息。
+           *
+           * ⚠️ 没有时**整条不画**，不画一个 `—`：那格空着是「这个渠道不暴露会话期」，
+           * 画出来会被读成「这个号的到期时间读不到」（两件事）。
+           *
+           * ≤ 3 天用 `warning`（马上要重登，值得提醒），其余 `quiet` —— 与
+           * 「红/警示＝需要动手」的既有口径一致，天数本身不是错误。
+           */
+          <span title={t('sessionDaysHint')}>
+            <Tag tone={account.sessionDaysLeft <= 3 ? 'warning' : 'quiet'}>
+              {t('sessionDays', { days: String(account.sessionDaysLeft) })}
+            </Tag>
+          </span>
+        )}
         {disabled && <Tag tone="neutral">{t('disabled')}</Tag>}
       </div>
 
@@ -435,7 +453,8 @@ function AccountCardView(props: AccountCardProps): ReactNode {
           <span className={css.value}>{view.remainText}</span>
         </div>
         <div className={css.number}>
-          <span className={css.label}>{t('used')}</span>
+          {/* 标签由 `creditViewOf` 判（有每日已用 → 「每日已用」）：组件不按渠道分叉 */}
+          <span className={css.label}>{t(view.usedLabel)}</span>
           <span className={css.value}>{view.usedText}</span>
         </div>
       </div>

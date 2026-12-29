@@ -240,6 +240,15 @@ async function bootSequence(
     deps.logger?.info?.('cpa-panel: restore account intent %o', restored)
     const result = await ops.actions.startupCheckin({ enabled: readConfig().autoCheckinOnStart })
     deps.logger?.info?.('cpa-panel: startup checkin %o', result)
+
+    /**
+     * 落实「我们要求默认开、而上游默认关」的渠道开关（Loomy 的用完每日积分即停）。
+     *
+     * 只动**从没表过态**的：用户手动关过就记进意图，之后每次开机都不再打开它。
+     * 放在补签之后 —— 两者都是「开机做一次」的附加行为，顺序只影响日志读起来的样子。
+     */
+    const switches = await ops.scheduling.applySwitchDefaults()
+    deps.logger?.info?.('cpa-panel: switch defaults %o', switches)
   } else {
     deps.logger?.warn?.('cpa-panel: CPA unavailable at startup (%s)', state.reason ?? 'unknown')
   }

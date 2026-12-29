@@ -113,6 +113,45 @@ function installRecordPath(): string {
   return join(storagesDir(), 'cpa-panel-install.json')
 }
 
+/**
+ * 渠道布尔开关的「表过态」记录。
+ *
+ * **为什么需要它**：有些开关我们要求默认开（Loomy 的「用完每日积分即停」），
+ * 而上游默认是关 —— 只能开机写一次。没有这份记录，每次开机都会把它再打开，
+ * 用户手动关掉等于**永远关不住**（而且不报错）。
+ */
+function switchChoicesPath(): string {
+  return join(storagesDir(), 'cpa-panel-switches.json')
+}
+
+/** 键是 `渠道/开关 id`，值是最后一次写入的状态。读不懂当没记过。 */
+export function readSwitchChoices(): Record<string, boolean> {
+  const parsed = readJson<{ choices?: unknown }>(switchChoicesPath())
+  const raw = parsed?.choices
+  if (typeof raw !== 'object' || raw === null) return {}
+  const out: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'boolean') out[key] = value
+  }
+  return out
+}
+
+/**
+ * 记一次表态。
+ *
+ * ⚠️ **读改写是一个同步块**（与签到账本同一条不变量，见文件头）：
+ * 先取快照、中途不 `await`，否则会吞掉这个窗口里别的开关写进去的值。
+ */
+export function markSwitchChoice(plugin: string, id: string, enabled: boolean): void {
+  const path = switchChoicesPath()
+  const parsed = readJson<{ choices?: unknown }>(path)
+  const current =
+    typeof parsed?.choices === 'object' && parsed.choices !== null
+      ? (parsed.choices as Record<string, unknown>)
+      : {}
+  writeJson(path, { choices: { ...current, [`${plugin}/${id}`]: enabled } })
+}
+
 /** 一个来源的安装记录。 */
 export interface InstallEntry {
   /** 安装那一刻上游 release 的 tag（原样，含前导 `v`）。 */

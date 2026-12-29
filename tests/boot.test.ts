@@ -112,6 +112,13 @@ describe('runBoot', () => {
             return { ok: true }
           },
         },
+        scheduling: {
+          /** 落实「要求默认开」的渠道开关：记进序列，判据据此钉它排在补签之后。 */
+          applySwitchDefaults: async () => {
+            calls.push('switchDefaults')
+            return { ok: true, results: {} }
+          },
+        },
       } as unknown as Operations,
       setup: {
         autoInstall: async () => {
@@ -151,13 +158,15 @@ describe('runBoot', () => {
 
     expect(calls).not.toContain('restoreIntent')
     expect(calls).not.toContain('startupCheckin')
+    // 开关默认同样要等 CPA 在跑（它是往 CPA 写设置的）
+    expect(calls).not.toContain('switchDefaults')
     // 而且要如实说出来（这是用户唯一能看到的线索）
     expect(logs.some((line) => line.level === 'warn' && line.text.includes('unavailable'))).toBe(
       true,
     )
   })
 
-  it('CPA 在跑时：收所有权 → 恢复意图 → 补签 → 推清单（顺序不许反）', async () => {
+  it('CPA 在跑时：收所有权 → 恢复意图 → 补签 → 开关默认 → 推清单（顺序不许反）', async () => {
     await runBoot(depsOf(true))
 
     /**
@@ -172,6 +181,7 @@ describe('runBoot', () => {
       'claim:raccoon',
       'restoreIntent',
       'startupCheckin',
+      'switchDefaults',
       'push:boot',
     ])
   })
