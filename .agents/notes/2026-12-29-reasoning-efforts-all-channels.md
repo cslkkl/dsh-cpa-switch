@@ -40,9 +40,11 @@ Loomy、MiniMax、Trae；小浣熊因 CPA 的 freetier 插件未接通而另记�
   21 个模型两者都有）。
 - 每条带 `reasoning_effort_config`：`options` 用 Trae 原生名 `light` / `high` / `extra_high`
   （可能的 `medium` / `max`），另有 `default_level`、`support_thinking`。
-- 宿主键映射：`light → low`、`extra_high → xhigh`；**发出去时再由 `LEVEL_SPELLING` 换回 Trae 的
-  原生词**（CPA 的 Trae 插件把 `reasoning_effort` 原样送出、不做映射；Magpie Trae relay 的
-  `LEVELS` 也是同一组映射）。
+- 宿主键归一：`light → low`、`extra_high → xhigh`；**发出去直接发宿主键**。2026-12-29 实测 CPA
+  的 Trae 插件/上游只收 `low/high/xhigh`：`glm-5.3-flashx` / `step-5-preview` 发 `light` /
+  `extra_high` 会 400 `valid levels: low, high, xhigh`，发宿主键 200；`trae/glm-5.3` 那条路线较
+  宽松、两者都 200，但统一发宿主键即可。早先按「CPA 原样转发、需发原生词」写的
+  `LEVEL_SPELLING` 已撤掉。
 - caps 表 24 条（当前 21 + 3 个旧 key）全部按原始目录登记：
   - 有思考的：多数 low / high / xhigh；`glm-5.2` 只有 high / xhigh；`Doubao-Seed-2.1-Pro`、
     `Doubao-Seed-2.1-Turbo`、`step-5-preview` 只有 low / high；**没有任何模型含 off/none**。
@@ -53,8 +55,8 @@ Loomy、MiniMax、Trae；小浣熊因 CPA 的 freetier 插件未接通而另记�
 - ⚠️ Magpie `providers-state.json` 对 Trae 的无 config 模型显示的是**通用兜底全档位**
   （含 none/minimal；例如 kimi-k2.6 的 provider-state 是七档，但原始目录写的是
   `support_thinking: false`）—— 以原始目录为准，不能照抄 provider-state。
-- ⚠️ 推理通道当前被上游 `4011 access_rejected` 拒（两个号，设备绑定不一致），档位效果
-  **无法实测**；本次按上游声明与已知 relay 映射落地，待重绑后复验。
+- 推理通道 2026-12-29 已通（omc-trae-oauth v0.1.4 升级；此前 `4011 access_rejected`）。
+  接受情况见下文「上游接收测试」；档位"效果"仍未逐模型复验。
 - 旧 caps 的 `reasoningEfforts: false` 里，`glm-5.2` / `glm-5.3-flash` / `Doubao-*` /
   `step-5-preview` 其实是「关不掉」，现在改成上游真实可选档位；`kimi-k2.6` 仍 false（原始目录
   确实没有思考）。
@@ -90,8 +92,8 @@ Loomy、MiniMax、Trae；小浣熊因 CPA 的 freetier 插件未接通而另记�
 
 - Loomy / MiniMax / Trae 按各自上游目录逐模型登记 `ModelCaps.reasoningEfforts` 数组
   （无思考 / 无档位的写 `false`）；其余渠道默认两档不变。WorkBuddy 原表不变。
-- 新增 `LEVEL_SPELLING`：`trae: { low: 'light', xhigh: 'extra_high' }`。显式档位先按它把宿主键
-  换上游词，`off` 仍由 `OFF_SPELLING` 换；默认两档路径不变。
+- **不设档位拼写例外**：显式档位直接发宿主键（`off` 仍由 `OFF_SPELLING` 换）；Trae 的原生词
+  只在表内归一为宿主键。早先的 `LEVEL_SPELLING` 已按实测撤掉。
 - 不登记 `default_level`：路由级 `reasoning` 继续禁用，`Default` 行（不发参数）由上游决定。
 - 小浣熊不挂档位，等 CPA 插件支持。
 
@@ -102,8 +104,8 @@ Loomy、MiniMax、Trae；小浣熊因 CPA 的 freetier 插件未接通而另记�
   照抄会造出假旋钮。
 - 给 Raccoon 直接暴露 `display_levels`：不行 —— 当前 CPA 链路只送 `reasoning_effort`，
   上游要顶层 `raccoon_thinking_level`，插件不翻译，档位不会生效。
-- 把 Trae 的 low / xhigh 原样发：不行 —— Trae 原生 options 是 light / extra_high，CPA 插件
-  不映射；用宿主键名发会被上游忽略或报错。
+- 把 Trae 的 light / extra_high 原样发：不行 —— CPA Trae / 上游实测 400 `valid levels: low, high,
+xhigh`（只有 `trae/glm-5.3` 那条路线宽松，不能依赖）。
 - 给 Loomy `GLM-5.3-Flash` 去掉「关」：不行 —— 网关通用 none 已实测可关，目录只是没列。
 
 ## 影响
@@ -111,10 +113,49 @@ Loomy、MiniMax、Trae；小浣熊因 CPA 的 freetier 插件未接通而另记�
 - 当前渠道：WorkBuddy（23 条）、Loomy（5 条，含重复 id）、MiniMax（3 条）、Trae（24 条）都有
   逐模型档位；小浣熊待插件。默认两档配置仍保留，新模型/无声明模型照旧走它。
 - 效果验证：WorkBuddy 中间档测不出稳定差别（见前文）；Loomy / MiniMax 这次只按上游目录声明，
-  未重做完整差分；Trae 4011 无法验证。**声明 ≠ 生效**仍成立，UI 展示的是上游声明的档位。
+  未重做完整差分；Trae 已测的模型宿主键各档 200，其余模型被 quota/429 挡住。**声明 ≠ 生效**
+  仍成立，UI 展示的是上游声明的档位。
 - 判据：`tests/model-caps.test.ts` 四渠道表 + 全表键合法；`tests/model-reasoning.test.ts`
-  Trae 拼写映射；`tests/route-registry.test.ts` Trae Doubao 行（数组、无窗口）。
+  Trae 宿主键直发与 Raccoon 隐藏；`tests/route-registry.test.ts` Trae Doubao 行（数组、无窗口）。
 - 文档同步：USAGE §4.1、MODEL-CAPS 附、src README / src AGENTS、根 AGENTS 待办。
+
+## 上游接收测试（2026-12-29，按 cpa-switch 实际声明的档位逐模型打真实请求）
+
+判据：经 CPA `/v1/chat/completions` 发微型请求（`1+1=?`）；200 = 上游接受该档位；
+只要出现 `level ... not supported` 就说明词表错。测试脚本是临时运行的，未入库；结果如下。
+
+- **WorkBuddy**：CPA 可用的 12 个模型 × 全部声明档位 **36/36 → 200**；控制组 `wb/fast-model` 发
+  `xhigh` / `off` → 400 `valid levels: low, medium, high, max`（证明校验存在）。另有 2 个 CPA
+  报站点不匹配的模型经 Magpie 网关测：`deepseek-v4.1-flash`（none/low/high/max）与
+  `kimi-k3.2-flash`（low/medium/high/xhigh/max）全 200。**仍未测的 9 个模型**：`wb/glm-5.3`、
+  `wb/glm-5.3-flash`、`wb/glm-5.4`、`wb/kimi-k3.1-pro`、`wb/minimax-m4`、`wb/minimax-m4-highspeed`、
+  `wb/minimax-m3.1-flash`、`wb/qwen4-max`、`wb/mimo-v2.6-pro` —— CPA 报
+  `model does not belong to the selected WorkBuddy site`（9 个号都是 CN 号），未测。
+- **Loomy**：`lm/deepseek-v4.1-flash-1214` 与同模型别名 `lm/DeepSeek-V4.1-Flash` 各 5 档全 200
+  （两次测试分别跑通）。`lm/GLM-5.3-Flash` 的 `none` / `low` 200，`high` / `xhigh` 起撞 429
+  「模型服务当前繁忙，请稍候」；`lm/Hy4-Flash`、`lm/qwen3.8-flash` 抽样 `low` 200，其余档位撞
+  429 / model_cooldown —— 都是上游繁忙，不是档位被拒。控制组把 `off` 发 `lm/GLM-5.3-Flash` →
+  400 `valid levels: low, high, xhigh`。其余档位待上游空闲时补测。
+- **MiniMax**：`MiniMax-M3.1-Flash` 5 档全 200；`MiniMax-M4`、`DeepSeek-Flash` 首请求即
+  402 `billing_error` / 503 `auth_unavailable`，**未测**（账号计费/权限，不是档位被拒）。
+- **Trae**：完整通过（该模型全部声明档位 200）的 11 个模型：DeepSeek-V4-Pro-Official、
+  `trae/deepseek-v4.1-flash`、Doubao-Seed-2.1-Turbo（2 档）、`trae/glm-5.3`、`trae/glm-5.3-flash`、
+  `glm-5.3-flashx`、`kimi-k3`、`trae/minimax-m3.1-flash`、`trae/minimax-m4`、`qwen3.8-max`、
+  `step-5-preview`（2 档）。部分通过：`trae/kimi-k3.2-flash` 的 high/xhigh 200、low 当时 429；
+  未测：`trae/glm-5.4`、`trae/kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed`、`trae/minimax-m4-highspeed`、
+  `trae/qwen4-max` —— 全被 Trae v5 `quota_exhausted` / 429 挡住。控制实测：
+  `glm-5.3-flashx` / `step-5-preview` 收 `low/high/xhigh`，拒 `light/extra_high` 400
+  `valid levels: low, high, xhigh`。
+- **Raccoon**：当前整渠道隐藏、未挂档位；上游目录已核对，但 CPA freetier 插件不翻译请求字段
+  （见上节）；账号 200109 限流，未测。
+
+**覆盖**：WorkBuddy 14/23 个模型（CPA 12 个全档 + 网关 2 个全档）；Loomy 2/5 个模型全档、另 3 个
+部分档位；MiniMax 1/3 个模型全档；Trae 11/17 个有档位的模型全档、另 1 个部分档位；Raccoon
+未挂档位（故未测）。
+
+**结论**：已测的声明档位没有一例被上游拒收（400 只出现在故意发错词的控制组）；现在没有发现
+「表里声明、上游却拒」的档位。未测清单来自环境（WorkBuddy CN 站点不匹配）、上游配额/繁忙
+（Loomy、Trae）与账号计费（MiniMax 两条），不是档位/词表错误。
 
 ## 参考
 

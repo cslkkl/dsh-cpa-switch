@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import { normalizeAccounts } from '../src/channels/normalize.ts'
+import { channelOf, quotaNoticeOf } from '../src/channels/registry.ts'
 import { TRAE } from '../src/channels/trae.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { planText } from '../src/client/plan-text.ts'
+
+describe('渠道提示', () => {
+  it('Loomy 标明「白天/高峰上游可能繁忙」为渠道说明，不是故障', () => {
+    expect(channelOf('loomy')?.quotaNotice).toBe('loomy')
+    expect(quotaNoticeOf('loomy')).toBe('loomy')
+    expect(zh.quotaNoticeLoomy).toContain('繁忙')
+    expect(en.quotaNoticeLoomy.toLowerCase()).toContain('busy')
+  })
+})
 
 describe('normalizeAccounts', () => {
   it('未知渠道返回空数组', () => {

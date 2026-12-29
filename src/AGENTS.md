@@ -55,16 +55,16 @@ src/ 特有约束：
   ① **写错形状不是「这个模型没档位」，是整个 provider 注册失败、所有模型一起消失**
   （宿主校验：空对象、除 `off` 外没有别的档位、除 `off` 外的档位值为空串，任一命中即 `invalid`）
   —— 所以这个值**只能由 `reasoningEffortsOf()` 按渠道 + 可选逐模型档位返回**，别在推清单时手工拼；
-  ② **形状有宿主兜底，*值*没有** —— 「关」与档位拼写只由我们给（Loomy / WorkBuddy 只认
-  `none`，MiniMax 反过来只认 `off`；Trae 的原生 `light` / `extra_high` 要由 `LEVEL_SPELLING`
-  换回），宿主**不校验值是不是上游认的词** ⇒ 写错没有任何
+  ② **形状有宿主兜底，*值*没有** —— 「关」的词只由我们给（Loomy / WorkBuddy 只认
+  `none`，MiniMax 反过来只认 `off`）；Trae 只收宿主键 `low` / `high` / `xhigh`（目录原生
+  `light` / `extra_high` 已在表里归一，实测直接发原生词会 400），宿主**不校验值是不是上游认的词** ⇒ 写错没有任何
   构建期或测试期信号，只到请求时才炸，而且炸的是**整轮对话**（实测 `11150`、
   `400 level "off" not supported`）。⚠️ **而且「有没有可关的档位」是逐模型的**：
   WorkBuddy 23 个模型里只有 2 个声明了 `none`，Loomy 4 个思考模型有 `none`，
   MiniMax / Trae 当前模型没有 `off` —— 所以「关」只能挂在声明它的模型上；但**没有「关」
   不等于没有档位**：2026-12-29 起 WorkBuddy / Loomy / MiniMax / Trae 按各自上游目录逐模型写
-  `ModelCaps.reasoningEfforts` 数组（`none` 归一为 `off`；Trae 的 `light` / `extra_high` 映射为
-  low / xhigh，发出去再换回原生词），默认两档仍用于其它 / 无声明模型。
+  `ModelCaps.reasoningEfforts` 数组（`none` 归一为 `off`；Trae 的 `light` / `extra_high` 归一为
+  low / xhigh，发送宿主键），默认两档仍用于其它 / 无声明模型。
   `raccoon` 的上游目录有档位，但 CPA freetier 插件不把 `reasoning_effort` 翻成
   `raccoon_thinking_level`，当前整渠道隐藏（`NO_EFFORT_CHANNELS`），不挂假旋钮。见
   [全渠道档位决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。

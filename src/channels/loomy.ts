@@ -27,6 +27,11 @@ export const LOOMY = {
     modelProbe: true,
   },
   aliasPrefix: 'loomy',
+  /**
+   * 白天 / 高峰上游可能繁忙（429），面板固定提示用户「不是账号或插件故障」。
+   * 只说明上游可能的行为，不写死此刻的状态。
+   */
+  quotaNotice: 'loomy',
   /** 原生弹窗：密码或短信验证码直连 CPA 的 Loomy 登录接口。 */
   loginKind: 'loomy',
   accountsPath: '/v0/management/loomy/overview',

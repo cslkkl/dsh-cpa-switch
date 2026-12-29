@@ -166,8 +166,9 @@ export interface ModelCaps {
    * - `false`：**摘掉**整行 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
    *   只认实测反证（两档都 0 思考的「真·假 high」；或既不能关、上游也没给可选档位）。
    * - 档位数组：**上游逐模型声明**的档位（宿主键名，见 {@link ReasoningLevel}）。
-   *   `off` 表示该模型可关，发出去按渠道换成 `none` / `off`；其余档位按渠道拼写
-   *   （默认同名；Trae 的 `low` / `xhigh` 要发 `light` / `extra_high`，见 {@link LEVEL_SPELLING}）。
+   *   `off` 表示该模型可关，发出去按渠道换成 `none` / `off`；其余档位键同名原样发
+   *   （Trae 目录的 `light` / `extra_high` 已归一为宿主键 `low` / `xhigh`；实测 CPA 的
+   *   Trae 插件只收 `low` / `high` / `xhigh`，不收 `light` / `extra_high`）。
    *   2026-12-29 起：WorkBuddy 23 条（凭据快照 `model_snapshot.models[].efforts`；只有两条
    *   deepseek 含 `off`）、Loomy（`/loomy/models` 的 `efforts` + 网关通用 `none`，4 个思考模型
    *   含 `off`）、MiniMax（上游目录 `effort_options` / `thinking_config`，当前 3 条均
@@ -361,21 +362,21 @@ const OFF_SPELLING: Readonly<Record<string, string>> = {
  */
 const NO_EFFORT_CHANNELS: ReadonlySet<string> = new Set(['raccoon'])
 
+/**
+ * 没有逐模型档位声明时**不回退到默认两档**的渠道。
+ *
+ * Trae：上游逐模型只收自己声明的档位（`low` / `high` / `xhigh` 的子集等），
+ * 而且**没有任何模型收 `off`** —— 默认两档里的「关」会让请求直接 400
+ * （2026-12-29 实测 `kimi-k3-max` + `reasoning_effort: off` →
+ * `valid levels: low, high, xhigh`）。omc 插件的新目录里有一大批未校准模型
+ * （`-max` / `-auto` / 子代理名……），它们在校准表里没有条目；给它们挂默认两档
+ * 等于给「关」挂一个必炸的值。这里直接不声明档位（界面无 Effort 行，由上游按自己的
+ * 默认档处理）；已校准的模型仍走显式档位数组（`reasoningEffortsOf` 的 `levels` 分支）。
+ */
+const NO_DEFAULT_EFFORTS_CHANNELS: ReadonlySet<string> = new Set(['trae'])
+
 /** 「开」发出去的值 —— 各上游实测都收 `high`（Loomy / WorkBuddy / MiniMax），暂无按渠道差异。 */
 const HIGH_SPELLING = REASONING_EFFORTS.high
-
-/**
- * 显式档位里「宿主键 → 上游实际收的词」的例外表（默认同名）。
- *
- * 目前只有 Trae：原始模型目录的 `reasoning_effort_config.options` 用
- * `light` / `high` / `extra_high`（以及可能的 `medium` / `max`）；CPA 的 Trae 插件把
- * `reasoning_effort` 原样送给上游（插件里没有 light / extra_high 的映射表），所以这里
- * 必须直接发 Trae 的词。对照 Magpie Trae relay 的 LEVELS 映射与 2026-12-29 原始目录。
- */
-const LEVEL_SPELLING: Readonly<Record<string, Readonly<Partial<Record<ReasoningLevel, string>>>>> =
-  {
-    trae: { low: 'light', xhigh: 'extra_high' },
-  }
 
 /**
  * 某渠道「关」发出去的值（查不到就是 `off`）。
@@ -425,14 +426,14 @@ export function offSpellingOf(channel: string): string {
  * ⚠️ **档位名与发出去的值是两回事**：
  * - 默认两档：键恒为 `off` / `high`；「关」的值（`'off'` / `'none'`）按渠道给。
  * - 显式档位（{@link ModelCaps.reasoningEfforts} 数组）：键是上游声明的档位名
- *   （宿主 `THINKING_LEVELS` 子集）；`off` 仍按渠道换词，其余按 {@link LEVEL_SPELLING} 映射
- *   （没有例外的渠道原名发）。
+ *   （宿主 `THINKING_LEVELS` 子集）；`off` 仍按渠道换词，其余键同名原样发
+ *   （Trae 目录的 `light` / `extra_high` 已归一为宿主键 `low` / `xhigh`）。
  *
  * @param enabled 面板上的总开关（「允许切换思考档位」）。
  * @param channel 渠道 id；决定「关」发哪个词（见 {@link OFF_SPELLING}）。
  * @param swapped 对调两个档位的值（见 {@link ModelCaps.reasoningEffortsSwapped}）——
  *   仅用于默认两档的「方向相反」模型；给了 `levels` 时以显式档位为准。
- * @param levels 上游逐模型声明的档位；省略 = 默认两档。`off` 按渠道换词，其余按渠道拼写。
+ * @param levels 上游逐模型声明的档位；省略 = 默认两档。`off` 按渠道换词，其余同名原样发。
  */
 export function reasoningEffortsOf(
   enabled: boolean,
@@ -448,12 +449,13 @@ export function reasoningEffortsOf(
   if (levels !== undefined) {
     const declared: Record<string, string> = {}
     for (const level of levels) {
-      declared[level] =
-        level === 'off' ? offSpellingOf(channel) : (LEVEL_SPELLING[key]?.[level] ?? level)
+      declared[level] = level === 'off' ? offSpellingOf(channel) : level
     }
     // 宿主硬约束：除 off 外至少一个档位。畸形声明宁可不发，也不让整个 provider 消失。
     return Object.keys(declared).some((level) => level !== 'off') ? declared : undefined
   }
+  // 没有逐模型声明、又不许回退默认两档的渠道（见 NO_DEFAULT_EFFORTS_CHANNELS）。
+  if (NO_DEFAULT_EFFORTS_CHANNELS.has(key)) return undefined
   const off = offSpellingOf(channel)
   /**
    * 对调后仍是**同样的两个键**（界面文案不变），只是把值换过来：
@@ -853,12 +855,15 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     // 源：`/api/ide/v1/batch_get_detail_param`（CPA 凭据以 SOLO 0.1.69 / IDE 3.4.30 各拉一次；
     // 112 个模型，当前 21 个在两者里都有）。每条的 `reasoning_effort_config.options` 是 Trae
     // 原生名 light / high / extra_high（可能还有 medium / max），支持者才有 `support_thinking: true`；
-    // 映射到宿主键 light→low、extra_high→xhigh，发出去再由 LEVEL_SPELLING 换回 Trae 的原生词。
+    // 映射到宿主键 light→low、extra_high→xhigh；**发出去直接发宿主键**（2026-12-29 实测：
+    // `glm-5.3-flashx` / `step-5-preview` 收 low/high/xhigh，`light` / `extra_high` 直接 400
+    // valid levels: low, high, xhigh —— CPA Trae 插件/上游收的是宿主词，不是目录里的原生词）。
     // `support_thinking: false` / 无 config 的模型（kimi-k2.6、mimo-v2.6-flash/pro、minimax-m3、
     // custom_model_gemini）整行摘掉。**没有模型含 off/none** —— Trae 配置里没有「关」；
     // 旧实测 off/high 都 200 只是因为它忽略不认识的词（当时把「关不掉」误当成「没有档位」）。
-    // ⚠️ 推理通道此刻被 Trae 4011 access_rejected 拒（两号未绑定），档位效果无法实测；
-    // 这里依据上游自己的目录声明，待重绑后复验。`default_level` 不登记：路由级默认仍是禁区。
+    // 推理通道在 2026-12-29 插件升级 omc-trae-oauth v0.1.4 后已通（此前 4011 access_rejected）；
+    // 但本机账号很快撞上 Trae v5 quota_exhausted/429，尚未把所有模型档位效果复验完。
+    // `default_level` 不登记：路由级默认仍是禁区。
     'deepseek-v4.1-flash': {
       contextWindow: 200_000,
       supportsImages: true,

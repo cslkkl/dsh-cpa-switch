@@ -52,6 +52,7 @@ const QUOTA_NOTICE_KEYS: Record<QuotaNoticeId, LocaleKey> = {
   'free-model-hub': 'quotaNoticeFreeModelHub',
   'freetier-plugin': 'quotaNoticeFreetierPlugin',
   raccoon: 'quotaNoticeRaccoon',
+  loomy: 'quotaNoticeLoomy',
 }
 
 /** 各渠道的签到时间与额度机制说明（直接写在面板上，用户不用翻文档）。 */

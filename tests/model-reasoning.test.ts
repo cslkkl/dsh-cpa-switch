@@ -32,8 +32,9 @@ import { CHANNEL_IDS } from '../src/channels/registry.ts'
  * ⚠️ **2026-12-29 起 WorkBuddy / Loomy / MiniMax / Trae 是有意例外**：各渠道自己的上游
  * 目录逐模型声明档位（WorkBuddy 凭据 `efforts` 23 条；Loomy `/loomy/models`；
  * MiniMax catalog `effort_options`；Trae `reasoning_effort_config`），插件经
- * `ModelCaps.reasoningEfforts` 数组暴露（`none` 归 `off`；Trae 的 `light` / `extra_high`
- * 在发出去时映射）。默认两档仍用于没有逐模型声明的渠道 —— 下面这组常量测的是那条默认路径。
+ * `ModelCaps.reasoningEfforts` 数组暴露（`none` 归 `off`；Trae 目录的 `light` / `extra_high`
+ * 归一为 `low` / `xhigh`，发送宿主键）。默认两档仍用于没有逐模型声明的渠道 —— 下面这组
+ * 常量测的是那条默认路径。
  */
 describe('REASONING_EFFORTS', () => {
   it('只有两档：关与开', () => {
@@ -109,7 +110,8 @@ describe('reasoningEffortsOf', () => {
  * 显式档位（2026-12-29，WorkBuddy / Loomy / MiniMax / Trae）：上游逐模型声明
  * `low/medium/high/xhigh/max` 的子集，插件照抄并把 `none` 归一成宿主键 `off`。
  * **没有 `off` 的模型不补「关」** —— 给不收 `none` 的模型挂「关」就是用户一点整轮 400
- * （v0.29.1 修过的那个 bug）。Trae 的原生档位词是 `light` / `extra_high`，发出去前映射。
+ * （v0.29.1 修过的那个 bug）。Trae 目录的原生词 `light` / `extra_high` 已归一为宿主键
+ * `low` / `xhigh`；CPA 实测只收宿主键（`light` / `extra_high` 400）。
  */
 describe('显式档位（逐模型声明）', () => {
   it('none 归一成 off，其余档位同名原样发', () => {
@@ -151,16 +153,23 @@ describe('显式档位（逐模型声明）', () => {
     })
   })
 
-  it('⚠️ Trae 的显式档位按原生拼写发：low→light、xhigh→extra_high', () => {
+  it('⚠️ Trae 的显式档位原样发宿主键（CPA 只收 low/high/xhigh，不收 light/extra_high）', () => {
     expect(reasoningEffortsOf(true, 'trae', false, ['low', 'high', 'xhigh'])).toEqual({
-      low: 'light',
+      low: 'low',
       high: 'high',
-      xhigh: 'extra_high',
+      xhigh: 'xhigh',
     })
     expect(reasoningEffortsOf(true, 'trae', false, ['low', 'high'])).toEqual({
-      low: 'light',
+      low: 'low',
       high: 'high',
     })
+  })
+
+  it('⚠️ Trae 没有逐模型声明时不回退默认两档（上游逐模型只收自己的档位、且拒 off）', () => {
+    // 默认两档会挂一个「关 → off」，而实测 kimi-k3-max + off 直接 400
+    // valid levels: low, high, xhigh。未校准模型宁可不给 Effort 行。
+    expect(reasoningEffortsOf(true, 'trae')).toBeUndefined()
+    expect(reasoningEffortsOf(true, 'trae', false, undefined)).toBeUndefined()
   })
 
   it('其它渠道的显式档位值保持同名（MiniMax 五档）', () => {
@@ -228,9 +237,15 @@ describe('关的拼写按渠道给', () => {
     }
   })
 
-  it('⚠️ 默认两档下的托管渠道都要能取到「关」的值，且不许是空串（小浣熊整渠道隐藏除外）', () => {
+  it('⚠️ 默认两档下的托管渠道都要能取到「关」的值，且不许是空串（小浣熊整渠道隐藏、Trae 不默认两档除外）', () => {
     for (const channel of CHANNEL_IDS) {
       if (channel === 'raccoon') {
+        expect(reasoningEffortsOf(true, channel)).toBeUndefined()
+        continue
+      }
+      if (channel === 'trae') {
+        // Trae 上游逐模型只收自己声明的档位且拒 off；未校准模型不声明档位、不回退默认两档
+        // （见 `NO_DEFAULT_EFFORTS_CHANNELS`），所以这里没有「默认两档的关」可取。
         expect(reasoningEffortsOf(true, channel)).toBeUndefined()
         continue
       }

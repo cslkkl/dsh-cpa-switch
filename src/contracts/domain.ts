@@ -285,7 +285,7 @@ export interface ActionOutcome {
 }
 
 /** 免费池额度/限流说明的稳定 id；宿主与浏览器共用，文案按界面语言取。 */
-export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin' | 'raccoon'
+export type QuotaNoticeId = 'free-model-hub' | 'freetier-plugin' | 'raccoon' | 'loomy'
 
 /** 不经过 CPA 标准 OAuth、由 DSH 原生弹窗承载的登录方式。 */
 export type NativeLoginKind = 'loomy'

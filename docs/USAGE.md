@@ -85,6 +85,7 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
 - **Loomy 永久积分构成**：初始 5000 + 新手任务 10000（一次性：分享搭子 +2000、生成首份 PPT +1500、安装技能 +1500、创建搭子 +1500、选择技能 +1000、设置定时任务 +1000、配置远程控制 +1000、发送第一条消息 +500）+ 邀请码奖励（**每个账号只能填一次**、每个邀请码最多被 1 个号使用 `invite_max: 1`；填完**双方各 +5000 永久积分**，能填自己的或池子里其它账号的码 —— 三个号互相填写可以成功，且双方各 +5000；当前三个号互填后永久每号 **25000**）。这是「永久积分」的完整来源，不再有别的过期字段。
 - **Loomy 扣减顺序**：每个号先扣每日额度（5000），每日额度用完才扣永久积分（上限 25000）——永久积分未动时每号当天最多可用 25000 + 5000 = 30000；有 N 个号就是 N × 30000/天（不含已消耗）。
 - **Loomy 跨账号护栏**（Loomy 插件设置 `prefer_daily` / `daily_only` / `daily_floor`，`POST /v0/management/loomy/settings`）：`prefer_daily`（面板「优先使用快到期积分」）开启后，只要还有别的号剩每日额度，每日额度用完的号就先暂停（本地 429，冷却到次日换日）、不动永久积分；先用完高权重档的每日额度再用低权重档，全部用完才开始用永久积分。`daily_only`（「只用每日额度」）在每日积分剩到 `daily_floor`（今日积分底线）时暂停、不扣永久积分，等次日恢复；开启时覆盖 `prefer_daily`。护栏状态读 `GET /v0/management/loomy/guard`，用量明细读 `GET /v0/management/loomy/usage`（`today_daily` / `today_permanent`）。
+- **Loomy 上游繁忙**：白天 / 高峰时段 Loomy 上游可能返回 429「模型服务当前繁忙，请稍候」（多个模型可能一起进入冷却）。这不是账号或插件故障，也不是档位被拒；稍后恢复后重试或换时段即可。Loomy 面板会固定显示这条说明。
 - **MiniMax 积分构成**：积分余额 / 已消耗 / 累计获得 / 积分批次 / 免费积分 / 付费积分 / 今日已签到次数；插件配置 `show-credit-details` 打开后额度视图展示这些明细，积分按批次到期（quota 描述带「最近到期 …」）。
 - **商汤小浣熊（非官方接入）**：`freetier` 的 `/status` 返回所有厂商的账号，面板只取 `vendor_id === 'raccoon'` 的小浣熊账号；`/quotas` 也只取 `vendor_id === 'raccoon'` 且 `ok: true` 的结果，`remain` 缺失/非数时保持「额度读不到」而不编 0。通常只报余额，不给总额与已用。**账号风险与每日积分领取见 README 的警告**：商汤可能把外部调用判为异常（临时限制 429 / 200109，或全账号对话被拒 403 / 200114，官方客户端同样受影响）；每个用户应使用自己的账号、不要共享凭据。`freetier` 对这些账号没有每日签到，面板也不提供「一键任务」（避免把一次性的桌面登录奖励伪装成签到，也避免一键任务把 freetier 里其它厂商的账号一起跑）；本面板不代领一次性登录奖励，每日积分仍需在官方端手动领取（免费版 300、Pro 500、企业 1000/人/天，以账号套餐与上游实际发放为准；当天 24:00 前领取、领取后有效期 7 天；面板有「去官方领取每日积分」快捷入口，只打开官方网页；freetier 的自动任务只尝试触发，实测不会自动入账）。
 
@@ -149,6 +150,9 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
   `low` / `high` / `xhigh`（`glm-5.2` 只有 `high` / `xhigh`，`Doubao-Seed-2.1-Pro` /
   `Doubao-Seed-2.1-Turbo` / `step-5-preview` 只有 `low` / `high`）；**没有「关」**；
   目录写 `support_thinking: false` 或没有配置的模型不显示 Effort 行。
+  未校准的模型（omc 新目录里的 `-max` / `-auto` / 子代理名等）也不显示 Effort 行 ——
+  Trae 上游逐模型只收自己声明的档位且拒 `off`：实测 `kimi-k3-max` + `reasoning_effort: off`
+  返回 400（`valid levels: low, high, xhigh`），`low` / `high` 正常 200。
 
 **小浣熊暂不开放档位**：上游 `model_catalog` 虽逐模型声明了 `params.raccoon_thinking`
 （`level_1..5`），但 CPA 的 freetier 插件不解析它，聊天也不把 `reasoning_effort` 翻成上游要的
@@ -167,7 +171,7 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
 `wb/fast-model` 的 `none` / `low` / `medium` / `high` / `max` 与 `balanced-model` /
 `deep-model` 的 `low` / `high` / `max` 都返回 200，但 `reasoning_tokens` 区间重叠
 （`high` 甚至可能少于 `low`）；Loomy / MiniMax 这次只按上游目录登记、未重做完整差分；
-Trae 换成 omc-trae-oauth v0.1.4 后推理已能走通（2026-12-29 实测 `kimi-k3` 返回 200），但档位效果（原生 `light` / `extra_high` 是否真生效）尚未逐档实测 —— **收下 ≠ 照做**。
+Trae 换 omc-trae-oauth v0.1.4 后推理已能走通（2026-12-29 实测 `kimi-k3` 返回 200）；档位接口实测只收 `low/high/xhigh`（`light/extra_high` 会 400），目录的原生词已在表里归一为宿主键；本机账号随后撞上 Trae v5 `quota_exhausted`/429，档位效果与剩余模型仍待补测 —— **收下 ≠ 照做**。
 选 `max` 不一定想得更多；详见
 [全渠道档位决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)。
 
@@ -177,9 +181,10 @@ deepseek、Loomy 的 4 个思考模型；MiniMax / Trae 当前没有「关」。
 Loomy 的 `spark-x2.6` 与绘图 / 视频模型、Trae 的 `kimi-k2.6` / `mimo-v2.6-*` / `minimax-m3` /
 `custom_model_gemini`、WorkBuddy 实测无思考的模型（如 `hunyuan-chat`）等，由上游按自己的默认档位处理。
 
-⚠️ **「关」与档位值的拼写由插件按渠道映射**：`off` 在 WorkBuddy / Loomy 发 `none`，
-MiniMax 发 `off`；Trae 的原生档位 `light` / `extra_high` 由插件在发 `low` / `xhigh` 时换上，
-其它档位的词同名发。如果上游某个时刻拒绝档位值（整轮对话报错），**把上面那个开关关掉**即可恢复。
+⚠️ **档位值的拼写**：`off` 在 WorkBuddy / Loomy 发 `none`，MiniMax 发 `off`；Trae 直接发界面键
+`low` / `high` / `xhigh`（目录里的原生 `light` / `extra_high` 已在表里归一；实测 CPA Trae
+只收前者，`light` / `extra_high` 会 400）。如果上游某个时刻拒绝档位值（整轮对话报错），
+**把上面那个开关关掉**即可恢复。
 
 > **菜单里为什么有一行 `Default`**：它是 DSH 在「路由没声明默认档位」时补的，
 > 语义就是**什么都不发、由上游自己决定**。档位这事各模型差别很大、上游还常改，

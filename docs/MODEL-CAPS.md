@@ -133,13 +133,13 @@ node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repea
 
 「关」发出去的词**每个上游都不一样**，写错的后果不是「档位不生效」，而是**整轮请求 400**：
 
-| 渠道       | 上游把档位声明在哪                                                                                                                                        | 「关」的词                                                                                               | 没有可关档位时                                                                                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WorkBuddy  | 凭据 `model_snapshot.models[].efforts` / `default_effort`（源头是上游 `/v3/config` 的 `reasoning.supportedEfforts`；插件会补 `none` / `max`）             | `none`，且**只有声明了 `none` 的模型**放行（23 个里只有 2 个）                                           | 其余按各自 `efforts` 列档位、**没有 `off`**（不再整行省略）                                                                                                                      |
-| 讯飞 Loomy | `GET /v0/management/loomy/models` 的 `efforts`（空 = 无思考声明；网关通用 `none` 已逐模型实测）                                                           | `none`（发 `off` 逐模型实测全 400；4 个思考模型均收 `none`，含目录未列 `none` 的 `GLM-5.3-Flash`）       | `spark-x2.6` / 绘图 / 视频模型等无 efforts → `false`；其余照 `efforts` 列档位（多含 `none` → `off`）                                                                             |
-| MiniMax    | `GET {llm}/models?region=…&buildEnv=prod` 的 `effort_options` 与 `thinking_config.mode`（本机通过 CPA 凭据实测 3 条）                                     | `off`（`none` 实测 400 —— **与 Loomy 相反**）；当前 3 条 `forced_on` 没有「关」                          | `forced_on` 的 3 条照 `effort_options` 去掉 `default` 列 low/medium/high/xhigh/max；`MiniMax-M3` 不在直播目录，不补                                                              |
-| Trae       | `POST …/api/ide/v1/batch_get_detail_param` 的 `reasoning_effort_config`（`options` = 原生 `light/high/extra_high`，另有 `support_thinking`）              | 无（当前目录没有 `off`/`none`；旧发 `off` 没报错只是被忽略/未生效）                                      | `support_thinking:false` / 无 config 的模型（`kimi-k2.6`、`mimo-v2.6-*`、`minimax-m3`、`custom_model_gemini`）→ `false`；其余照 options 列档位（原生词由 `LEVEL_SPELLING` 映射） |
-| 商汤小浣熊 | 上游 `GET …/model_catalog` 的 `params.raccoon_thinking`（`display_levels` = `level_1..5`，另有 `can_disable` / `default_level`）；freetier 插件**不解析** | 未接通：上游请求要顶层 `raccoon_thinking_level`，DSH 只发 `reasoning_effort`；当前整渠道不显示 Effort 行 | 上游档位数据已核对并存于决策记录；待 freetier 插件补映射后再落表                                                                                                                 |
+| 渠道       | 上游把档位声明在哪                                                                                                                                        | 「关」的词                                                                                               | 没有可关档位时                                                                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WorkBuddy  | 凭据 `model_snapshot.models[].efforts` / `default_effort`（源头是上游 `/v3/config` 的 `reasoning.supportedEfforts`；插件会补 `none` / `max`）             | `none`，且**只有声明了 `none` 的模型**放行（23 个里只有 2 个）                                           | 其余按各自 `efforts` 列档位、**没有 `off`**（不再整行省略）                                                                                                                                                             |
+| 讯飞 Loomy | `GET /v0/management/loomy/models` 的 `efforts`（空 = 无思考声明；网关通用 `none` 已逐模型实测）                                                           | `none`（发 `off` 逐模型实测全 400；4 个思考模型均收 `none`，含目录未列 `none` 的 `GLM-5.3-Flash`）       | `spark-x2.6` / 绘图 / 视频模型等无 efforts → `false`；其余照 `efforts` 列档位（多含 `none` → `off`）                                                                                                                    |
+| MiniMax    | `GET {llm}/models?region=…&buildEnv=prod` 的 `effort_options` 与 `thinking_config.mode`（本机通过 CPA 凭据实测 3 条）                                     | `off`（`none` 实测 400 —— **与 Loomy 相反**）；当前 3 条 `forced_on` 没有「关」                          | `forced_on` 的 3 条照 `effort_options` 去掉 `default` 列 low/medium/high/xhigh/max；`MiniMax-M3` 不在直播目录，不补                                                                                                     |
+| Trae       | `POST …/api/ide/v1/batch_get_detail_param` 的 `reasoning_effort_config`（`options` = 原生 `light/high/extra_high`，另有 `support_thinking`）              | 无（当前目录没有 `off`/`none`；旧发 `off` 没报错只是被忽略/未生效）                                      | `support_thinking:false` / 无 config 的模型（`kimi-k2.6`、`mimo-v2.6-*`、`minimax-m3`、`custom_model_gemini`）→ `false`；其余照 options 归一为 low/high/xhigh 列档位（CPA 实测只收宿主键；`light`/`extra_high` 会 400） |
+| 商汤小浣熊 | 上游 `GET …/model_catalog` 的 `params.raccoon_thinking`（`display_levels` = `level_1..5`，另有 `can_disable` / `default_level`）；freetier 插件**不解析** | 未接通：上游请求要顶层 `raccoon_thinking_level`，DSH 只发 `reasoning_effort`；当前整渠道不显示 Effort 行 | 上游档位数据已核对并存于决策记录；待 freetier 插件补映射后再落表                                                                                                                                                        |
 
 ⚠️ **只按渠道改词会留下一半坏模型**：WorkBuddy 23 个模型里只有 2 个声明 `none`（其余 21 个发
 `off`/`none` 会 400）；Loomy 网关通用 `none` 可关但只对思考模型；MiniMax 反向只认 `off`；Trae
@@ -148,17 +148,17 @@ node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repea
 
 ⚠️ **声明 ≠ 生效**：上游收下某个值不代表它照做。判「有没有生效」只能看**响应内容**（思考字数），
 仍走上面的三次重复口径。WorkBuddy 照目录列出的中间档 200 收下但 thought token 区间重叠；Loomy /
-MiniMax 本次按目录登记、未重做完整差分；Trae 推理通道被 `4011 access_rejected` 拒，档位效果
-尚无法实测（见[全渠道档位决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)）。
+MiniMax 本次按目录登记、未重做完整差分；Trae 推理 2026-12-29 已通（omc-trae-oauth v0.1.4）；已测模型宿主键各档 200，其余模型
+受 Trae v5 `quota_exhausted` / 429 阻挡、效果待补测（见[全渠道档位决策](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)）。
 
 ## 相关判据
 
-| 判据                             | 钉住什么                                                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `tests/model-caps.test.ts`       | 全表不变量：窗口正整数、档位声明互斥、显式档位只用宿主键；四渠道逐模型档位表（WorkBuddy 23 / Loomy 5 / MiniMax 3 / Trae 24） |
-| `tests/model-caps-audit.test.ts` | 体检判据本身：`noSource` 不算待办、`stale` 不自动删、补丁不覆盖表、看图单向                                                  |
-| `tests/model-reasoning.test.ts`  | 档位声明的**形状**（写错是整个 provider 注册失败）、`none`→`off`、Trae `light` / `extra_high` 拼写、Raccoon 整渠道隐藏       |
-| `tests/route-registry.test.ts`   | 推送侧落地：只带档位声明的条目一个窗口字段都不写、补丁第二轮生效、Trae 数组行拼写                                            |
+| 判据                             | 钉住什么                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `tests/model-caps.test.ts`       | 全表不变量：窗口正整数、档位声明互斥、显式档位只用宿主键；四渠道逐模型档位表（WorkBuddy 23 / Loomy 5 / MiniMax 3 / Trae 24）         |
+| `tests/model-caps-audit.test.ts` | 体检判据本身：`noSource` 不算待办、`stale` 不自动删、补丁不覆盖表、看图单向                                                          |
+| `tests/model-reasoning.test.ts`  | 档位声明的**形状**（写错是整个 provider 注册失败）、`none`→`off`、Trae 宿主键直发（`light` / `extra_high` 归一）、Raccoon 整渠道隐藏 |
+| `tests/route-registry.test.ts`   | 推送侧落地：只带档位声明的条目一个窗口字段都不写、补丁第二轮生效、Trae 数组行拼写                                                    |
 
 ## 参考
 

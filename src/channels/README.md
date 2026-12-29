@@ -90,6 +90,7 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     邀请码：每个号一个 6 位码（`invite_max: 1`），每号只能填一次；填完双方各 +5000 永久积分
     （`POST /loomy/invite`，面板可从池内其它账号的码选择；三个号互填可行）。
     机制细节与接口见 [USAGE §3.1](../../docs/USAGE.md)。
+    `quotaNotice: 'loomy'` 是固定提示：**白天 / 高峰上游可能因服务器繁忙而 429 暂不可用**（多个模型可能一起冷却），不是账号或插件故障；面板固定显示这条说明。
   - MiniMax（渠道 id `minimax-oauth`）：`accountsPath` 指向共享的 `auth-files` + `accountFilter`；
     `modelsFromCredentials: true` 时模型目录由 `ops/accounts.models` 过滤后逐凭据读取；
     `creditsPerAccount: true` + `parseAccountCredits` 从 quota 响应的积分描述里取剩余。

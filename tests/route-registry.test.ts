@@ -2107,8 +2107,8 @@ one）。
 
     const row = (pushed.at(-1)?.rows ?? []).find((item) => item.id === 'Doubao-Seed-2.1-Pro')
     expect(row).toBeDefined()
-    // 档位数组照声明输出；Trae 的 low/xhigh 已换成原生词 light/extra_high
-    expect(row?.reasoningEfforts).toEqual({ low: 'light', high: 'high' })
+    // 档位数组照声明输出（Trae 的 low/high 直接发宿主键）
+    expect(row?.reasoningEfforts).toEqual({ low: 'low', high: 'high' })
     // 窗口不写（宿主落自己的兜底）
     expect(row?.contextWindow).toBeUndefined()
     expect(Object.keys(row ?? {})).not.toContain('contextWindow')

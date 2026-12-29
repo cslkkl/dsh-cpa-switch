@@ -447,8 +447,8 @@
     - `reasoningEfforts: readonly ReasoningLevel[]` —— **上游逐模型声明的档位**
       （2026-12-29 起：WorkBuddy 23 条照凭据快照、Loomy 5 条照 `/loomy/models`、MiniMax 3 条
       照上游目录 `effort_options`、Trae 24 条照原始 `reasoning_effort_config`；`none` 归一为
-      `off`；Trae 原生 `light` / `extra_high` 映射成 low / xhigh，发出去经 `LEVEL_SPELLING`
-      换回。写错档位名会让整个 provider 注册失败；依据见
+      `off`；Trae 目录原生 `light` / `extra_high` 归一成 low / xhigh，发送宿主键（实测 CPA
+      只收 low/high/xhigh，拒 light/extra_high）。写错档位名会让整个 provider 注册失败；依据见
       [全渠道决策记录](../.agents/notes/2026-12-29-reasoning-efforts-all-channels.md)）
     - `NO_EFFORT_CHANNELS`（当前仅 `raccoon`）—— **整渠道暂不声明档位**（上游要顶层
       `raccoon_thinking_level`，CPA freetier 插件不翻译）→ `reasoningEffortsOf` 一律返回 undefined
