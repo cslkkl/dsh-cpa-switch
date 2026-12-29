@@ -9,13 +9,14 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { createHash } from 'node:crypto'
 import { renderConfig } from '../src/setup/config.ts'
 import type { Asset } from '../src/setup/download.ts'
 import type { InstallDeps } from '../src/setup/install.ts'
-import { prepare } from '../src/setup/prepare.ts'
+import { fillMissingChannelDlls, prepare } from '../src/setup/prepare.ts'
 
 const REPOS: readonly { match: string; tag: string; name: string }[] = [
   {
@@ -249,5 +250,78 @@ describe('prepare：旧合集包 404 时按渠道补装', () => {
     expect(result.key).toBe('workbuddy')
     expect(result.error).toContain('503')
     expect(existsSync(configPath())).toBe(false)
+  })
+})
+
+/**
+ * CPA 正在跑时的另一半自愈（2026-12-29 实机：用户更新插件后没完全重启 DSH，
+ * `autoInstall` 挂在「没在跑」上，内置兜底一次都跑不到）。
+ */
+describe('fillMissingChannelDlls：不停进程的渠道补缺', () => {
+  it('上游失败 → 复制内置件 + 补 enabled；磁盘已有的一个字节不动', async () => {
+    mkdirSync(dirname(configPath()), { recursive: true })
+    writeFileSync(
+      configPath(),
+      renderConfig({ port: 8317, secretKey: 'secret', pluginIds: ['loomy'] }),
+      'utf8',
+    )
+    mkdirSync(pluginsDir(), { recursive: true })
+    writeFileSync(join(pluginsDir(), 'loomy.dll'), 'old-loomy', 'utf8')
+    const bundle = join(home, 'bundle')
+    mkdirSync(bundle, { recursive: true })
+    const dllBytes = 'bundled-wb'
+    writeFileSync(join(bundle, 'cpa-workbuddy.dll'), dllBytes, 'utf8')
+    writeFileSync(
+      join(bundle, 'manifest.json'),
+      JSON.stringify({
+        'cpa-workbuddy': {
+          tag: 'v0.2.3',
+          sha256: createHash('sha256').update(dllBytes).digest('hex'),
+        },
+      }),
+      'utf8',
+    )
+
+    const result = await fillMissingChannelDlls({
+      install: {
+        findAsset: async () => {
+          throw new Error('simulated: GitHub blocked')
+        },
+        bundleDir: bundle,
+      },
+    })
+
+    expect(result.filled.map((item) => item.channel)).toContain('workbuddy')
+    expect(result.filled.find((item) => item.channel === 'workbuddy')).toMatchObject({
+      offline: true,
+      tag: 'v0.2.3',
+    })
+    expect(readFileSync(join(pluginsDir(), 'cpa-workbuddy.dll'), 'utf8')).toBe(dllBytes)
+    expect(readFileSync(join(pluginsDir(), 'loomy.dll'), 'utf8')).toBe('old-loomy')
+    expect(readFileSync(configPath(), 'utf8')).toContain('cpa-workbuddy:\n      enabled: true')
+  })
+
+  it('磁盘已有且配置已表态：零动作（每次 boot 都跑得起）', async () => {
+    mkdirSync(dirname(configPath()), { recursive: true })
+    writeFileSync(
+      configPath(),
+      renderConfig({ port: 8317, secretKey: 'secret', pluginIds: ['loomy'] }),
+      'utf8',
+    )
+    mkdirSync(pluginsDir(), { recursive: true })
+    writeFileSync(join(pluginsDir(), 'loomy.dll'), 'old-loomy', 'utf8')
+
+    const result = await fillMissingChannelDlls({
+      install: {
+        findAsset: async () => {
+          throw new Error('should not be called')
+        },
+        bundleDir: '',
+      },
+    })
+
+    // 其余渠道缺 dll 会尝试安装 —— 这里只钉 loomy 没被动过、没有重复写配置
+    expect(readFileSync(join(pluginsDir(), 'loomy.dll'), 'utf8')).toBe('old-loomy')
+    expect(result.filled.map((item) => item.channel)).not.toContain('loomy')
   })
 })

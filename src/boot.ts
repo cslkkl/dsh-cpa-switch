@@ -206,6 +206,19 @@ async function bootSequence(
     await setup.autoInstall()
     if (cancelled()) return
   }
+  /**
+   * **CPA 在跑时的另一半自愈（2026-12-29 实机）**：上面那条挂在「没在跑」上 ——
+   * 用户更新插件后没有完全退出 DSH（CPA 因插件热重载而存活）时，`autoInstall`
+   * 不会执行，包内置 DLL 的兜底一次都跑不到，页签照旧 404。这里做**不停进程**
+   * 的那一半：复制缺失 DLL + 补 `enabled`，下次 CPA 重启自动加载。
+   * 磁盘齐平时它只是几次本地读，零网络。
+   */
+  else if (portBusy && readConfig().manageLifecycle) {
+    const fill = await setup.fillMissingDlls()
+    if (fill.filled.length > 0 || fill.failed.length > 0) {
+      deps.logger?.info?.('cpa-panel: fill missing channel dlls (CPA running) %o', fill)
+    }
+  }
 
   let state = await runtime.ensure()
   if (cancelled()) return

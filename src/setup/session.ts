@@ -23,7 +23,7 @@ import { managedExePath } from './paths.ts'
 import type { SourceKey } from './paths.ts'
 import { installSource } from './install.ts'
 import type { InstallDeps, InstallOutcome, SetupStep } from './install.ts'
-import { inspectChannelPlugins, prepare } from './prepare.ts'
+import { fillMissingChannelDlls, inspectChannelPlugins, prepare } from './prepare.ts'
 import type { PrepareResult } from './prepare.ts'
 
 /** 一键准备的结果：成功给 `PrepareResult`，抛出物收敛成 `{ok:false, error}`。 */
@@ -78,6 +78,24 @@ export class SetupSession {
   inspect(): SetupStatus {
     const config = this.#deps.readConfig()
     return inspect({ port: config.port, secretKey: this.#deps.adminKey.value })
+  }
+
+  /**
+   * CPA 正在跑时的渠道补缺：只复制缺失 DLL + 补 `enabled`，不停进程、不覆盖已有件。
+   *
+   * 存在的意义：`boot` 的 `autoInstall` 挂在「CPA 没在跑」上 —— 用户更新插件后
+   * 没完全重启 DSH 时，内置兜底一次都跑不到（2026-12-29 实机）。这条路径让
+   * 「下次 CPA 重启」自动加载补齐的渠道。异常就地吞掉（与 {@link autoInstall} 同级）。
+   */
+  async fillMissingDlls(): Promise<Awaited<ReturnType<typeof fillMissingChannelDlls>>> {
+    try {
+      return await fillMissingChannelDlls({
+        ...(this.#deps.install === undefined ? {} : { install: this.#deps.install }),
+      })
+    } catch (error) {
+      this.#deps.logger?.warn?.('cpa-panel: fill missing channel dlls failed: %o', error)
+      return { filled: [], failed: [] }
+    }
   }
 
   /**

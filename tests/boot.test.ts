@@ -125,6 +125,10 @@ describe('runBoot', () => {
           calls.push('autoInstall')
           return false
         },
+        fillMissingDlls: async () => {
+          calls.push('fillMissingDlls')
+          return { filled: [], failed: [] }
+        },
       } as unknown as SetupSession,
       ensureRoutesFresh: async (trigger: string) => {
         calls.push(`push:${trigger}`)
@@ -149,6 +153,17 @@ describe('runBoot', () => {
     seed('plugins/cpa-workbuddy.dll')
     await runBoot(depsOf(false))
     expect(calls).toContain('autoInstall')
+  })
+
+  /**
+   * ⚠️ **另一半自愈（2026-12-29 实机）**：CPA 在跑时（更新插件后没完全重启 DSH），
+   * `autoInstall` 不跑 —— 没有这一半，包内置 DLL 的兜底一次都执行不到，页签照旧 404。
+   */
+  it('CPA 在跑时改走 fillMissingDlls（不停进程补内置件），且不跑 autoInstall', async () => {
+    await runBoot(depsOf(true))
+
+    expect(calls).toContain('fillMissingDlls')
+    expect(calls).not.toContain('autoInstall')
   })
 
   /**
@@ -190,6 +205,7 @@ describe('runBoot', () => {
      * 反过来会让「刚恢复完又被上游改回去」看起来像恢复失败。
      */
     expect(calls).toEqual([
+      'fillMissingDlls',
       'claim:workbuddy',
       'claim:trae',
       'claim:loomy',

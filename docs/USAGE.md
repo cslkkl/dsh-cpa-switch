@@ -239,6 +239,9 @@ Loomy 的 `spark-x2.6` 与绘图 / 视频模型、Trae 的 `kimi-k2.6` / `mimo-v
   的版本，可能比上游旧，上游可达时永远优先装上游最新。也可以手动离线处置：把验证过的
   `<插件id>.dll`（如 `cpa-workbuddy.dll`）直接放进 `~\.dsh\cpa-panel\runtime\cpa\plugins\`，
   再点「修复」或重启 DSH —— 插件复用磁盘上已有的 DLL、只补 `enabled`，不再联网下载。
+  更新插件后**没有完全退出 DSH** 时（CPA 进程还活着），启动自愈会走另一半：
+  不停进程地把缺失的内置 DLL 复制进 `plugins/` 并补 `enabled`，**下次 CPA 重启**
+  自动加载 —— 不需要手动拷文件。
   其它页签也 404 时多半是连到了另一个 CPA 实例（查端口 / `exePath`）。
 
 原因判定的实现与「认不出就不报原因」的口径见[架构说明](ARCHITECTURE.md)的防错清单（F46）。

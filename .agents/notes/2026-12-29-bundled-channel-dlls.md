@@ -34,6 +34,13 @@
   symlink 三种形态的相对深度不同，写死 `..` 会在某一种下静默找不到）。
 - 判据必须显式传 `bundleDir: ''` 隔离开发机的真实 `vendor/` —— 否则「上游全失败」
   的测试在本机静默回退成功、CI 红（本机绿 / CI 红的反向形态）。
+- **0.32.2 补的第二半**：内置兜底原先只挂在 `boot` 的 `!portBusy` 分支 —— 用户更新
+  插件后没完全退出 DSH（CPA 因插件热重载存活）时，`autoInstall` 不跑，0.32.0 装上、
+  `vendor/` 在包里，兜底却一次都没执行，页签照旧 404（实机）。现在 `portBusy` 分支
+  走 `fillMissingChannelDlls()`：只复制缺失 DLL + 补 `enabled`，不停进程、不覆盖
+  已有件；下次 CPA 重启自动加载。运行中写 config 的小竞态接受（CPA 保存配置会回写，
+  概率低，「修复」按钮仍是最终兜底）。判据 `tests/boot.test.ts`、
+  `tests/prepare-fallback.test.ts`。
 
 ## 替代方案与不选的原因
 

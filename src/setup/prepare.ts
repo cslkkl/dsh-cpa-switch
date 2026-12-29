@@ -64,8 +64,55 @@ export function inspectChannelPlugins(): ChannelEnvGaps {
   return { missing, unconfigured }
 }
 
-/** `prepare` 的入参。 */
-export interface PrepareInput {
+/**
+ * **CPA 正在跑时的渠道补缺**：只复制缺失的 DLL + 补 `enabled`，
+ * 不碰 exe、不覆盖已有 DLL、不停进程 —— 新文件不在任何进程的加载列表里，安全。
+ *
+ * 为什么需要它（2026-12-29 实机）：内置兜底原先只挂在 `boot` 的 `!portBusy` 分支上。
+ * 用户更新插件后若没有**完全退出** DSH（或 CPA 因 `manageLifecycle` 之外的路径活着），
+ * boot 看到端口被占就跳过补装 —— 0.32.0 装上了、`vendor/` 也在包里，兜底代码却一次
+ * 都没跑，页签照旧 404。这条路径让「下次 CPA 重启」自动加载补齐的渠道。
+ *
+ * ⚠️ 运行中写 `config.yaml` 有小竞态（CPA 保存配置会回写覆盖 `enabled`），接受：
+ * 概率低，且面板「修复」按钮仍是最终兜底。
+ */
+export async function fillMissingChannelDlls(
+  options: { install?: InstallDeps | undefined } = {},
+): Promise<{
+  readonly filled: readonly { channel: string; pluginId: string; tag: string; offline: boolean }[]
+  readonly failed: readonly { channel: string; pluginId: string; error: string }[]
+}> {
+  const dir = managedPluginsDir()
+  const disabled = disabledChannelIds()
+  const filled: { channel: string; pluginId: string; tag: string; offline: boolean }[] = []
+  const failed: { channel: string; pluginId: string; error: string }[] = []
+  for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+    if (source.unavailable === true || disabled.has(source.channel)) continue
+    if (existsSync(join(dir, `${source.pluginId}.dll`))) {
+      if (readPluginEnabled(source.pluginId) === undefined) patchPluginEnabled(source.pluginId)
+      continue
+    }
+    const outcome = await installChannelPlugin(source, { ...(options.install ?? {}) })
+    if (outcome.ok) {
+      patchPluginEnabled(source.pluginId)
+      filled.push({
+        channel: source.channel,
+        pluginId: source.pluginId,
+        tag: outcome.tag ?? '',
+        offline: outcome.offline === true,
+      })
+    } else {
+      failed.push({
+        channel: source.channel,
+        pluginId: source.pluginId,
+        error: outcome.error ?? 'unknown',
+      })
+    }
+  }
+  return { filled, failed }
+}
+
+/** `prepare` 的入参。 */ export interface PrepareInput {
   readonly port: number
   readonly secretKey: string
   /**
