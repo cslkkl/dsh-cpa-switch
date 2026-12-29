@@ -19,7 +19,7 @@
  * （`accounts.list`），但同批设上：只读与可写之间只差一次改动。
  */
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -266,6 +266,25 @@ describe('渠道接口回 404：稳定错误码给面板画「修复」', () => 
     const result = await ops.accounts.list('workbuddy')
     expect(result).toMatchObject({ ok: false, error: 'channel-plugin-missing' })
     expect((result as { reason?: string }).reason).toBe('http-404')
+  })
+
+  it('⚠️ DLL 在盘上却没被加载 → cpa-core-too-old（标注是本体旧，不是没装好）', async () => {
+    // 2026-12-30 实机形态：渠道 DLL 已就位、旧 CPA 不认 —— 界面必须把原因说准，
+    // 含糊的「没装好」会把用户引去重装本来就好着的东西。
+    const pluginsDir = join(home, '.dsh', 'cpa-panel', 'runtime', 'cpa', 'plugins')
+    mkdirSync(pluginsDir, { recursive: true })
+    writeFileSync(join(pluginsDir, 'cpa-workbuddy.dll'), 'x', 'utf8')
+    const notFound = Object.assign(new Error('404 page not found'), { status: 404 })
+    const ops = opsFor(
+      makeCpa(
+        { [CREDITS]: { accounts: [] }, '/v0/management/plugins': { plugins: [] } },
+        { [ACCOUNTS]: notFound },
+      ),
+    )
+
+    const result = await ops.accounts.list('workbuddy')
+    expect(result).toMatchObject({ ok: false, error: 'cpa-core-too-old' })
+    expect((result as { reason?: string }).reason).toBe('plugin-not-loaded')
   })
 
   it('其它错误（500 / 网络）不冒充插件没就绪，原样带出原因', async () => {

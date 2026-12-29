@@ -333,6 +333,9 @@ export const zh = {
   channelPluginMissing: '这个渠道的插件还没就绪（CPA 找不到该渠道的接口）',
   channelPluginMissingHint:
     '通常是渠道插件没装好、没启用，或版本太旧。点「修复」会重新准备环境并启动 CPA，修好后刷新页面即可。',
+  cpaCoreTooOld: '本机 CPA 本体版本过旧，加载不了这个渠道的插件（插件文件已就位）',
+  cpaCoreTooOldHint:
+    '不是渠道插件没装好 —— 是 CPA 本体太旧认不了它。点「修复」会自动重装 / 升级 CPA 本体并重启 CPA，修好后刷新页面即可。',
   channelPluginFix: '修复',
   /**
    * 汇总三格在**额度读不到**时的那两句话。
@@ -692,6 +695,10 @@ export const en: Record<LocaleKey, string> = {
   channelPluginMissing: 'This channel’s plugin isn’t ready yet (CPA has no endpoint for it)',
   channelPluginMissingHint:
     'Usually the channel plugin is missing, disabled, or too old. “Fix” re-prepares the environment and starts CPA; refresh the page when it finishes.',
+  cpaCoreTooOld:
+    'This machine’s CPA core is too old to load this channel’s plugin (the plugin file is in place)',
+  cpaCoreTooOldHint:
+    'The channel plugin is not what’s missing — the CPA core is too old to recognize it. “Fix” reinstalls/upgrades the CPA core and restarts it; refresh the page when it finishes.',
   channelPluginFix: 'Fix',
   creditsUnreadable: 'Credits unavailable',
   creditsUnreadableHint:

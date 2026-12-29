@@ -15,6 +15,7 @@ import { autoCheckinValueOf, type ModelGroup } from '../channels/spec.ts'
 import { applyLedger } from '../checkin-ledger.ts'
 import { needsReloginOf } from '../relogin.ts'
 import { cacheKeys, type CpaGateway } from '../gateway.ts'
+import { pluginsOnDiskButNotLoaded } from '../setup/index.ts'
 import { localDay, readAccountIntent, readCheckinLedger } from '../state.ts'
 import { messageOf, type OpsResult, requireRunning } from './result.ts'
 
@@ -315,6 +316,25 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
        * 而不是猜 CPA 返回的原文（gin 的 404 是纯文本，换成 JSON 错误体时原文就变了）。
        */
       if ((error as { status?: unknown }).status === 404) {
+        /**
+         * 进一步区分两种「未就绪」（2026-12-30 维护者要求标注清楚）：
+         * - DLL 在盘上却没被加载 → **本机 CPA 本体版本过旧**，给独立错误码，
+         *   界面直接说这个（含糊的「没装好」会把人引去重装本来就好着的东西）；
+         * - 盘上没有 / 清单读不到 → 退回笼统码，不编结论。
+         */
+        try {
+          const data = (await deps.gateway.fetch('/v0/management/plugins')) as {
+            plugins?: { id?: unknown }[]
+          }
+          const loaded = new Set(
+            (data.plugins ?? []).map((item) => String(item.id ?? '')).filter((id) => id !== ''),
+          )
+          if (pluginsOnDiskButNotLoaded(loaded).includes(plugin)) {
+            return { ok: false, error: 'cpa-core-too-old', reason: 'plugin-not-loaded' }
+          }
+        } catch {
+          /* 清单读不到就退回笼统码 */
+        }
         return { ok: false, error: 'channel-plugin-missing', reason: 'http-404' }
       }
       return { ok: false, error: messageOf(error) }

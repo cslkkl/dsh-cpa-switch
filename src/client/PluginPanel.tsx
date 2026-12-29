@@ -950,10 +950,19 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
           {accountsResource.error === 'cpa-unavailable' ? (
             t('cannotConnect')
           ) : accountsResource.error === 'channel-plugin-missing' ||
+            accountsResource.error === 'cpa-core-too-old' ||
             /^HTTP 404$/u.test(accountsResource.error) ? (
             <>
-              <span>{t('channelPluginMissing')}</span>
-              <span>{t('channelPluginMissingHint')}</span>
+              <span>
+                {accountsResource.error === 'cpa-core-too-old'
+                  ? t('cpaCoreTooOld')
+                  : t('channelPluginMissing')}
+              </span>
+              <span>
+                {accountsResource.error === 'cpa-core-too-old'
+                  ? t('cpaCoreTooOldHint')
+                  : t('channelPluginMissingHint')}
+              </span>
               {props.onChannelPluginMissing !== undefined && (
                 <Button
                   variant="outline"
