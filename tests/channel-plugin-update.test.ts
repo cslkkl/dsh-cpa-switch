@@ -673,6 +673,48 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     expect(order).toEqual(['stop', 'setup.run', 'ensure'])
   })
 
+  it('⚠️ dll 就位但 CPA 清单没有 → 自动升级本体后加载成功，算修好', async () => {
+    // 2026-12-29 实机形态：loomy / freetier 正常，只有较新的 cpa-workbuddy /
+    // cpa-minimax-oauth 不被旧本体加载 —— 修复要自己把本体升上去，不能只报错。
+    const order: string[] = []
+    let coreUpgraded = false
+    const loadedIds = ['cpa-workbuddy', 'trae', 'loomy', 'cpa-minimax-oauth', 'freetier']
+    const ops = makeOps({
+      // 旧本体只认旧合集包时代的插件；升级后全部加载。
+      gateway: fakeGateway(() => ({
+        plugins: PLUGINS_PAYLOAD.plugins.filter(
+          (plugin) => coreUpgraded || !['cpa-workbuddy', 'cpa-minimax-oauth'].includes(plugin.id),
+        ),
+      })),
+      runtime: {
+        status: async () => ({ running: true, owned: true, foreign: false }),
+        stop: async () => {
+          order.push('stop')
+          return { stopped: true }
+        },
+        ensure: async () => {
+          order.push('ensure')
+          return { running: true, owned: true }
+        },
+      } as unknown as CpaRuntime,
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+        update: async (key: string) => {
+          order.push(`update:${key}`)
+          coreUpgraded = true
+          return { ok: true, tag: 'v8.1.40' }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(true)
+    expect(order).toContain('update:cpa')
+    expect(loadedIds.length).toBeGreaterThan(0)
+  })
+
   it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
     const order: string[] = []
     const ops = makeOps({

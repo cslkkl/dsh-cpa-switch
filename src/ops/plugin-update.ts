@@ -677,18 +677,47 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
      * 下载本来就失败的渠道（`failed` 里）不重复报 —— 那条原因更准。
      */
     const failedChannels = new Set(failed.map((item) => item.channel))
-    let notLoaded: readonly ChannelPluginUpdateEntry[] = []
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    const notLoadedOf = async (): Promise<readonly ChannelPluginUpdateEntry[]> => {
       const after = await evaluateChannels()
-      if (after.ok !== true) break
-      notLoaded = after.entries.filter(
+      if (after.ok !== true) return []
+      return after.entries.filter(
         (entry) =>
           entry.unavailable !== true &&
           entry.installed === null &&
           !failedChannels.has(entry.channel),
       )
-      if (notLoaded.length === 0) break
+    }
+    let notLoaded = await notLoadedOf()
+    if (notLoaded.length > 0) {
       await new Promise((resolve) => setTimeout(resolve, deps.verifyDelayMs ?? 2000))
+      notLoaded = await notLoadedOf()
+    }
+    /**
+     * **dll 就位却不加载 → 头号嫌疑是 CPA 本体太旧**（2026-12-29 实机：对方机器
+     * loomy / freetier 正常，只有较新的 cpa-workbuddy / cpa-minimax-oauth 不被加载）。
+     * 趁 CPA 还停着强制升级本体（`installSource` 自带备份与失败还原），再验一次。
+     */
+    let coreUpgradeError: string | undefined
+    if (notLoaded.length > 0) {
+      /** `update` 同步抛出（假对象缺方法 / 参数校验）也要接住，不许炸穿整次修复。 */
+      let upgraded: { ok?: boolean; error?: string }
+      try {
+        upgraded = await deps.setup.update('cpa')
+      } catch (error) {
+        upgraded = { ok: false, error: messageOf(error) }
+      }
+      if (upgraded.ok === true) {
+        const restarted = await deps.runtime.ensure()
+        if (restarted.running) {
+          notLoaded = await notLoadedOf()
+          if (notLoaded.length > 0) {
+            await new Promise((resolve) => setTimeout(resolve, deps.verifyDelayMs ?? 2000))
+            notLoaded = await notLoadedOf()
+          }
+        }
+      } else {
+        coreUpgradeError = 'error' in upgraded ? String(upgraded.error) : 'unknown'
+      }
     }
     if (notLoaded.length > 0) {
       return {
@@ -696,7 +725,10 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
         reason: 'plugin-not-loaded',
         error:
           `渠道插件已就位并启用，但 CPA 没有加载：${notLoaded.map((entry) => entry.label).join('、')} —— ` +
-          '多半是 CPA 本体版本过旧（渠道 DLL 需要较新的 CPA 运行时）。先升级 CPA 本体再点修复。',
+          '多半是 CPA 本体版本过旧（较新的渠道 DLL 需要新本体）。' +
+          (coreUpgradeError === undefined
+            ? '已尝试升级本体仍未生效，请把 DSH 启动日志发回维护者。'
+            : `CPA 本体升级失败：${coreUpgradeError}`),
       }
     }
     return { ok: true, started: true, updated, failed }
