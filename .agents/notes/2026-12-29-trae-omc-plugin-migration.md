@@ -99,6 +99,9 @@
   需要刷新时若绑定续期被拒会退到 cloudide exchange；若失败，在该号上重新登录一次
   （`trae-cn` 入口）即可拿到全新的 15/64 凭据。
 - **思考档位**：Trae 档位表已按旧目录校准（见[全渠道档位决策](2026-12-29-reasoning-efforts-all-channels.md)）；
-  换 omc 后推理通了，但档位效果尚未逐档实测；新目录里未校准的模型走默认两档，留意是否被上游拒。
+  换 omc 后推理通了，但档位效果尚未逐档实测。omc 新目录里大批未校准模型（`-max` / `-auto` /
+  子代理名）**不再回退默认两档**（`NO_DEFAULT_EFFORTS_CHANNELS`）—— 实测 `kimi-k3-max` +
+  `reasoning_effort: off` 返回 400（`valid levels: low, high, xhigh`），`low` / `high` 200；
+  默认两档的「关」会挂一个必炸的值，所以未校准模型不给 Effort 行；已校准模型照旧。
 - **`trae-relogin` 信号**：omc 没有 credits `results[]`，只认 auth-files 的 `note`；
   若 omc 刷新失败时 CPA 不写 `note`，面板不会显示「需重新登录」——待实测。

@@ -24,11 +24,16 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import type { CpaRequestInit } from '../src/cpa.ts'
-import { CHANNEL_WIDE, isRecordedToday } from '../src/checkin-ledger.ts'
+import { CHANNEL_WIDE, isRecordedToday, recordToday } from '../src/checkin-ledger.ts'
 import type { CpaGateway } from '../src/gateway.ts'
 import type { Operations, OpsResult } from '../src/ops/index.ts'
 import { opsFor } from './ops-deps.ts'
-import { localDay, readAccountIntent, readCheckinLedger } from '../src/state.ts'
+import {
+  localDay,
+  readAccountIntent,
+  readCheckinLedger,
+  updateCheckinLedger,
+} from '../src/state.ts'
 
 /** 一次 `gateway.fetch` 的记录。 */
 interface FetchCall {
@@ -637,6 +642,35 @@ describe('签到记账本', () => {
 
     expect(recorded('loomy', '0')).toBe(true)
     expect(recorded('workbuddy', '0')).toBe(false)
+  })
+
+  it('不支持签到的渠道（Trae 迁 omc 后）不叠旧账本：不显示「今日已签到」', async () => {
+    // 旧 Trae 插件时代留下的今日记录仍在账本里 —— 能力位说没有签到，就不许叠出来
+    updateCheckinLedger((ledger) => recordToday(ledger, 'trae', 'idx-trae', localDay()))
+    const cpa = makeCpa()
+    cpa.reply('/v0/management/auth-files', {
+      files: [
+        {
+          name: 'trae-1.json',
+          provider: 'trae',
+          type: 'trae',
+          auth_index: 'idx-trae',
+          label: 'Trae甲',
+        },
+      ],
+    })
+    cpa.reply('/v0/management/plugins/omc-trae-oauth/quota?auth_index=idx-trae', {
+      summary: [{ key: 'credits', value: 100 }],
+    })
+
+    const result = await opsFor(cpa.gateway).accounts.list('trae')
+    expect(result.ok).toBe(true)
+    const accounts =
+      (result as { data?: { accounts?: { checkin?: unknown; credits?: { remain?: number } }[] } })
+        .data?.accounts ?? []
+    expect(accounts).toHaveLength(1)
+    expect(accounts[0]?.checkin).toBeUndefined()
+    expect(accounts[0]?.credits?.remain).toBe(100)
   })
 })
 

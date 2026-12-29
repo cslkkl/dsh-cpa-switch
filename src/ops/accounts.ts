@@ -240,16 +240,27 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
           patch === undefined || merged === null || merged === undefined
             ? merged
             : { ...merged, ...patch }
+        /**
+         * 签到账本只叠给**支持签到**的渠道。
+         *
+         * 能力位为 false 的渠道（Trae 迁 omc 后、MiniMax、小浣熊）根本没有签到：
+         * 旧账本若还留着今天的记录（如 Trae 旧插件时代），叠上去会让卡片重新出现
+         * 「今日已签到」—— 而界面上已经没有签到入口，那是一条无法解释的假状态。
+         */
+        const checkin =
+          channel.capabilities.checkin === true
+            ? (applyLedger(
+                account.checkin,
+                ledger,
+                plugin,
+                account.authIndex ?? '',
+                day,
+              ) as typeof account.checkin)
+            : undefined
         return {
           ...account,
           credits,
-          checkin: applyLedger(
-            account.checkin,
-            ledger,
-            plugin,
-            account.authIndex ?? '',
-            day,
-          ) as typeof account.checkin,
+          checkin,
         }
       })
       const baseRecord = base as
