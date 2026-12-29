@@ -1882,7 +1882,7 @@ describe('思考档位声明', () => {
     return { ...depsFor(cpa), reasoningEffortsEnabled: enabled }
   }
 
-  it('开关打开时每个模型都带上 off/high 两档', async () => {
+  it('开关打开时每个模型都带上两档（「关」的值按该行的渠道给）', async () => {
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     const { entry, pushed } = fakeEntry(BASELINE)
 
@@ -1894,29 +1894,32 @@ describe('思考档位声明', () => {
     const rows = pushed.at(-1)?.rows ?? []
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
-      expect(row.reasoningEfforts).toEqual({ off: 'off', high: 'high' })
+      expect(row.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
     }
   })
 
   /**
    * ⚠️ **这条是「按渠道换拼写」的护栏，而且必须是路由级的。**
    *
-   * 为什么上面那条不够：它用的是 workbuddy-only 目录，而 `offSpellingOf` 对认不出的
-   * 渠道退回 `off` —— 于是「workbuddy 的期望值」与「压根不传渠道」**完全相同**。
-   * 实测过：把 `buildCpaRouteProfile` 里的 `row.channel` 参数整个删掉（功能完全没接上），
-   * 上面那条照样绿，整个文件的 64 条用例全绿。
+   * 为什么还要这一条：上面那条用的是 workbuddy-only 目录，只证明「workbuddy 的行拿到了
+   * 自己的词」。把 uildCpaRouteProfile 里的 
+ow.channel 参数整个删掉（功能完全没接上），
+   * 那份清单照样只有一种值而看不出来 —— 所以这里要**同一份清单里两种拼写并存**：
+   * workbuddy 行拿 
+one（2026-12-29 实测它拒 off）、minimax-oauth 行拿 off（它拒 
+one）。
    *
-   * 所以这里要的是**同一份清单里两种拼写并存** —— 只断言单一渠道的用例，断不出
-   * 接线断没断；而这条一旦红了，指向的就是「值没按行的渠道给」。
+   * 只断言单一渠道的用例断不出接线断没断；而这条一旦红了，指向的就是「值没按行的渠道给」。
    */
-  it('⚠️ 同一份清单里「关」按保留渠道给：都是 off', async () => {
+
+  it('⚠️ 同一份清单里两种「关」拼写并存：workbuddy 行是 none、minimax-oauth 行是 off', async () => {
     const cpa = fakeCpa({
       files: [
         { name: 'w1', provider: 'workbuddy' },
         { name: 'z1', provider: 'minimax-oauth' },
       ],
       // ⚠️ minimax-oauth 这边用 `glm-5.2` 而不是 `glm-5.3`：后者 2026-10-12 实测「两档都 0 思考」，
-      // 已按逐模型省略摘掉档位 —— 拿它当「minimax-oauth 的关词是 none」的标本会撞上省略分支
+      // 已按逐模型省略摘掉档位 —— 拿它当「minimax-oauth 的关词」的标本会撞上省略分支
       // （判据会红，但红的不是拼写接线，而是标本选错了）。
       models: { w1: ['deepseek-v4.1-flash'], z1: ['glm-5.2'] },
       catalog: ['deepseek-v4.1-flash', 'glm-5.2'],
@@ -1933,7 +1936,7 @@ describe('思考档位声明', () => {
     )
     // 两条都在，才谈得上「逐行」——少一条就退化成「整份共用同一个值」。
     expect([...effortsOf.keys()].sort()).toEqual(['deepseek-v4.1-flash', 'glm-5.2'])
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'off', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
     expect(effortsOf.get('glm-5.2')).toEqual({ off: 'off', high: 'high' })
   })
 
@@ -1969,7 +1972,7 @@ describe('思考档位声明', () => {
       (record?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
     )
     expect(effortsOf.get('hunyuan-chat')).toBeUndefined()
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'off', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
   })
 
   it('⚠️ 开关关闭时一个都不带（回到「没有 Effort 行」的原状）', async () => {
@@ -2017,7 +2020,7 @@ describe('思考档位声明', () => {
       (pushed.at(-1)?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
     )
     expect(effortsOf.get('hunyuan-chat')).toBeUndefined()
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'off', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
   })
 
   /**
@@ -2421,7 +2424,7 @@ describe('思考档位声明', () => {
     // 用户在面板上打开开关 —— 下一次重推就该带上
     enabled = true
     await refresh('config-reload')
-    expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'off', high: 'high' })
+    expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
 
     // 关回去同样要立刻生效（这是这个功能的逃生通道）
     enabled = false
@@ -2432,7 +2435,7 @@ describe('思考档位声明', () => {
     enabled = true
     emit('app-boot/config-reload')
     await until(() => {
-      expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'off', high: 'high' })
+      expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
     })
   })
 })

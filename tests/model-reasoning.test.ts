@@ -122,7 +122,7 @@ describe('关的拼写按渠道给', () => {
   })
 
   it('其余渠道保持 off（实测它们接受 off 且与 none 等效）', () => {
-    for (const channel of ['workbuddy', 'qoder', '']) {
+    for (const channel of ['qoder', 'minimax-oauth', 'raccoon', '']) {
       expect(reasoningEffortsOf(true, channel)).toEqual({ off: 'off', high: 'high' })
     }
   })

@@ -293,27 +293,36 @@ const HIGH_KEY = 'high' as const
  * 理由与替代方案见[决策记录](../.agents/notes/2026-10-06-reasoning-off-spelling-per-channel.md)。
  */
 /**
- * 新渠道：free-model-hub 的 Zen 模型目录里写的「关」词是 none（不是 off）；
- * 只给那些目录里同时有 none 与 high 的模型声明档位（见 caps-overrides 同步逻辑）。
- */
-/**
- * 2026-12-29 实测（Loomy 网关，逐模型各一次最小请求）：
- * `deepseek-v4.1-flash-1214` / `Hy4-Flash` / `qwen3.8-flash` / `GLM-5.3-Flash` 发 `off`
- * 一律 400 `level "off" not supported, valid levels: none, low, medium, high, xhigh`，
- * 发 `none` 一律 200（含目录声明里没有 `none` 的 `GLM-5.3-Flash` —— 声明只列可思考深度，
- * `none` 是网关通用的「不思考」词）。`spark-x2.6` 两种都收下（它声明为空）。
- * 即：Loomy 上选「关」发 `off` 会**炸整轮对话**，必须发 `none`。
+ * ## 为什么必须有这张表（2026-12-29 逐上游核对）
  *
- * ⚠️ 已退役的 zcode / free-model-hub 保留在表里只为历史可查；新渠道接入时**先实测再填**，
- * 落空退回 `off` 在只认 `none` 的网关上就是上面那个 400。
+ * 「关」发出去的词**每个上游都不一样**，写错的后果不是「档位不生效」，而是**整轮请求 400**：
+ *
+ * - **Loomy**：网关词表是 `none, low, medium, high, xhigh`，发 `off` →
+ *   `400 level "off" not supported`（逐模型实测：4 个思考模型全拒 `off`、全收 `none`；
+ *   含目录未声明 `none` 的 `GLM-5.3-Flash` —— `none` 是网关通用的「不思考」词，
+ *   声明列表只列可思考深度）。
+ * - **WorkBuddy**：部署版插件同样拒 `off`（实测 `400 level "off" not supported,
+ *   valid levels: low, medium, high, max`）。能关思考的词是 `none`，且**只有目录声明了
+ *   `none` 的模型**放行（23 个里只有 `deepseek-v4.1-flash` 与 `deepseek-v4-pro`）；
+ *   其余模型既不收 `off` 也不收 `none` ⇒ 必须**整行省略**（见 `CALIBRATED.workbuddy`）。
+ * - **MiniMax**：反过来 —— `MiniMax-M3.1-Flash` 收 `off` 而**拒 `none`**，所以这里
+ *   **不能**跟着改成 `none`；它的目录用 `thinking_config.mode` 表示能否关思考
+ *   （`forced_on` = 关不掉 ⇒ 逐模型省略）。
+ * - **zcode / free-model-hub（已退役）**：目录写的「关」词是 `none`，保留只为历史可查。
+ *
+ * ⚠️ 这张表只回答「发哪个词」。**「哪些模型根本没有可关的档位」是逐模型的事**，
+ * 由 `CALIBRATED` 里的 `reasoningEfforts: false` 承担 —— 只按渠道改词会留下一半坏模型。
+ * 新渠道接入时**先核对上游词表再填**，并逐模型标「有没有可关的档位」；
+ * 落空退回 `off`，在只认 `none` 的上游就是上面那个 400。
  */
 const OFF_SPELLING: Readonly<Record<string, string>> = {
   zcode: 'none',
   'free-model-hub': 'none',
   loomy: 'none',
+  workbuddy: 'none',
 }
 
-/** 「开」发出去的值 —— 四个渠道实测都认 `high`，暂无按渠道差异。 */
+/** 「开」发出去的值 —— 各上游实测都收 `high`（Loomy / WorkBuddy / MiniMax），暂无按渠道差异。 */
 const HIGH_SPELLING = REASONING_EFFORTS.high
 
 /**
@@ -412,13 +421,13 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'deepseek-v4-pro': { contextWindow: 1_000_000, supportsImages: true },
     'deepseek-v4-flash': { contextWindow: 1_000_000, supportsImages: true },
     'deepseek-v3-2-volc': { contextWindow: 1_000_000 },
-    'glm-5.2': { contextWindow: 1_000_000, supportsImages: true },
+    'glm-5.2': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     // 2026-10-30 实测：真图读出 2831、空白图答 NONE —— 真视觉，官方「仅文本」的反证
     //（CPA 直连 /v1/chat/completions 差分对照）。改判据见 tests/model-caps.test.ts。
-    'glm-5.3': { contextWindow: 1_000_000, supportsImages: true },
-    'glm-5.3-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'glm-5.3': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'glm-5.3-flash': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     // 2026-12-28 快照（`.workbuddy-catalog.json`）：contextWindow 1000000 / supportsImages true
-    'glm-5.4': { contextWindow: 1_000_000, supportsImages: true },
+    'glm-5.4': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     'glm-5.1': { contextWindow: 200_000, supportsImages: true },
     'glm-5.0': { contextWindow: 1_000_000, supportsImages: true },
     'glm-5v-turbo': { contextWindow: 200_000, supportsImages: true },
@@ -429,13 +438,17 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'kimi-k2.7': { contextWindow: 256_000, supportsImages: true },
     'kimi-k2.5': { contextWindow: 262_144, supportsImages: true },
     'kimi-k2-thinking': { contextWindow: 256_000, supportsImages: true },
-    'kimi-k2.8-preview': { contextWindow: 1_000_000, supportsImages: true },
+    'kimi-k2.8-preview': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: false,
+    },
     // ⚠️ `kimi-k3-1` 与 `kimi-k3.1-pro` 是**两条不同的模型**（渠道目录里 name 分别是
     // `Kimi-K3` 与 `Kimi-K3.1-Pro`），不能互相顶替 —— 曾只登记前者，后者落宿主兜底
     // 262144，界面上看起来「K3.1-Pro 只有 262K」，其实是**没校准条目**。
     // 出处：WorkBuddy 渠道目录（`.workbuddy-catalog.json` 的 `workbuddy:cli` 快照，
     // `contextWindow: 1000000` / `supportsImages: true`）。
-    'kimi-k3-1': { contextWindow: 1_000_000, supportsImages: true },
+    'kimi-k3-1': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     /**
      * ⚠️ **档位摘掉（2026-11-05）**：这是「关不掉」那一类，不是「测不准」。
      *
@@ -453,20 +466,28 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
      */
     'kimi-k3.1-pro': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     // 2026-12-28 快照：contextWindow 1000000 / supportsImages true
-    'kimi-k3.2-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'kimi-k3.2-flash': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     'minimax-m3': { contextWindow: 512_000, supportsImages: true },
     // 同一份 WorkBuddy 渠道目录（`contextWindow: 1000000` / `supportsImages: true`）——
     // 与 `kimi-k3.1-pro` 是**同一类漏登记**：目录里有、表里没有 ⇒ 界面显示兜底 262144。
-    'minimax-m3.1-flash': { contextWindow: 1_000_000, supportsImages: true },
+    'minimax-m3.1-flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: false,
+    },
     // 2026-12-28 快照：MiniMax-M4 / M4-Highspeed 均 contextWindow 1000000 / supportsImages true
-    'minimax-m4': { contextWindow: 1_000_000, supportsImages: true },
-    'minimax-m4-highspeed': { contextWindow: 1_000_000, supportsImages: true },
+    'minimax-m4': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'minimax-m4-highspeed': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: false,
+    },
     // 同上（`Xiaomi MiMo-V2.6-Pro`，目录给 1M/128K/带图）。
     // ⚠️ 这条是 2026-11-05 由 `scripts/audit-model-caps.mjs` 体检出来的
     // —— 它上线后一直落兜底，而没有任何报错。
-    'mimo-v2.6-pro': { contextWindow: 1_000_000, supportsImages: true },
+    'mimo-v2.6-pro': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     // 2026-12-28 快照：Qwen4-Max contextWindow 1000000 / supportsImages true
-    'qwen4-max': { contextWindow: 1_000_000, supportsImages: true },
+    'qwen4-max': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
     'minimax-m2.7': { contextWindow: 200_000 },
     'minimax-m2.5': { contextWindow: 204_800 },
     // ⚠️ 混元 2.0 的 Thinking 变体可能有差异 —— 官方文档给的是混元 2.0，
@@ -493,7 +514,7 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
      * 目前**没有实测**，所以先按默认走，别凭渠道声明就摘。
      */
     hy4free: { contextWindow: 960_000, supportsImages: true },
-    hy4std: { contextWindow: 960_000, supportsImages: true },
+    hy4std: { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
     // 国际端点清单（`FALLBACK_WORKBUDDY_AI_MODELS`）的值：默认 300K、可开到 1M。
     // ⚠️ 档位摘掉：三次重复实测「关」那一档照样思考（178/176/0 字）—— 关不掉的假旋钮。
     'hy4-preview-f': {
@@ -513,7 +534,18 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     // ⚠️ 只带档位标记、**不填窗口**：这条模型的窗口没有渠道侧出处，按渠道口径走兜底
     //（与 Trae 那 11 条裸名同一条口径），别为了挂标记去编一个窗口。
     'step-5-preview': { supportsImages: true, reasoningEfforts: false },
-    'space-bunny': { contextWindow: 1_000_000, supportsImages: true },
+    'space-bunny': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    // ── 档位行整条省略（2026-12-29 逐上游核对）──
+    // WorkBuddy 部署版插件拒 `off`（实测 400 `level "off" not supported, valid levels:
+    // low, medium, high, max`），而 `none` 只有 deepseek-v4.1-flash / deepseek-v4-pro 两个模型
+    // 声明了。这些模型既不收 off 也不收 none ⇒ 没有可关的档位，留着就是「一点就 400」的假旋钮。
+    // 窗口出处：凭据 model_snapshot 的 context_length / max_output_tokens（9 个号声明一致）。
+    'balanced-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
+    'step-5': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'hy4.1-flash': { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
+    'fast-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
+    'hy4.1-flash-paid': { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
+    'deep-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
   },
   /**
    * 讯飞 Loomy：出处是渠道自己的模型目录 `GET /v0/management/loomy/models`
@@ -530,7 +562,15 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     // auth-files/models 里同显示名（DeepSeek V4.1 Flash 1214）的另一条 id 形态。
     'lm/DeepSeek-V4.1-Flash': { contextWindow: 1_000_000, supportsImages: true },
     'lm/qwen3.8-flash': { contextWindow: 1_000_000, supportsImages: true },
-    'lm/spark-x2.6': { contextWindow: 1_048_576 },
+    'lm/spark-x2.6': { contextWindow: 1_048_576, reasoningEfforts: false },
+    // ── 档位行省略（2026-12-29 上游目录核对）──
+    // Loomy `/api/v1/models` 对这些模型写 `capabilities.reasoning: false`（绘图 / 视频 /
+    // 无思考声明），即没有可关的思考档位 —— 发档位只是让它「收下但不生效」。
+    'lm/seedance-2-0': { reasoningEfforts: false },
+    'lm/seedance-2-0-fast': { reasoningEfforts: false },
+    'lm/seedance-2-5': { reasoningEfforts: false },
+    'lm/Hy-Image-3.5-preview': { reasoningEfforts: false },
+    'lm/doubao-seedream-5-lite': { reasoningEfforts: false },
   },
   zcode: {
     'glm-5.2': { contextWindow: 1_000_000, supportsImages: true },
@@ -677,11 +717,20 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
    * DeepSeek-Flash 的上游显示名是 `DeepSeek-Flash-1214`。
    */
   'minimax-oauth': {
-    'MiniMax-M4': { contextWindow: 400_000, supportedContextWindows: [400_000, 1_000_000] },
-    'DeepSeek-Flash': { contextWindow: 400_000, supportedContextWindows: [400_000, 1_000_000] },
+    'MiniMax-M4': {
+      contextWindow: 400_000,
+      supportedContextWindows: [400_000, 1_000_000],
+      reasoningEfforts: false,
+    },
+    'DeepSeek-Flash': {
+      contextWindow: 400_000,
+      supportedContextWindows: [400_000, 1_000_000],
+      reasoningEfforts: false,
+    },
     'MiniMax-M3.1-Flash': {
       contextWindow: 512_000,
       supportedContextWindows: [512_000, 1_000_000],
+      reasoningEfforts: false,
     },
     'MiniMax-M3': { contextWindow: 1_000_000 },
   },

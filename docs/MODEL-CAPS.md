@@ -122,6 +122,25 @@ node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repea
 ⚠️ **「关不掉」不是「测不准」**：`kimi-k3.1-pro` 的「关」照样思考 200/274/415 字，
 那是**关不掉**（渠道也写着 `canDisableThinking: false`），按维护者口径摘掉档位。
 
+### 先查上游声明，再决定发哪个词（2026-12-29 逐上游核对）
+
+「关」发出去的词**每个上游都不一样**，写错的后果不是「档位不生效」，而是**整轮请求 400**：
+
+| 渠道       | 上游把档位声明在哪                                                                                                                            | 「关」的词                                                           | 没有可关档位时                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| WorkBuddy  | 凭据 `model_snapshot.models[].efforts` / `default_effort`（源头是上游 `/v3/config` 的 `reasoning.supportedEfforts`；插件会补 `none` / `max`） | `none`，且**只有声明了 `none` 的模型**放行（23 个里只有 2 个）       | 其余逐模型 `reasoningEfforts: false`                              |
+| 讯飞 Loomy | `GET /api/v1/models` 的 `reasoning_efforts` 与 `capabilities.reasoning`                                                                       | `none`（发 `off` 逐模型实测全 400）                                  | `reasoning: false` 的模型（绘图 / 视频 / `spark-x2.6`）逐模型省略 |
+| MiniMax    | `GET {llm}/models?region=…&buildEnv=prod` 的 `effort_options` 与 `thinking_config.mode`                                                       | `off`（`none` 实测 400 —— **与 Loomy 相反**）                        | `mode: forced_on` = 关不掉 ⇒ 逐模型省略                           |
+| Trae       | 凭据 `model_cache.models[].Thinking` 当前**全空**，插件也没有带档位的模型接口                                                                 | 未判定（推理通道被上游 `4011 access_rejected` 拒，需重绑设备后实测） | 暂按 `off`，见根 `AGENTS.md` 待办                                 |
+| 商汤小浣熊 | 上游 `model_catalog` 用 `params.raccoon_thinking`（`off` / `level_1..5`），而 freetier 插件**不解析**它、只原样透传 `reasoning_effort`        | 未判定（发什么都 200，没有生效证据）                                 | 暂不标，需响应内容差分                                            |
+
+⚠️ **只按渠道改词会留下一半坏模型**：WorkBuddy 23 个模型里 21 个既不收 `off` 也不收
+`none`，它们必须**整行省略**，否则用户一点「关」就整轮失败（实测
+`400 level "off" not supported, valid levels: low, medium, high, max`）。
+
+⚠️ **声明 ≠ 生效**：上游收下某个值不代表它照做。判「有没有生效」只能看**响应内容**
+（思考字数），仍走上面的三次重复口径。
+
 ## 相关判据
 
 | 判据                             | 钉住什么                                                                    |

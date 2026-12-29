@@ -56,17 +56,22 @@ describe('capsOf', () => {
   })
 
   /**
-   * ⚠️ **「关不掉」与「测不准」是两回事**（2026-11-05）。
+   * ⚠️ **「关不掉」与「测不准」是两回事**（2026-11-05 立，2026-12-29 扩到全渠道）。
    *
-   * `kimi-k3.1-pro` 属于前者：渠道目录写着 `canDisableThinking: false`，
+   * `kimi-k3.1-pro` 属于「关不掉」：渠道目录写着 `canDisableThinking: false`，
    * 实测「关」那一档照样思考 200/274/415 字（`high` 是 358/493/497/540）——
    * 那不是「测不出差别」，是**这个开关根本关不掉**，留着就是骗用户。
    *
-   * 与它相邻的 `kimi-k3-1` 不摘：那条没有同样的证据。
+   * 2026-12-29 逐上游核对后，WorkBuddy 的省略范围从「个别模型」扩到「除两条例外」：
+   * 部署版插件拒 `off`（实测 400 `level "off" not supported, valid levels: ...`），
+   * 而 23 个模型里只有 `deepseek-v4.1-flash` 与 `deepseek-v4-pro` 的目录声明了 `none`。
+   * 其余模型既不收 `off` 也不收 `none` ⇒ 留着档位行就是「用户一点就整轮失败」。
    */
-  it('⚠️ 关不掉的模型摘掉档位（kimi-k3.1-pro），相邻的 kimi-k3-1 不跟着摘', () => {
+  it('⚠️ 关不掉的模型摘掉档位；只有声明 none 的两条保留', () => {
     expect(capsOf('workbuddy', 'kimi-k3.1-pro')?.reasoningEfforts).toBe(false)
-    expect(capsOf('workbuddy', 'kimi-k3-1')?.reasoningEfforts).toBeUndefined()
+    expect(capsOf('workbuddy', 'fast-model')?.reasoningEfforts).toBe(false)
+    expect(capsOf('workbuddy', 'deepseek-v4.1-flash')?.reasoningEfforts).toBeUndefined()
+    expect(capsOf('workbuddy', 'deepseek-v4-pro')?.reasoningEfforts).toBeUndefined()
   })
 
   it('同名模型在不同渠道可以有不同的窗口', () => {
@@ -306,9 +311,9 @@ describe('reasoningEffortsSwapped 档位对调', () => {
   })
 
   it('⚠️ 值正好互换：界面「关」发 high、界面「开」发「关」的词', () => {
-    expect(reasoningEffortsOf(true, 'workbuddy', true)).toEqual({ off: 'high', high: 'off' })
-    // 未对调的照旧
-    expect(reasoningEffortsOf(true, 'workbuddy', false)).toEqual({ off: 'off', high: 'high' })
+    expect(reasoningEffortsOf(true, 'workbuddy', true)).toEqual({ off: 'high', high: 'none' })
+    // 未对调的照旧（workbuddy 的关词是 none —— 2026-12-29 实测它拒 off）
+    expect(reasoningEffortsOf(true, 'workbuddy', false)).toEqual({ off: 'none', high: 'high' })
   })
 
   it('⚠️ zcode 对调后「开」= `none`（该渠道的关词），不是 `off`', () => {
