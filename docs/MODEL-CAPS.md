@@ -68,12 +68,12 @@ node scripts/audit-model-caps.mjs --json   # 机器读
 
 ### 2. 找窗口与图像能力的出处（按可信度从高到低）
 
-| 渠道      | 出处                                                                                                                                             | 可信度                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| WorkBuddy | `$DSH_HOME/.workbuddy-catalog.json`（桥写的实时目录快照，逐模型带 `contextWindow` / `supportsImages`）；离线档是桥的 `FALLBACK_WORKBUDDY_MODELS` | **官方**：随包发布的真实源码 |
-| ZCode     | cpa-multi-plugins `PROTOCOL.md`「模型目录」                                                                                                      | **官方**                     |
-| Qoder     | 第三方 Qoder CN Proxy 仓库的发布说明                                                                                                             | **第三方**，未官方确认       |
-| Trae      | **没有**：`models/groups` 只给 `id`/`name`                                                                                                       | 无                           |
+| 渠道      | 出处                                                                                                                                                                                                           | 可信度                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| WorkBuddy | `$DSH_HOME/.workbuddy-catalog.json`（桥写的实时目录快照，逐模型带 `contextWindow` / `supportsImages` / `reasoning`；档位另见凭据 `model_snapshot.models[].efforts`）；离线档是桥的 `FALLBACK_WORKBUDDY_MODELS` | **官方**：随包发布的真实源码 |
+| ZCode     | cpa-multi-plugins `PROTOCOL.md`「模型目录」                                                                                                                                                                    | **官方**                     |
+| Qoder     | 第三方 Qoder CN Proxy 仓库的发布说明                                                                                                                                                                           | **第三方**，未官方确认       |
+| Trae      | **没有**：`models/groups` 只给 `id`/`name`                                                                                                                                                                     | 无                           |
 
 ⚠️ **同一模型名在不同渠道上限与能力都可能不同**（`glm-5.3` 在 ZCode 侧是 1M/128K）。
 **不许把 WorkBuddy 的值搬到 Trae** —— 表按渠道分开存就是为这件事。
@@ -103,8 +103,11 @@ pnpm build                                  # lib/ 才是被加载的产物
 
 ## 附：思考档位（另一条独立的事）
 
-只有**实测反证**才写标记，且必须**至少三次重复**（单次会翻类 —— 2026-10-12 复测时
-上一版名单一半翻了类）。
+只有**实测反证**才写 `reasoningEfforts: false` / `reasoningEffortsSwapped: true`，且必须
+**至少三次重复**（单次会翻类 —— 2026-10-12 复测时上一版名单一半翻了类）。
+**WorkBuddy 另有逐模型档位表**（2026-12-29）：照上游凭据 `model_snapshot.models[].efforts`
+登记 23 条（`none` 归一为 `off`）；它是照**声明**列档位、不是按「测出差别」挑的 ——
+见 [WorkBuddy 档位决策](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)。
 
 ```powershell
 node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repeat 3
@@ -112,43 +115,51 @@ node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repea
 
 ⚠️ **会发真实请求、消耗额度**。
 
-| 观测                            | 标什么                                  |
-| ------------------------------- | --------------------------------------- |
-| `off` ≈ 0、`high` 明显有        | **不标**（这是合格的开关，默认行为）    |
-| 两档都**完全不**思考            | `reasoningEfforts: false`（摘掉档位）   |
-| 两档都思考、`high` 反而**更少** | `reasoningEffortsSwapped: true`（对调） |
-| 两档区间**重叠**（测不准）      | **一律不标**                            |
+| 观测                                 | 标什么                                                 |
+| ------------------------------------ | ------------------------------------------------------ |
+| `off` ≈ 0、`high` 明显有             | **不标**（这是合格的开关，默认行为）                   |
+| 两档都**完全不**思考                 | `reasoningEfforts: false`（摘掉档位）                  |
+| 两档都思考、`high` 反而**更少**      | `reasoningEffortsSwapped: true`（对调）                |
+| 两档区间**重叠**（测不准）           | **一律不标**                                           |
+| 上游逐模型声明了档位（仅 WorkBuddy） | `reasoningEfforts: [...]` 照声明登记（`none` → `off`） |
+
+⚠️ 上表只适用于**默认两档**的渠道与 `false` / `swapped` 标记。WorkBuddy 的中间档即使
+实测区间重叠，也照上游声明列出（见下）；「测不准」不等于「不列」。
 
 ⚠️ **「关不掉」不是「测不准」**：`kimi-k3.1-pro` 的「关」照样思考 200/274/415 字，
-那是**关不掉**（渠道也写着 `canDisableThinking: false`），按维护者口径摘掉档位。
+那是**关不掉**（渠道写 `onlyReasoning: true` / `canDisableThinking: false`）——
+所以它的档位表里没有 `off`，但仍有上游声明的 `low/high/max`（2026-12-29 起）。
 
 ### 先查上游声明，再决定发哪个词（2026-12-29 逐上游核对）
 
 「关」发出去的词**每个上游都不一样**，写错的后果不是「档位不生效」，而是**整轮请求 400**：
 
-| 渠道       | 上游把档位声明在哪                                                                                                                            | 「关」的词                                                           | 没有可关档位时                                                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| WorkBuddy  | 凭据 `model_snapshot.models[].efforts` / `default_effort`（源头是上游 `/v3/config` 的 `reasoning.supportedEfforts`；插件会补 `none` / `max`） | `none`，且**只有声明了 `none` 的模型**放行（23 个里只有 2 个）       | 其余逐模型 `reasoningEfforts: false`                              |
-| 讯飞 Loomy | `GET /api/v1/models` 的 `reasoning_efforts` 与 `capabilities.reasoning`                                                                       | `none`（发 `off` 逐模型实测全 400）                                  | `reasoning: false` 的模型（绘图 / 视频 / `spark-x2.6`）逐模型省略 |
-| MiniMax    | `GET {llm}/models?region=…&buildEnv=prod` 的 `effort_options` 与 `thinking_config.mode`                                                       | `off`（`none` 实测 400 —— **与 Loomy 相反**）                        | `mode: forced_on` = 关不掉 ⇒ 逐模型省略                           |
-| Trae       | 凭据 `model_cache.models[].Thinking` 当前**全空**，插件也没有带档位的模型接口                                                                 | 未判定（推理通道被上游 `4011 access_rejected` 拒，需重绑设备后实测） | 暂按 `off`，见根 `AGENTS.md` 待办                                 |
-| 商汤小浣熊 | 上游 `model_catalog` 用 `params.raccoon_thinking`（`off` / `level_1..5`），而 freetier 插件**不解析**它、只原样透传 `reasoning_effort`        | 未判定（发什么都 200，没有生效证据）                                 | 暂不标，需响应内容差分                                            |
+| 渠道       | 上游把档位声明在哪                                                                                                                            | 「关」的词                                                           | 没有可关档位时                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| WorkBuddy  | 凭据 `model_snapshot.models[].efforts` / `default_effort`（源头是上游 `/v3/config` 的 `reasoning.supportedEfforts`；插件会补 `none` / `max`） | `none`，且**只有声明了 `none` 的模型**放行（23 个里只有 2 个）       | 其余按各自 `efforts` 列档位、**没有 `off`**（2026-12-29 起不再整行省略） |
+| 讯飞 Loomy | `GET /api/v1/models` 的 `reasoning_efforts` 与 `capabilities.reasoning`                                                                       | `none`（发 `off` 逐模型实测全 400）                                  | `reasoning: false` 的模型（绘图 / 视频 / `spark-x2.6`）逐模型省略        |
+| MiniMax    | `GET {llm}/models?region=…&buildEnv=prod` 的 `effort_options` 与 `thinking_config.mode`                                                       | `off`（`none` 实测 400 —— **与 Loomy 相反**）                        | `mode: forced_on` = 关不掉 ⇒ 逐模型省略                                  |
+| Trae       | 凭据 `model_cache.models[].Thinking` 当前**全空**，插件也没有带档位的模型接口                                                                 | 未判定（推理通道被上游 `4011 access_rejected` 拒，需重绑设备后实测） | 暂按 `off`，见根 `AGENTS.md` 待办                                        |
+| 商汤小浣熊 | 上游 `model_catalog` 用 `params.raccoon_thinking`（`off` / `level_1..5`），而 freetier 插件**不解析**它、只原样透传 `reasoning_effort`        | 未判定（发什么都 200，没有生效证据）                                 | 暂不标，需响应内容差分                                                   |
 
-⚠️ **只按渠道改词会留下一半坏模型**：WorkBuddy 23 个模型里 21 个既不收 `off` 也不收
-`none`，它们必须**整行省略**，否则用户一点「关」就整轮失败（实测
-`400 level "off" not supported, valid levels: low, medium, high, max`）。
+⚠️ **只按渠道改词会留下一半坏模型**：WorkBuddy 23 个模型里只有 2 个声明了 `none`（界面「关」）；
+其余 21 个发 `off` 或 `none` 都会整轮失败（实测部署版 `400 level "off" not supported,
+valid levels: low, medium, high, max`）。所以「关」只挂在声明了 `none` 的模型上；
+不能关的模型按各自的 `efforts` 列出其它档位（`low/medium/high/xhigh/max` 的子集；
+`hy4std` 等只有 `high`）—— **没有「关」不等于没有档位**。
 
 ⚠️ **声明 ≠ 生效**：上游收下某个值不代表它照做。判「有没有生效」只能看**响应内容**
-（思考字数），仍走上面的三次重复口径。
+（思考字数），仍走上面的三次重复口径。WorkBuddy 照目录列出的中间档就属于这一类：
+上游 200 收下，但实测 thought token 区间重叠（见 WorkBuddy 档位决策）。
 
 ## 相关判据
 
-| 判据                             | 钉住什么                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `tests/model-caps.test.ts`       | 全表不变量：窗口是正整数、档位两标记互斥、只带标记的条目不填窗口            |
-| `tests/model-caps-audit.test.ts` | 体检判据本身：`noSource` 不算待办、`stale` 不自动删、补丁不覆盖表、看图单向 |
-| `tests/model-reasoning.test.ts`  | 档位声明的**形状**（写错是整个 provider 注册失败）                          |
-| `tests/route-registry.test.ts`   | 推送侧落地：只带标记的条目一个窗口字段都不写、补丁第二轮生效                |
+| 判据                             | 钉住什么                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `tests/model-caps.test.ts`       | 全表不变量：窗口是正整数、档位声明互斥、显式档位只用宿主键、WorkBuddy 23 条照凭据表 |
+| `tests/model-caps-audit.test.ts` | 体检判据本身：`noSource` 不算待办、`stale` 不自动删、补丁不覆盖表、看图单向         |
+| `tests/model-reasoning.test.ts`  | 档位声明的**形状**（写错是整个 provider 注册失败）                                  |
+| `tests/route-registry.test.ts`   | 推送侧落地：只带标记的条目一个窗口字段都不写、补丁第二轮生效                        |
 
 ## 参考
 
@@ -156,4 +167,5 @@ node scripts/probe-cpa-stream.mjs --case think --model <渠道>/<模型> --repea
 - 渠道事实源（供给面怎么读、`owned_by` 为什么不能用）→ [src/channels/README.md](../src/channels/README.md)
 - 实测报告 → [2026-10-06 思考档位](audits/2026-10-06-reasoning-effort-off-vs-high.md)、
   [2026-10-08 输出链路](audits/2026-10-08-cpa-stream-probe.md)
+- WorkBuddy 档位来源与实测 → [2026-12-29 决策](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)
 - 本目录有什么 → [README.md](README.md)

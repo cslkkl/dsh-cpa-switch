@@ -920,16 +920,25 @@ function buildCpaRouteProfile(
       contextWindow = Math.max(contextWindow ?? 0, ...caps.supportedContextWindows)
     }
     const images = caps?.supportsImages === true || patch?.supportsImages === true
-    // 逐模型省略：校准表标了 `reasoningEfforts: false`（实测反证：两档都无思考）
-    // 的模型不发档位声明 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
-    // 标了 `reasoningEffortsSwapped`（实测方向相反）的模型**照常声明两个档位、把值对调**，
-    // 让界面回到「关 = 想得少、开 = 想得多」。
-    // 运行时补丁也能写 `reasoningEfforts:false`（新渠道目录里 reasoning=false / 无 efforts 的模型）——
-    // 不给它们挂假 Effort 行。其余模型照常按渠道给。判据见 tests/route-registry.test.ts「思考档位声明」。
+    // 逐模型档位：
+    // - 校准表 `reasoningEfforts: false`（实测反证：两档都无思考 / 无档位可用）
+    //   ⇒ 不发档位声明，宿主落 `reasoning: false`，界面不给 Effort 行；
+    // - 校准表档位数组（目前 WorkBuddy 23 条）⇒ 按上游逐模型声明输出（`off` 按渠道换词）；
+    // - `reasoningEffortsSwapped`（实测方向相反）⇒ 默认两档、把值对调；
+    // - 其余 ⇒ 默认两档 `off` / `high`。
+    // 运行时补丁也能写 `reasoningEfforts:false`（表里没有、新渠道目录里 reasoning=false
+    // 或无 efforts 的模型）—— 不给它们挂假 Effort 行。
+    // 判据见 tests/route-registry.test.ts「思考档位声明」。
+    const declaredEfforts = caps?.reasoningEfforts
     const reasoningEfforts =
-      caps?.reasoningEfforts === false || patch?.reasoningEfforts === false
+      declaredEfforts === false || patch?.reasoningEfforts === false
         ? undefined
-        : reasoningEffortsOf(effortsEnabled, row.channel, caps?.reasoningEffortsSwapped === true)
+        : reasoningEffortsOf(
+            effortsEnabled,
+            row.channel,
+            caps?.reasoningEffortsSwapped === true,
+            declaredEfforts === undefined ? undefined : declaredEfforts,
+          )
     // 模型级例外优先于路由级默认；`0` / 非法值都落到「不写」。运行时补丁的 maxOutputTokens 也算。
     const maxOutputTokens = caps?.maxOutputTokens ?? patch?.maxOutputTokens ?? routeMaxOutputTokens
     return {

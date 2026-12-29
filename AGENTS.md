@@ -134,7 +134,7 @@ Get-Item "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-cpa-switch"   # �
       删表判据是「**实测响应体带上字段**」，不是上游源码里有 →
       [决策记录](.agents/notes/2026-10-06-why-manual-table-remains.md)。
 - [ ] **Trae 与小浣熊的思考档位仍未判定** —— Trae 上游目录的 `reasoning_effort_config` 只给少数模型（见下条），且推理通道被 `4011 access_rejected` 拒（设备绑定不一致）⇒ 需维护者在 Trae 面板重登重绑后实测；小浣熊上游真正的控制字段是 `params.raccoon_thinking`，而 freetier 插件不解析它、只透传 `reasoning_effort`（发什么都 200）⇒ 需响应内容差分才能定 → [思考档位核对](.agents/notes/2026-12-29-reasoning-effort-per-model.md)、[维护手册](docs/MODEL-CAPS.md)。
-- [ ] **思考档位也该由渠道目录运行时同步** —— 现在「哪个模型真能关」全靠手工表（WorkBuddy 23 条里 21 条省略），上游一改声明就漂；`caps-overrides` 已有该通路，缺的是把各渠道的 efforts 声明读进来 → 与上面那条硬编码待办同源。
+- [ ] **思考档位也该由渠道目录运行时同步** —— 现在 WorkBuddy 23 条档位靠手工转录凭据快照（`model_snapshot.models[].efforts`，9 个号一致；`none` 归 `off`），上游一改声明就漂；`caps-overrides` 已有窗口/看图通路，缺的是把 efforts 声明也读进来（运行时补丁目前只承载 `reasoningEfforts: false`，不承载档位数组）→ 与上面那条硬编码待办同源。
 - [ ] **Trae 侧 12 条既无窗口也无图像能力** —— 按「渠道侧证据不足」留空走兜底；
       别搬其它渠道的值 → [channels 手册](src/channels/README.md)。
 - [ ] **清理已删渠道的残留** —— 可选目录 cap sync（只服务已删的 `free-model-hub` /

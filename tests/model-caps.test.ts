@@ -56,22 +56,42 @@ describe('capsOf', () => {
   })
 
   /**
-   * ⚠️ **「关不掉」与「测不准」是两回事**（2026-11-05 立，2026-12-29 扩到全渠道）。
+   * ⚠️ **「关不掉」不等于「没有档位」**（2026-11-05 立，2026-12-29 改按上游声明）。
    *
-   * `kimi-k3.1-pro` 属于「关不掉」：渠道目录写着 `canDisableThinking: false`，
-   * 实测「关」那一档照样思考 200/274/415 字（`high` 是 358/493/497/540）——
-   * 那不是「测不出差别」，是**这个开关根本关不掉**，留着就是骗用户。
-   *
-   * 2026-12-29 逐上游核对后，WorkBuddy 的省略范围从「个别模型」扩到「除两条例外」：
-   * 部署版插件拒 `off`（实测 400 `level "off" not supported, valid levels: ...`），
-   * 而 23 个模型里只有 `deepseek-v4.1-flash` 与 `deepseek-v4-pro` 的目录声明了 `none`。
-   * 其余模型既不收 `off` 也不收 `none` ⇒ 留着档位行就是「用户一点就整轮失败」。
+   * 2026-12-29 逐上游核对：WorkBuddy 部署版拒 `off`；23 个模型里只有
+   * `deepseek-v4.1-flash` / `deepseek-v4-pro` 的 `efforts` 含 `none`（→ 界面「关」），
+   * 其余 21 个模型没有 `none`，但上游仍逐模型声明了 `low/medium/high/xhigh/max` 的子集。
+   * 所以现在按凭据快照的 `efforts` 列出档位（`none` 归一为 `off`），不再整行省略 ——
+   * 用户没有「关」可选，但有上游声明的档位可选。
    */
-  it('⚠️ 关不掉的模型摘掉档位；只有声明 none 的两条保留', () => {
-    expect(capsOf('workbuddy', 'kimi-k3.1-pro')?.reasoningEfforts).toBe(false)
-    expect(capsOf('workbuddy', 'fast-model')?.reasoningEfforts).toBe(false)
-    expect(capsOf('workbuddy', 'deepseek-v4.1-flash')?.reasoningEfforts).toBeUndefined()
-    expect(capsOf('workbuddy', 'deepseek-v4-pro')?.reasoningEfforts).toBeUndefined()
+  it('⚠️ WorkBuddy 按上游声明逐模型给档位：只有两条 deepseek 含 off', () => {
+    expect(capsOf('workbuddy', 'kimi-k3.1-pro')?.reasoningEfforts).toEqual(['low', 'high', 'max'])
+    expect(capsOf('workbuddy', 'fast-model')?.reasoningEfforts).toEqual([
+      'low',
+      'medium',
+      'high',
+      'max',
+    ])
+    expect(capsOf('workbuddy', 'deepseek-v4.1-flash')?.reasoningEfforts).toEqual([
+      'off',
+      'low',
+      'high',
+      'max',
+    ])
+    expect(capsOf('workbuddy', 'deepseek-v4-pro')?.reasoningEfforts).toEqual([
+      'off',
+      'high',
+      'xhigh',
+    ])
+
+    for (const [model, caps] of Object.entries(calibratedTable().workbuddy ?? {})) {
+      const efforts = caps.reasoningEfforts
+      if (!Array.isArray(efforts)) continue
+      const hasOff = efforts.includes('off')
+      expect(hasOff, `${model} 的 off 档位`).toBe(
+        model === 'deepseek-v4.1-flash' || model === 'deepseek-v4-pro',
+      )
+    }
   })
 
   it('同名模型在不同渠道可以有不同的窗口', () => {
@@ -165,6 +185,79 @@ describe('capsOf', () => {
     // Loomy `/loomy/models` 的 context
     expect(capsOf('loomy', 'lm/deepseek-v4.1-flash-1214')?.contextWindow).toBe(1_000_000)
     expect(capsOf('loomy', 'lm/GLM-5.3-Flash')?.contextWindow).toBe(1_048_576)
+  })
+})
+
+/**
+ * **WorkBuddy 档位表**（2026-12-29）：转录自 9 份凭据逐字一致的
+ * `model_snapshot.models[].efforts`（源头是上游 `/v3/config` 的
+ * `reasoning.supportedEfforts` + 插件补的 `none` / `max`）。
+ * `none` 归一为宿主的 `off` 键；其余档位名原样用。
+ *
+ * ⚠️ 这张表只代表**上游声明了哪些档**，不代表每档真的改变思考量：
+ * 2026-12-29 实测 fast/balanced/deep-model 各档都 200 收下，但 reasoning_tokens
+ * 区间重叠（见[决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)）。
+ */
+describe('WorkBuddy 档位表照凭据快照（2026-12-29）', () => {
+  const CREDENTIAL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
+    'balanced-model': ['low', 'medium', 'high', 'max'],
+    'deep-model': ['low', 'medium', 'high', 'max'],
+    'deepseek-v4-pro': ['none', 'high', 'xhigh'],
+    'deepseek-v4.1-flash': ['none', 'low', 'high', 'max'],
+    'fast-model': ['low', 'medium', 'high', 'max'],
+    'glm-5.2': ['high', 'xhigh'],
+    'glm-5.3': ['low', 'high', 'max'],
+    'glm-5.3-flash': ['low', 'high', 'max'],
+    'glm-5.4': ['low', 'high', 'max'],
+    'hy4.1-flash': ['high'],
+    'hy4.1-flash-paid': ['high'],
+    hy4std: ['high'],
+    'kimi-k2.8-preview': ['low', 'high', 'max'],
+    'kimi-k3-1': ['low', 'high', 'max'],
+    'kimi-k3.1-pro': ['low', 'high', 'max'],
+    'kimi-k3.2-flash': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'mimo-v2.6-pro': ['low', 'high', 'max'],
+    'minimax-m3.1-flash': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'minimax-m4': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'minimax-m4-highspeed': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'qwen4-max': ['low', 'high', 'xhigh'],
+    'space-bunny': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'step-5': ['low', 'medium', 'high', 'xhigh', 'max'],
+  }
+
+  it('23 条逐模型对齐：none 归 off，其余档位原名', () => {
+    expect(Object.keys(CREDENTIAL_EFFORTS)).toHaveLength(23)
+    for (const [model, efforts] of Object.entries(CREDENTIAL_EFFORTS)) {
+      const hostLevels = efforts.map((level) => (level === 'none' ? 'off' : level))
+      expect(capsOf('workbuddy', model)?.reasoningEfforts, model).toEqual(hostLevels)
+    }
+  })
+
+  it('⚠️ 显式档位只出现在这 23 条（表外模型不凭印象补档位）', () => {
+    const declared = Object.entries(calibratedTable().workbuddy ?? {})
+      .filter(([, caps]) => Array.isArray(caps.reasoningEfforts))
+      .map(([model]) => model)
+      .sort()
+    expect(declared).toEqual(Object.keys(CREDENTIAL_EFFORTS).sort())
+  })
+
+  it('⚠️ 全表显式档位只用宿主认的键、至少一个非 off、不重复', () => {
+    const hostLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+    for (const [channel, models] of Object.entries(calibratedTable())) {
+      for (const [model, caps] of Object.entries(models)) {
+        const efforts = caps.reasoningEfforts
+        if (!Array.isArray(efforts)) continue
+        expect(efforts.length, `${channel}.${model} 档位为空`).toBeGreaterThan(0)
+        expect(
+          efforts.some((level) => level !== 'off'),
+          `${channel}.${model} 只有 off`,
+        ).toBe(true)
+        expect(new Set(efforts).size, `${channel}.${model} 有重复档位`).toBe(efforts.length)
+        for (const level of efforts) {
+          expect(hostLevels, `${channel}.${model} 档位 ${level} 不在宿主枚举里`).toContain(level)
+        }
+      }
+    }
   })
 })
 
@@ -286,10 +379,10 @@ describe('reasoningEfforts 逐模型省略', () => {
     expect(capsOf('workbuddy', 'hunyuan-chat')?.reasoningEfforts).toBe(false)
   })
 
-  it('⚠️ 没有反证的模型不标（照常声明档位）', () => {
+  it('⚠️ 没有反证的模型不标（照常走默认两档）', () => {
     // 同渠道、同校准表的其它模型不跟着省略 —— 省略是逐模型的，不是逐渠道的
-    expect(capsOf('workbuddy', 'deepseek-v4.1-flash')?.reasoningEfforts).toBeUndefined()
     expect(capsOf('workbuddy', 'hunyuan-2.0-thinking')?.reasoningEfforts).toBeUndefined()
+    expect(capsOf('workbuddy', 'hy3')?.reasoningEfforts).toBeUndefined()
   })
 })
 
@@ -302,10 +395,10 @@ describe('reasoningEfforts 逐模型省略', () => {
  *
  * ⚠️ 两条硬约束：
  * 1. **对调 ≠ 能关掉** —— 它只保证方向；「关」那一档仍有思考，摘档位是另一档（`reasoningEfforts: false`）
- * 2. **与 `reasoningEfforts: false` 互斥** —— 一个要摘、一个要换方向，同时写是自相矛盾
+ * 2. **与显式档位声明互斥** —— 一个要摘/列档位、一个要换方向，同时写是自相矛盾
  */
 describe('reasoningEffortsSwapped 档位对调', () => {
-  it('对调后仍是同样的两个键 —— 界面文案不变（宿主只认 off / high）', () => {
+  it('默认两档对调后仍是同样的两个键 —— 界面文案不变', () => {
     const swapped = reasoningEffortsOf(true, 'workbuddy', true)
     expect(Object.keys(swapped ?? {}).sort()).toEqual(['high', 'off'])
   })
@@ -324,11 +417,11 @@ describe('reasoningEffortsSwapped 档位对调', () => {
     expect(reasoningEffortsOf(false, 'workbuddy', true)).toBeUndefined()
   })
 
-  it('⚠️ 与「省略档位」互斥：两个标记不许同时出现在一条条目上', () => {
+  it('⚠️ 与显式档位声明互斥：两个标记不许同时出现在一条条目上', () => {
     for (const [channel, models] of Object.entries(calibratedTable())) {
       for (const [model, caps] of Object.entries(models)) {
-        const both = caps.reasoningEfforts === false && caps.reasoningEffortsSwapped === true
-        expect(both, `${channel}.${model} 同时标了「省略」与「对调」`).toBe(false)
+        const both = caps.reasoningEfforts !== undefined && caps.reasoningEffortsSwapped === true
+        expect(both, `${channel}.${model} 同时标了档位声明与「对调」`).toBe(false)
       }
     }
   })

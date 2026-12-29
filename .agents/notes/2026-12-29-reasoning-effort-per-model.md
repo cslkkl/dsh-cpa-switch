@@ -2,6 +2,10 @@
 
 状态：生效
 
+> 其中「WorkBuddy 除两条 deepseek 外整行省略档位」与「宿主只认 off / high」已被下午的
+> [WorkBuddy 档位照上游声明](2026-12-29-workbuddy-effort-levels.md)取代；关词 `none` 与
+> 「没有 `none` 不能发 `off`」的结论仍有效。
+
 ## 问题
 
 面板给每个模型挂两档（关 / 开），「关」发什么词原先只按渠道决定

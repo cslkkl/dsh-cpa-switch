@@ -28,6 +28,11 @@ import { CHANNEL_IDS } from '../src/channels/registry.ts'
  * ⚠️ **这两个值是本仓自己的契约，不是上游的** —— 上游接受一整套词汇
  * （`minimal`/`low`/`medium`/`high`/`xhigh`/`max` 实测都收），但**收下不等于会照做**。
  * 测不出差别的刻度不给用户，是我们替用户做的判断。
+ *
+ * ⚠️ **2026-12-29 起 WorkBuddy 是有意例外**：它自己的凭据快照逐模型声明了
+ * `efforts`（23 条；只两条 deepseek 含 `none`），插件经 `ModelCaps.reasoningEfforts`
+ * 数组暴露 `low/medium/high/xhigh/max`（`none` 归 `off`）。默认两档仍用于
+ * 没有逐模型声明的渠道 —— 下面这组常量测的是那条默认路径。
  */
 describe('REASONING_EFFORTS', () => {
   it('只有两档：关与开', () => {
@@ -42,7 +47,7 @@ describe('REASONING_EFFORTS', () => {
     expect(REASONING_EFFORTS.high).toBe('high')
   })
 
-  it('⚠️ 不提供测不出差别的中间档位（避免给用户假刻度）', () => {
+  it('⚠️ 默认两档常量不提供测不出差别的中间档位（避免给默认路径加假刻度）', () => {
     for (const level of ['minimal', 'low', 'medium', 'xhigh', 'max']) {
       expect(REASONING_EFFORTS).not.toHaveProperty(level)
     }
@@ -100,6 +105,48 @@ describe('reasoningEffortsOf', () => {
 })
 
 /**
+ * 显式档位（2026-12-29，目前仅 WorkBuddy）：上游逐模型声明 `low/medium/high/xhigh/max`
+ * 的子集，插件照抄并只把 `none` 归一成宿主键 `off`。**没有 `off` 的模型不补「关」** ——
+ * 给不收 `none` 的模型挂「关」就是用户一点整轮 400（v0.29.1 修过的那个 bug）。
+ */
+describe('显式档位（WorkBuddy 逐模型声明）', () => {
+  it('none 归一成 off，其余档位同名原样发', () => {
+    expect(reasoningEffortsOf(true, 'workbuddy', false, ['off', 'low', 'high', 'max'])).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
+  })
+
+  it('⚠️ 没有 off 的模型不补「关」—— 只列上游声明的档位', () => {
+    expect(reasoningEffortsOf(true, 'workbuddy', false, ['low', 'medium', 'high', 'max'])).toEqual({
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max',
+    })
+    expect(reasoningEffortsOf(true, 'workbuddy', false, ['high'])).toEqual({ high: 'high' })
+  })
+
+  it('总开关关闭时显式档位也不声明', () => {
+    expect(reasoningEffortsOf(false, 'workbuddy', false, ['low', 'high'])).toBeUndefined()
+  })
+
+  it('显式档位下仍按渠道给 off 的词（zcode → none）', () => {
+    expect(reasoningEffortsOf(true, 'zcode', false, ['off', 'high'])).toEqual({
+      off: 'none',
+      high: 'high',
+    })
+  })
+
+  it('⚠️ 只有 off 的畸形声明返回 undefined（不让宿主判整个 provider 非法）', () => {
+    expect(reasoningEffortsOf(true, 'workbuddy', false, ['off'])).toBeUndefined()
+    expect(reasoningEffortsOf(true, 'workbuddy', false, [])).toBeUndefined()
+  })
+})
+
+/**
  * 「关」发出去的**值**按渠道给 —— 因为上游认的词不同。
  *
  * ⚠️ 写错的后果与上面那组**不同**：形状违约是「provider 注册失败、模型一起消失」，
@@ -135,13 +182,13 @@ describe('关的拼写按渠道给', () => {
     expect(reasoningEffortsOf(true, 'kimi')).toEqual({ off: 'off', high: 'high' })
   })
 
-  it('⚠️ 换的只是**值**，档位名（键）永远是 off / high —— 界面文案不受影响', () => {
+  it('⚠️ 默认两档换的只是**值**，键仍是 off / high —— 界面文案不受影响', () => {
     for (const channel of ['zcode', 'workbuddy']) {
       expect(Object.keys(reasoningEffortsOf(true, channel) ?? {})).toEqual(['off', 'high'])
     }
   })
 
-  it('⚠️ 每个**声明档位**的托管渠道都要能取到「关」的值，且不许是空串', () => {
+  it('⚠️ 默认两档下每个托管渠道都要能取到「关」的值，且不许是空串', () => {
     for (const channel of CHANNEL_IDS) {
       const declared = reasoningEffortsOf(true, channel) ?? {}
       expect(typeof declared.off).toBe('string')

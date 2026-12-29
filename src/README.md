@@ -417,9 +417,9 @@
   - ⚠️ 窗口出处今天只有 WorkBuddy 一个（桥的 `.workbuddy-catalog.json`）；其余托管渠道的
     模型目录只给模型名、不给窗口字段，所以**只报告、不补** —— 渠道侧证据不足
   - 判据 `tests/model-caps-audit.test.ts`；流程见 [../docs/MODEL-CAPS.md](../docs/MODEL-CAPS.md)
-- **`model-caps.ts`** —— 模型能力（上下文窗口 + 图像输入）校准表。
+- **`model-caps.ts`** —— 模型能力（上下文窗口 + 图像输入 + 思考档位）校准表。
   - 导出：`capsOf` / `calibratedChannels` / `calibratedTable` / `capSources` /
-    `reasoningEffortsOf` / `offSpellingOf` / 类型 `ModelCaps` / `CapSources`
+    `reasoningEffortsOf` / `offSpellingOf` / 类型 `ModelCaps` / `ReasoningLevel` / `CapSources`
   - ⚠️ **路由级 `reasoning`（默认档位）是禁区**：曾为去掉选择器 `Default` 行而声明，
     2026-10-27 因「摘掉档位的模型整轮崩」删除 —— 选择器里那行 `Default` 由宿主补，
     就是「由上游决定」的兜底；理由见
@@ -440,14 +440,20 @@
   - ⚠️ **`contextWindow` 可以缺**（2026-10-12 起）：档位与窗口是**两条独立的证据轴**，
     Trae 平台模型按渠道口径窗口不填（走宿主兜底 262144）却可能需要档位标记 ——
     缺省时推送侧**一个字段都不写**，所以「只有档位标记」与「压根没条目」行为逐字相同
-  - **档位有两种逐模型标记**（都只在**多次重复实测**后写，单次会翻类）：
-    - `reasoningEfforts: false` —— **摘掉档位**（关那一档照样思考的「关不掉」、
-      两档都 0 思考的「真·假 high」）。省略后宿主不显示该模型的 Effort 行
+  - **档位声明（逐模型）**（`false` / `swapped` 只在**多次重复实测**后写，单次会翻类）：
+    - 不写 = **默认两档**（`off` / `high`，按渠道换「关」词）
+    - `reasoningEfforts: false` —— **摘掉档位**（关那一档照样思考的「关不掉」且上游没给
+      可选档位、两档都 0 思考的「真·假 high」）。省略后宿主不显示该模型的 Effort 行
+    - `reasoningEfforts: readonly ReasoningLevel[]` —— **上游逐模型声明的档位**
+      （2026-12-29 起，仅 WorkBuddy 23 条照凭据快照；`none` 归一为 `off`，没有 `none` 的
+      模型不含 `off`）。写错档位名会让整个 provider 注册失败；依据见
+      [决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)
     - `reasoningEffortsSwapped: true` —— **对调两个档位的值**（方向相反的模型：
       关比开想得多）。界面仍是关/开两个键，只把发出去的词换过来。
       ⚠️ 它**只修方向**，不保证「关 = 0 思考」
-    - 两者**互斥**，且「测不准」（两档区间重叠）的**一律不标**
-  - 判据 `tests/model-caps.test.ts`（含全表不变量：互斥、只认 `true`、窗口写成正整数）；
+    - `false` / 数组与 `swapped` **互斥**；默认两档里「测不准」（两档区间重叠）的**一律不标**
+  - 判据 `tests/model-caps.test.ts`（含全表不变量：互斥、只认 `true`、窗口写成正整数、
+    显式档位只用宿主键、WorkBuddy 23 条照凭据表）；
     分类口径与清单见[决策记录](../.agents/notes/2026-10-12-reasoning-effort-retriage.md)
   - 改后必测：`tests/model-caps.test.ts` + `tests/model-reasoning.test.ts`
 

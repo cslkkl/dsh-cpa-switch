@@ -54,14 +54,17 @@ src/ 特有约束：
 - ⚠️ **`model-caps.ts` 的思考档位契约有三条不报错的坑**（2026-10-06 实踩，逐条都有判据）：
   ① **写错形状不是「这个模型没档位」，是整个 provider 注册失败、所有模型一起消失**
   （宿主校验：空对象、除 `off` 外没有别的档位、除 `off` 外的档位值为空串，任一命中即 `invalid`）
-  —— 所以这个值**只能由 `reasoningEffortsOf()` 按渠道返回**，别在推清单时手工拼；
+  —— 所以这个值**只能由 `reasoningEffortsOf()` 按渠道 + 可选逐模型档位返回**，别在推清单时手工拼；
   ② **形状有宿主兜底，*值*没有** —— 「关」发出去的那个词只由我们给（Loomy / WorkBuddy 只认
   `none`，MiniMax 反过来只认 `off`），宿主**不校验值是不是上游认的词** ⇒ 写错没有任何
   构建期或测试期信号，只到请求时才炸，而且炸的是**整轮对话**（实测 `11150`、
   `400 level "off" not supported`）。⚠️ **而且「有没有可关的档位」是逐模型的**：
   WorkBuddy 23 个模型里只有 2 个声明了 `none`，给整渠道换词会让另外 21 个一点「关」就 400
-  —— 这类模型必须落 `reasoningEfforts: false` 整行省略，见
-  [思考档位核对](../.agents/notes/2026-12-29-reasoning-effort-per-model.md)。
+  —— 所以「关」只挂在声明了 `none` 的模型上；但**没有「关」不等于没有档位**：2026-12-29 起
+  WorkBuddy 的 23 条按凭据快照的 `efforts` 写进 `ModelCaps.reasoningEfforts` 数组
+  （`none` 归一为 `off`；其余 21 条没有 `off`，只有上游声明的 `low/medium/high/xhigh/max`
+  子集），默认两档仍用于其它渠道。见
+  [WorkBuddy 档位决策](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)。
   ③ **路由级 `reasoning` 是禁区，别加回来**（2026-10-27 实机崩溃）—— 它曾是去掉选择器
   `Default` 行的唯一手段（`REASONING_DEFAULT`），但那个字段对**整条路由每个模型**生效，
   而档位能力是逐模型的：被摘掉档位的模型宿主只认 `off`，请求时拿不到界面值就退回这个

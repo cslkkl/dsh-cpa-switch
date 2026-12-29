@@ -105,6 +105,14 @@
  * @module dsh-cpa-switch/model-caps
  */
 
+/**
+ * 宿主 `dsh-llm-pi-ai` 的 `THINKING_LEVELS` 全集，按升级顺序。
+ *
+ * 只用于 {@link ModelCaps.reasoningEfforts} 的显式档位声明（目前仅 WorkBuddy）：
+ * 键必须在这里，值由 {@link reasoningEffortsOf} 给 —— `off` 按渠道换词，其余同名原样发。
+ */
+export type ReasoningLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
 /** 单个模型的能力元数据。 */
 export interface ModelCaps {
   /**
@@ -153,16 +161,24 @@ export interface ModelCaps {
    */
   readonly maxOutputTokens?: number
   /**
-   * **省略**该模型的思考档位声明 —— 宿主侧该模型不出现 Effort 行。
+   * 该模型的思考档位声明。**不写 = 默认两档**（`off` / `high`，发词按渠道）。
    *
-   * ⚠️ **方向与 `supportsImages` 相反，且只认实测反证**：
-   * 只在**实测过**「该模型两档都不产出思考」（真·假 high，开关纯属误导）时写 `false`；
-   * 不写 == 照常按渠道声明 `off`/`high`。没有 `true` 这个值 ——
-   * 「声明档位」是默认行为，没有需要标记的场合。
+   * - `false`：**摘掉**整行 —— 宿主落 `reasoning: false`，界面不给 Effort 行。
+   *   只认实测反证（两档都 0 思考的「真·假 high」；或既不能关、上游也没给可选档位）。
+   * - 档位数组：**上游逐模型声明**的档位（宿主键名，见 {@link ReasoningLevel}）。
+   *   `off` 表示该模型可关，发出去按渠道换成 `none` / `off`；其余键同名原样发。
+   *   目前只有 WorkBuddy 使用（2026-12-29 按凭据快照 `model_snapshot.models[].efforts`
+   *   逐模型登记；23 条里只有两条 deepseek 含 `off`）。这是对「默认两档」的例外，
+   *   详见[决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)。
+   *
+   * ⚠️ 数组必须只用宿主的 `THINKING_LEVELS`，且**至少一个非 `off`**；写错不是
+   * 「这个模型没档位」，而是**整个 provider 注册失败、全部模型消失**。
+   * 实测「声明 ≠ 生效」：WorkBuddy 的中间档上游 200 收下，但思考量测不出稳定差别，
+   * 别把 `max` 当成「一定更想」。判据 [tests/model-caps.test.ts](../tests/model-caps.test.ts) +
+   * [tests/model-reasoning.test.ts](../tests/model-reasoning.test.ts)。
    *
    * 宿主对省略 `reasoningEfforts` 的模型条目落 `reasoning: false`
-   * （`dsh-llm-pi-ai` 的 `resolveModelReasoning`，`efforts === void 0` 分支），
-   * 界面不给该模型档位列 —— 正是「假旋钮就摘掉」。其余模型照常带两档。
+   * （`dsh-llm-pi-ai` 的 `resolveModelReasoning`，`efforts === void 0` 分支）。
    *
    * ⚠️ **摘了档位的模型与「路由级默认档位」水火不容**（2026-10-27 实机事故）：
    * 路由级 `reasoning` 是**整条路由共用**的，而被摘掉档位的模型宿主只认 `off`；
@@ -174,7 +190,7 @@ export interface ModelCaps {
    * 判据 [tests/model-caps.test.ts](../tests/model-caps.test.ts) +
    * [tests/route-registry.test.ts](../tests/route-registry.test.ts)。
    */
-  readonly reasoningEfforts?: false
+  readonly reasoningEfforts?: false | readonly ReasoningLevel[]
   /**
    * **对调**该模型的两个档位 —— 界面「关」发上游「开」的词、界面「开」发「关」的词。
    *
@@ -191,12 +207,13 @@ export interface ModelCaps {
    *
    * 这类模型实测「关」那一档**仍有思考**（上表里 31–57 字；有的模型更多）。
    * **上游没给一个真能关掉思考的词** —— 对调只能保证方向，不能保证「关 = 0 思考」。
-   * 所以不要把它当成 `reasoningEfforts: false` 的替代：**能关的照常关**，
-   * 关不掉的走 `false`（摘掉档位），只有「方向反了」的才来这里。
+   * 所以不要把它当成「关不掉」的替代：**能关的照常关**；关不掉且上游**没给可选档位**的
+   * 走 `false`（摘掉档位）；上游给了档位数组的按数组列出（没有 `off` 键）；
+   * 只有「方向反了」的才来这里。
    *
    * ## 与 {@link ModelCaps.reasoningEfforts} 互斥
    *
-   * 一个要**摘掉**档位、一个要**换个方向声明** —— 同时写是自相矛盾，
+   * 一个要**摘掉/显式列档位**、一个要**换个方向声明** —— 同时写是自相矛盾，
    * 判据直接拦住（`tests/model-caps.test.ts`）。
    *
    * ⚠️ **值必须来自至少三次重复实测**：单次测量会翻类 ——
@@ -235,15 +252,19 @@ export interface ModelCaps {
  *
  * ## 值的选择
  *
- * - 关 → `off`（**zcode 例外：`none`**，见 {@link OFF_SPELLING}）。
+ * - 关 → 按渠道换词（见 {@link OFF_SPELLING}：`zcode` / `loomy` / `workbuddy` 等用 `none`）。
  * - 开 → `high`：档位名用最熟悉的一个，**不承诺深浅**。
  *
- * 两档都不是「模型能力」而是「请求参数」—— 所以**不逐模型标注**，
- * 由 {@link reasoningEffortsOf} 按总开关 + 渠道给出。
+ * 两档是**默认行为**（不是模型能力），由 {@link reasoningEffortsOf} 按总开关 + 渠道给出。
+ * 逐模型例外只有两种：
  *
- * **唯一例外**：有实测反证（两档都完全不思考）的模型由
- * {@link ModelCaps.reasoningEfforts} 逐模型**省略**声明 —— 那不是「逐模型标档位」，
- * 是把误导用户的假开关摘掉（2026-10-10，`hunyuan-chat`）。
+ * - 有实测反证（两档都完全不思考 / 无档位可用）的模型，由
+ *   {@link ModelCaps.reasoningEfforts} 写 `false` **省略**声明（2026-10-10，`hunyuan-chat`）；
+ * - **WorkBuddy 2026-12-29 起**按上游逐模型声明登记档位数组（`ModelCaps.reasoningEfforts`），
+ *   选择器会显示 `low` / `medium` / `high` / `xhigh` / `max` 等上游收下的档位，只有两条
+ *   deepseek 声明了 `off`。⚠️ 实测中间档思考量测不出稳定差别（见
+ *   [决策记录](../.agents/notes/2026-12-29-workbuddy-effort-levels.md)）—— 这是维护者要求
+ *   照上游目录展示的有意例外，不是「刻度真的有用」的证据。
  */
 export const REASONING_EFFORTS = { off: 'off', high: 'high' } as const
 
@@ -304,14 +325,16 @@ const HIGH_KEY = 'high' as const
  * - **WorkBuddy**：部署版插件同样拒 `off`（实测 `400 level "off" not supported,
  *   valid levels: low, medium, high, max`）。能关思考的词是 `none`，且**只有目录声明了
  *   `none` 的模型**放行（23 个里只有 `deepseek-v4.1-flash` 与 `deepseek-v4-pro`）；
- *   其余模型既不收 `off` 也不收 `none` ⇒ 必须**整行省略**（见 `CALIBRATED.workbuddy`）。
+ *   其余模型的上游声明也包含 `low` / `medium` / `high` / `xhigh` / `max` 的子集，2026-12-29 起
+ *   按 `ModelCaps.reasoningEfforts` 数组登记 —— **没有 `off` 键的模型不显示「关」**，
+ *   不是整行省略（见 `CALIBRATED.workbuddy`）。
  * - **MiniMax**：反过来 —— `MiniMax-M3.1-Flash` 收 `off` 而**拒 `none`**，所以这里
  *   **不能**跟着改成 `none`；它的目录用 `thinking_config.mode` 表示能否关思考
  *   （`forced_on` = 关不掉 ⇒ 逐模型省略）。
  * - **zcode / free-model-hub（已退役）**：目录写的「关」词是 `none`，保留只为历史可查。
  *
- * ⚠️ 这张表只回答「发哪个词」。**「哪些模型根本没有可关的档位」是逐模型的事**，
- * 由 `CALIBRATED` 里的 `reasoningEfforts: false` 承担 —— 只按渠道改词会留下一半坏模型。
+ * ⚠️ 这张表只回答「发哪个词」。**「哪些模型能关 / 有哪些档位」是逐模型的事**，
+ * 由 `CALIBRATED` 里的 `reasoningEfforts: false | 档位数组` 承担 —— 只按渠道改词会留下一半坏模型。
  * 新渠道接入时**先核对上游词表再填**，并逐模型标「有没有可关的档位」；
  * 落空退回 `off`，在只认 `none` 的上游就是上面那个 400。
  */
@@ -356,7 +379,8 @@ export function offSpellingOf(channel: string): string {
  */
 
 /**
- * 按总开关 + 渠道给出宿主要的 `reasoningEfforts` 声明；关掉开关时返回 `undefined`（不声明）。
+ * 按总开关 + 渠道 + 可选的逐模型档位给出宿主要的 `reasoningEfforts` 声明；
+ * 关掉开关时返回 `undefined`（不声明）。
  *
  * ⚠️ **返回形状由宿主规定**（`dsh-llm-pi-ai` 的 `resolveModelReasoning`），
  * 违约的后果**不是「这个模型没档位」而是整个 provider 注册失败、所有模型一起消失**：
@@ -365,24 +389,35 @@ export function offSpellingOf(channel: string): string {
  * - 除 `off` 外没有别的档位 → `offers no level beyond "off"`；
  * - 除 `off` 外的档位值为空串 → `must not be an empty string`。
  *
- * 形状由本函数保证（键固定两枚、值取自常量表），**调用方别自己拼**。
+ * 形状由本函数保证（默认两档 / 显式档位数组都经它产出），**调用方别自己拼**。
  * 判据见 [tests/model-reasoning.test.ts](../tests/model-reasoning.test.ts)。
  *
- * ⚠️ **档位名与发出去的值是两回事**：名字（键）永远是 `off` / `high`，
- * 宿主与界面只认这个；值（`'off'` / `'none'`）才是给上游的词，按渠道给。
- * 所以界面文案不受本函数影响 —— 用户看到的仍是「关」与「开」。
+ * ⚠️ **档位名与发出去的值是两回事**：
+ * - 默认两档：键恒为 `off` / `high`；「关」的值（`'off'` / `'none'`）按渠道给。
+ * - 显式档位（{@link ModelCaps.reasoningEfforts} 数组）：键是上游声明的档位名
+ *   （宿主 `THINKING_LEVELS` 子集）；`off` 仍按渠道换词，其余键同名原样发。
  *
  * @param enabled 面板上的总开关（「允许切换思考档位」）。
  * @param channel 渠道 id；决定「关」发哪个词（见 {@link OFF_SPELLING}）。
  * @param swapped 对调两个档位的值（见 {@link ModelCaps.reasoningEffortsSwapped}）——
- *   用于实测「方向相反」的模型，让界面语义回到「关 = 想得少、开 = 想得多」。
+ *   仅用于默认两档的「方向相反」模型；给了 `levels` 时以显式档位为准。
+ * @param levels 上游逐模型声明的档位；省略 = 默认两档。`off` 按渠道换词，其余同名。
  */
 export function reasoningEffortsOf(
   enabled: boolean,
   channel = '',
   swapped = false,
+  levels?: readonly ReasoningLevel[],
 ): Readonly<Record<string, string>> | undefined {
   if (!enabled) return undefined
+  if (levels !== undefined) {
+    const declared: Record<string, string> = {}
+    for (const level of levels) {
+      declared[level] = level === 'off' ? offSpellingOf(channel) : level
+    }
+    // 宿主硬约束：除 off 外至少一个档位。畸形声明宁可不发，也不让整个 provider 消失。
+    return Object.keys(declared).some((level) => level !== 'off') ? declared : undefined
+  }
   const off = offSpellingOf(channel)
   /**
    * 对调后仍是**同样的两个键**（界面文案不变），只是把值换过来：
@@ -413,21 +448,54 @@ const THIRD_PARTY_NOTE = '第三方仓库映射，未官方确认；拿到官方
  */
 const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> = {
   workbuddy: {
+    // ── 档位（2026-12-29）：按上游逐模型声明登记，不再把「关不掉」的模型整行省略 ──
+    // 出处：`~/.dsh/.workbuddy-catalog.json` 的 23 条 `reasoning` 声明 + 9 份 WorkBuddy
+    // 凭据 `model_snapshot.models[].efforts`（9 份逐字一致；Magpie 的 providers-state 同值）。
+    // `none` 归一为宿主键 `off`（发出去仍按 OFF_SPELLING → `none`），其余档位名原样用。
+    // 只有 `deepseek-v4.1-flash` / `deepseek-v4-pro` 含 `none`；其余 21 个模型只有
+    // `low/medium/high/xhigh/max` 的子集，所以选择器里**没有「关」**，而不是没有档位行。
+    // 不登记 `default_effort`：宿主 `Default` 行（不发参数）由上游按自己的默认档处理。
+    // ⚠️ 实测（2026-12-29，wb/fast-model、balanced-model、deep-model）：各档上游都 200 收下，
+    // 但 reasoning_tokens 区间重叠，中间档测不出稳定差别 —— 保留这些档位是按上游声明的
+    // 有意选择，不代表它们真的更省/更想。依据与数据见
+    // .agents/notes/2026-12-29-workbuddy-effort-levels.md。
+    // 这份目录之外的模型（hy4-preview-f、hunyuan-chat 等）保持原有判定，不按印象补。
     'deepseek-v4.1-flash': {
       contextWindow: 1_000_000,
       supportedContextWindows: [300_000, 1_000_000],
       supportsImages: true,
+      reasoningEfforts: ['off', 'low', 'high', 'max'],
     },
-    'deepseek-v4-pro': { contextWindow: 1_000_000, supportsImages: true },
+    'deepseek-v4-pro': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['off', 'high', 'xhigh'],
+    },
     'deepseek-v4-flash': { contextWindow: 1_000_000, supportsImages: true },
     'deepseek-v3-2-volc': { contextWindow: 1_000_000 },
-    'glm-5.2': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'glm-5.2': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['high', 'xhigh'],
+    },
     // 2026-10-30 实测：真图读出 2831、空白图答 NONE —— 真视觉，官方「仅文本」的反证
     //（CPA 直连 /v1/chat/completions 差分对照）。改判据见 tests/model-caps.test.ts。
-    'glm-5.3': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
-    'glm-5.3-flash': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'glm-5.3': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
+    'glm-5.3-flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
     // 2026-12-28 快照（`.workbuddy-catalog.json`）：contextWindow 1000000 / supportsImages true
-    'glm-5.4': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'glm-5.4': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
     'glm-5.1': { contextWindow: 200_000, supportsImages: true },
     'glm-5.0': { contextWindow: 1_000_000, supportsImages: true },
     'glm-5v-turbo': { contextWindow: 200_000, supportsImages: true },
@@ -441,53 +509,70 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     'kimi-k2.8-preview': {
       contextWindow: 1_000_000,
       supportsImages: true,
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'high', 'max'],
     },
     // ⚠️ `kimi-k3-1` 与 `kimi-k3.1-pro` 是**两条不同的模型**（渠道目录里 name 分别是
     // `Kimi-K3` 与 `Kimi-K3.1-Pro`），不能互相顶替 —— 曾只登记前者，后者落宿主兜底
     // 262144，界面上看起来「K3.1-Pro 只有 262K」，其实是**没校准条目**。
     // 出处：WorkBuddy 渠道目录（`.workbuddy-catalog.json` 的 `workbuddy:cli` 快照，
     // `contextWindow: 1000000` / `supportsImages: true`）。
-    'kimi-k3-1': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'kimi-k3-1': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
     /**
-     * ⚠️ **档位摘掉（2026-11-05）**：这是「关不掉」那一类，不是「测不准」。
+     * 档位 `['low', 'high', 'max']` —— **没有「关」**。
      *
-     * 两条独立证据：
-     * - 渠道目录自己写着 `canDisableThinking: false`、
-     *   `supportedEfforts: [low, high, max]` —— **`off` 根本不在合法值里**；
-     * - 实测（同一提示词，`reasoning_content` 字符数）：
-     *   `off` = 200 / 274 / 415、`high` = 358 / 493 / 497 / 540。
-     *   **「关」那一档照样思考 200–415 字**，只是略少 —— 那是假旋钮。
-     *
-     * 留着它的实际后果：用户为「多想点」去选「关」以外的档，得到的差别远小于预期；
-     * 而选了「关」的以为自己在省 token，其实一样在思考。摘掉之后界面只留宿主那行
-     * `Default`（= 什么都不发、由上游按 `defaultEffort: high` 自己决定），
-     * 这才是这个模型的真实行为。
+     * 2026-11-05 实测过 off/high：off = 200 / 274 / 415、high = 358 / 493 / 497 / 540
+     * （`reasoning_content` 字符数）—— 「关」照样思考；渠道目录也写 `onlyReasoning: true` /
+     * `canDisableThinking: false`。2026-12-29 起按凭据快照的 `efforts` 列出上游确实收的
+     * 三档，不再整行省略 —— 用户没有「关」可选，但有档位可选。
      */
-    'kimi-k3.1-pro': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'kimi-k3.1-pro': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
     // 2026-12-28 快照：contextWindow 1000000 / supportsImages true
-    'kimi-k3.2-flash': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'kimi-k3.2-flash': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
     'minimax-m3': { contextWindow: 512_000, supportsImages: true },
     // 同一份 WorkBuddy 渠道目录（`contextWindow: 1000000` / `supportsImages: true`）——
     // 与 `kimi-k3.1-pro` 是**同一类漏登记**：目录里有、表里没有 ⇒ 界面显示兜底 262144。
     'minimax-m3.1-flash': {
       contextWindow: 1_000_000,
       supportsImages: true,
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     // 2026-12-28 快照：MiniMax-M4 / M4-Highspeed 均 contextWindow 1000000 / supportsImages true
-    'minimax-m4': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'minimax-m4': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
     'minimax-m4-highspeed': {
       contextWindow: 1_000_000,
       supportsImages: true,
-      reasoningEfforts: false,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     // 同上（`Xiaomi MiMo-V2.6-Pro`，目录给 1M/128K/带图）。
     // ⚠️ 这条是 2026-11-05 由 `scripts/audit-model-caps.mjs` 体检出来的
     // —— 它上线后一直落兜底，而没有任何报错。
-    'mimo-v2.6-pro': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'mimo-v2.6-pro': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'max'],
+    },
     // 2026-12-28 快照：Qwen4-Max contextWindow 1000000 / supportsImages true
-    'qwen4-max': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
+    'qwen4-max': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'high', 'xhigh'],
+    },
     'minimax-m2.7': { contextWindow: 200_000 },
     'minimax-m2.5': { contextWindow: 204_800 },
     // ⚠️ 混元 2.0 的 Thinking 变体可能有差异 —— 官方文档给的是混元 2.0，
@@ -508,13 +593,16 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
      * 所以用户没看到过「262K」。这正是那条机制存在的理由 —— 补表只是让它
      * 从「运行时推测」变成「有出处的永久值」。
      *
-     * 档位不标：渠道声明 `onlyReasoning: true` / `canDisableThinking: false` /
-     * `supportedEfforts: [high]` —— 只有一个挡位且关不掉，与 `hy4-preview-f`
-     * 同类；但要落 `reasoningEfforts: false` 须先三次实测（本仓口径），
-     * 目前**没有实测**，所以先按默认走，别凭渠道声明就摘。
+     * 档位（2026-12-29）：凭据快照给 `hy4std` 的 `efforts` 是 `['high']` —— 只有这一档、
+     * 关不掉（`onlyReasoning: true` / `canDisableThinking: false`）。`hy4free` 不在 23 条
+     * 快照里，维持默认两档，不凭印象补。
      */
     hy4free: { contextWindow: 960_000, supportsImages: true },
-    hy4std: { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
+    hy4std: {
+      contextWindow: 960_000,
+      supportsImages: true,
+      reasoningEfforts: ['high'],
+    },
     // 国际端点清单（`FALLBACK_WORKBUDDY_AI_MODELS`）的值：默认 300K、可开到 1M。
     // ⚠️ 档位摘掉：三次重复实测「关」那一档照样思考（178/176/0 字）—— 关不掉的假旋钮。
     'hy4-preview-f': {
@@ -534,18 +622,43 @@ const CALIBRATED: Readonly<Record<string, Readonly<Record<string, ModelCaps>>>> 
     // ⚠️ 只带档位标记、**不填窗口**：这条模型的窗口没有渠道侧出处，按渠道口径走兜底
     //（与 Trae 那 11 条裸名同一条口径），别为了挂标记去编一个窗口。
     'step-5-preview': { supportsImages: true, reasoningEfforts: false },
-    'space-bunny': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
-    // ── 档位行整条省略（2026-12-29 逐上游核对）──
-    // WorkBuddy 部署版插件拒 `off`（实测 400 `level "off" not supported, valid levels:
-    // low, medium, high, max`），而 `none` 只有 deepseek-v4.1-flash / deepseek-v4-pro 两个模型
-    // 声明了。这些模型既不收 off 也不收 none ⇒ 没有可关的档位，留着就是「一点就 400」的假旋钮。
+    'space-bunny': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    // ── 档位表（2026-12-29）：按 WorkBuddy 凭据快照逐模型声明 ──
     // 窗口出处：凭据 model_snapshot 的 context_length / max_output_tokens（9 个号声明一致）。
-    'balanced-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
-    'step-5': { contextWindow: 1_000_000, supportsImages: true, reasoningEfforts: false },
-    'hy4.1-flash': { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
-    'fast-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
-    'hy4.1-flash-paid': { contextWindow: 960_000, supportsImages: true, reasoningEfforts: false },
-    'deep-model': { contextWindow: 300_000, supportsImages: true, reasoningEfforts: false },
+    'balanced-model': {
+      contextWindow: 300_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'max'],
+    },
+    'step-5': {
+      contextWindow: 1_000_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    'hy4.1-flash': {
+      contextWindow: 960_000,
+      supportsImages: true,
+      reasoningEfforts: ['high'],
+    },
+    'fast-model': {
+      contextWindow: 300_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'max'],
+    },
+    'hy4.1-flash-paid': {
+      contextWindow: 960_000,
+      supportsImages: true,
+      reasoningEfforts: ['high'],
+    },
+    'deep-model': {
+      contextWindow: 300_000,
+      supportsImages: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'max'],
+    },
   },
   /**
    * 讯飞 Loomy：出处是渠道自己的模型目录 `GET /v0/management/loomy/models`

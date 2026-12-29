@@ -1882,7 +1882,7 @@ describe('思考档位声明', () => {
     return { ...depsFor(cpa), reasoningEffortsEnabled: enabled }
   }
 
-  it('开关打开时每个模型都带上两档（「关」的值按该行的渠道给）', async () => {
+  it('开关打开时每个模型都带上声明档位（WorkBuddy deepseek 有 off + 多档）', async () => {
     const cpa = fakeCpa({ files: FILES, models: MODELS, catalog: CATALOG })
     const { entry, pushed } = fakeEntry(BASELINE)
 
@@ -1894,8 +1894,43 @@ describe('思考档位声明', () => {
     const rows = pushed.at(-1)?.rows ?? []
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
-      expect(row.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
+      expect(row.reasoningEfforts).toEqual({
+        off: 'none',
+        low: 'low',
+        high: 'high',
+        max: 'max',
+      })
     }
+  })
+
+  it('⚠️ 逐模型档位真的接到推送：fast-model 没有 off，deepseek 有 off + 多档', async () => {
+    const cpa = fakeCpa({
+      files: FILES,
+      models: { w1: ['fast-model', 'deepseek-v4.1-flash'] },
+      catalog: ['fast-model', 'deepseek-v4.1-flash'],
+    })
+    const { entry, pushed } = fakeEntry(BASELINE)
+
+    await attachRouteRegistry(
+      fakeHost(entry).host,
+      withReasoning(cpa, () => true),
+    )('boot')
+
+    const effortsOf = new Map(
+      (pushed.at(-1)?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
+    )
+    expect(effortsOf.get('fast-model')).toEqual({
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max',
+    })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
   })
 
   /**
@@ -1936,7 +1971,12 @@ one）。
     )
     // 两条都在，才谈得上「逐行」——少一条就退化成「整份共用同一个值」。
     expect([...effortsOf.keys()].sort()).toEqual(['deepseek-v4.1-flash', 'glm-5.2'])
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
     expect(effortsOf.get('glm-5.2')).toEqual({ off: 'off', high: 'high' })
   })
 
@@ -1972,7 +2012,12 @@ one）。
       (record?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
     )
     expect(effortsOf.get('hunyuan-chat')).toBeUndefined()
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
   })
 
   it('⚠️ 开关关闭时一个都不带（回到「没有 Effort 行」的原状）', async () => {
@@ -2020,7 +2065,12 @@ one）。
       (pushed.at(-1)?.rows ?? []).map((row) => [String(row.id), row.reasoningEfforts]),
     )
     expect(effortsOf.get('hunyuan-chat')).toBeUndefined()
-    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({ off: 'none', high: 'high' })
+    expect(effortsOf.get('deepseek-v4.1-flash')).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
   })
 
   /**
@@ -2424,7 +2474,12 @@ one）。
     // 用户在面板上打开开关 —— 下一次重推就该带上
     enabled = true
     await refresh('config-reload')
-    expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
+    expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({
+      off: 'none',
+      low: 'low',
+      high: 'high',
+      max: 'max',
+    })
 
     // 关回去同样要立刻生效（这是这个功能的逃生通道）
     enabled = false
@@ -2435,7 +2490,12 @@ one）。
     enabled = true
     emit('app-boot/config-reload')
     await until(() => {
-      expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({ off: 'none', high: 'high' })
+      expect(pushed.at(-1)?.rows[0]?.reasoningEfforts).toEqual({
+        off: 'none',
+        low: 'low',
+        high: 'high',
+        max: 'max',
+      })
     })
   })
 })
