@@ -36,7 +36,7 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
 ⚠️ **「端点声明」≠「实际可调用」** —— 上表第一、二行回答的是两个不同的问题，
 两者会分叉，而且**分叉时没有任何接口能提前告诉你**。
 
-没有自有模型管理路由的渠道（当前是 MiniMax）用 `modelsFromCredentials: true`：
+没有自有模型管理路由的渠道（当前是 MiniMax 与 Trae —— omc 插件）用 `modelsFromCredentials: true`：
 先在共享的 `auth-files` 里按 `accountFilter` 过滤出本渠道凭据，再逐个
 `GET /v0/management/auth-files/models?name=<凭据>` —— 仍是上面那条权威端点，只是按凭据逐个读。
 
@@ -74,10 +74,13 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     `import` / `school` 仍走旧 `workbuddy` 插件路径（技术债，见架构 §8.6）。签到奖励：CN +100/号/天；
     国际站按套餐 Free 25 / Pro 50 / Pro+ 100 / Ultra 200；旧 `workbuddy` 的 `checkin_auto`（09:00/21:00 CN）
     若开着会额外触发（幂等）。
-  - Trae 的余额结构与其余托管渠道**不同**：只有 `credits_pool_remain`，没有 `used` / `size`；
-    `checkin_auto` 默认开、每天 09:00（本机时区），面板开关读写 `/v0/management/plugins/trae/config`。
-    签到响应只回 `already_checked_in` 时由 `action-outcome.ts` 计入「今日已签到」；签到奖励入积分池，
-    当前免费套餐实测 +50/号/天（以 `checkin_credits` 为准）。
+  - Trae（omc-trae-oauth 插件，2026-12-29 迁移）：`accountsPath = /v0/management/auth-files` +
+    `accountFilter`（provider/type `trae`）；`modelsFromCredentials: true`（`auth-files/models` 逐凭据，
+    `mapModelIds` 只留裸名、去掉 `Trae/` 前缀形态）；`creditsPerAccount: true` +
+    `parseAccountCredits` 从 omc 的 quota 响应 bucket `description` 读剩余 / 总额 / 已用；**没有签到**，
+    `capabilities.checkin = autoCheckin = false`、`actions = {}`；OAuth 登录 provider 是 `trae-cn`（CN 站）。
+    旧 `trae.dll` 的管理端点（`/v0/management/plugins/trae/*`）与 `checkin_auto` 已不再使用。
+    取舍、凭据格式转换与实测见[决策记录](../../.agents/notes/2026-12-29-trae-omc-plugin-migration.md)。
   - Loomy：`accountsPath` / `creditsPath` 同指 `/v0/management/loomy/overview`；
     `loginKind: 'loomy'` 走 DSH 原生弹窗；自动签到读 `/activities`、写 POST `/settings`。`creditsExtraPath` = `/usage`：把上游积分流水的 `today_daily` 并成 `credits.usedToday`，供卡片第二格显示「每日已用」（读失败只丢那一格，不拖垮整份列表）。
     积分机制：永久积分（初始 5000 + 新手任务 10000 + 邀请码双方各 5000，不清零、用完即止）+
@@ -166,22 +169,21 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
 
 ## 自动签到开关（按渠道）
 
-托管渠道里 WorkBuddy / Trae / Loomy / MiniMax 有自动签到开关；小浣熊没有（freetier 自带的
-调度与开关在其控制台里，不映射到面板开关）。
+托管渠道里 WorkBuddy / Loomy / MiniMax 有自动签到开关；小浣熊没有（freetier 自带的
+调度与开关在其控制台里，不映射到面板开关）；Trae 已迁 omc-trae-oauth，不提供签到 / 自动签到。
 路径与字段都不统一，唯一真源是各 spec 的 `autoCheckin`（`ChannelSpec.autoCheckin`）：
 
 | 渠道      | 读 `readFrom` / 字段                                                                 | 写 `write` / 方法                                                                                |
 | --------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | WorkBuddy | `GET /v0/management/plugins/cpa-workbuddy/settings` 的 `config.auto_checkin_enabled` | `PUT /v0/management/plugins/cpa-workbuddy/settings` 的 `auto_checkin_enabled`（`method: 'PUT'`） |
-| Trae      | `GET /v0/management/plugins/trae/config` 的 `checkin_auto`（缺省按默认 `true`）      | `PATCH /v0/management/plugins/trae/config` 的 `checkin_auto`                                     |
 | MiniMax   | `GET /v0/management/plugins/cpa-minimax-oauth/config` 的 `auto-checkin`（缺省 true） | `PATCH /v0/management/plugins/cpa-minimax-oauth/config` 的 `auto-checkin`                        |
 | Loomy     | `GET /v0/management/loomy/activities` 的 `auto_checkin`                              | `POST /v0/management/loomy/settings` 的 `auto_checkin`（`method: 'POST'`）                       |
 
-- **写方法缺省 PATCH**；WorkBuddy 显式 `PUT`，Loomy 显式 `POST`。字段名分别是 `auto_checkin_enabled` / `checkin_auto` / `auto-checkin` / `auto_checkin`，不要互抄。
+- **写方法缺省 PATCH**；WorkBuddy 显式 `PUT`，Loomy 显式 `POST`。字段名分别是 `auto_checkin_enabled` / `auto-checkin` / `auto_checkin`，不要互抄（Trae 旧的 `checkin_auto` 随旧插件一起退役）。
 - WorkBuddy 的开关只控制 `cpa-workbuddy`（浏览器 OAuth 凭据所属插件）；旧 `workbuddy` 的 `checkin_auto` 不再作为面板开关来源。
-- Trae / MiniMax 的 `checkin_auto` / `auto-checkin` 在配置里缺省时按插件默认值 `true`（`AutoCheckinPath.defaultEnabled`）。
+- MiniMax 的 `auto-checkin` 在配置里缺省时按插件默认值 `true`（`AutoCheckinPath.defaultEnabled`）。
 - MiniMax 的开关默认 `true`，每日签到由 CPA 的 MiniMax 插件按北京时间 00:00 执行；本插件不提供手动签到。
-- WorkBuddy 的自动签到基准 `auto_checkin_time` 默认 `09:00`（±3h 随机）；Trae 每天 09:00；Loomy 每天 00:10 后。
+- WorkBuddy 的自动签到基准 `auto_checkin_time` 默认 `09:00`（±3h 随机）；Loomy 每天 00:10 后。
 - **读不一定在 `/accounts`**：`ops/accounts.loadAccounts` 对 `autoCheckin.readFrom !== accountsPath`
   的渠道额外 GET 一次 `readFrom`，把 `autoCheckin` 放进账号列表响应；`ops/scheduling.getAutoCheckin`
   仍保留为独立读/诊断（按渠道缓存）。

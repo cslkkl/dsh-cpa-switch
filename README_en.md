@@ -27,8 +27,9 @@ Install the plugin and you are done: the CPA binary, every channel plugin still 
 upstream (WorkBuddy / iFlytek Loomy / MiniMax / freetier), the config and the admin key are all
 prepared by the plugin itself. At startup it fills in any missing channel DLL and `enabled` flag
 and refreshes outdated channel plugins; all you do is click "Add account" on a channel tab and sign
-in — the models show up in the picker by themselves. (Trae's old bundle repository is gone, so it
-needs an existing DLL or an offline archive.) If a channel tab still shows "Could not load: HTTP
+in — the models show up in the picker by themselves. (Trae now uses the
+[omc-trae-oauth](https://github.com/omc-community/omc-trae-oauth) v0.1.4+ plugin — Trae CN v5/generate channel;
+this panel's auto-install/update does not cover it yet, so install it manually or supply an existing DLL.) If a channel tab still shows "Could not load: HTTP
 404", the panel explains why and offers a "Fix" button (stop CPA → fill in/refresh plugins → start
 CPA again). You only need **DSH**; downloading needs access to GitHub Releases (configure a proxy
 where a direct connection does not work).
@@ -66,8 +67,7 @@ If it does not show up, or shows as "not running", see the active pitfalls in
 ## What it does
 
 - **See account balances**: each channel in the shape it provides — WorkBuddy shows remaining /
-  used / total credits, Trae shows only remaining credits (upstream gives no total or used, so no
-  progress bar), iFlytek Loomy shows available credits (permanent + daily pools) and turns the "used" slot into "daily used" (taken from the upstream points ledger, not grant minus remaining),
+  used / total credits, Trae shows remaining / used / total credits (from the omc-trae-oauth quota API), iFlytek Loomy shows available credits (permanent + daily pools) and turns the "used" slot into "daily used" (taken from the upstream points ledger, not grant minus remaining),
   MiniMax reads remaining credits per account, and SenseTime Raccoon shows available credits (no
   total or used when upstream only reports a balance); a field the upstream does not provide stays
   unknown, never invented as zero or fully used
@@ -80,14 +80,13 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   credit-driven auto-enable, so only you change that switch)
 - **Remembers your choice**: after a restart the account you picked is still in use; if something
   changes it back, a host-side guard restores your choice within minutes and the panel says so
-- **Auto check-in switch**: all four channels have a switch (WorkBuddy, Trae, iFlytek Loomy and
-  MiniMax); it reads and writes the channel plugin's own auto check-in setting, and the plugin
+- **Auto check-in switch**: three channels have a switch (WorkBuddy, iFlytek Loomy and
+  MiniMax; Trae moved to omc-trae-oauth and no longer offers check-in or an auto check-in switch); it reads and writes the channel plugin's own auto check-in setting, and the plugin
   runs it on its own schedule. Raccoon has no daily check-in and is not in this list; freetier's
   own scheduler attempts to trigger its daily credits
 - **Check-in and quota mechanics**: WorkBuddy auto check-in defaults to 09:00 local time with a
   ±3h per-account random spread (CN +100 per account; international Free 25 / Pro 50 / Pro+ 100 /
-  Ultra 200); Trae runs daily at 09:00 local time and currently grants +50 for the free plan into
-  the credits pool; iFlytek Loomy checks in after 00:10 daily for a 5,000 daily pool (reset around
+  Ultra 200); iFlytek Loomy checks in after 00:10 daily for a 5,000 daily pool (reset around
   00:05, no roll-over), and permanent credits are 5,000 initial + 10,000 one-time starter tasks +
   5,000 each side for an invite code (one use per account, never expire; with `prefer_daily` an
   account whose daily pool is spent is parked until the next day); MiniMax checks in at 00:00
@@ -97,11 +96,11 @@ If it does not show up, or shows as "not running", see the active pitfalls in
   (free models still pass). This plugin turns it on by default — the upstream ships it off, so
   it is written once at startup, and never re-enabled after you turn it off by hand
 - **Startup catch-up**: with `autoCheckinOnStart` on and CPA running, DSH startup checks in once
-  for each channel that supports check-in and has not yet caught up today (WorkBuddy, Trae,
-  iFlytek Loomy; MiniMax has no manual check-in and takes no part)
+  for each channel that supports check-in and has not yet caught up today (WorkBuddy,
+  iFlytek Loomy; MiniMax has no manual check-in and Trae is served by the omc plugin, so neither takes part)
 - **Five managed channels**: WorkBuddy, Trae, iFlytek Loomy, MiniMax and SenseTime Raccoon each get
   a tab; the same account cards, with check-in, tasks and auto check-in shown according to each
-  channel's capabilities (Raccoon shows no check-in / task button and no auto check-in switch)
+  channel's capabilities (Raccoon and Trae show no check-in / task button and no auto check-in switch)
 - **Days until re-login**: each account card can show "Nd until re-login" (turns
   warning-toned within 3 days), only where the upstream reports an expiry; it is separate from
   "Sign in again"
@@ -118,8 +117,8 @@ If it does not show up, or shows as "not running", see the active pitfalls in
 - **Automatic channel-plugin update checks**: on panel mount, check each channel plugin's
   upstream release; when updates exist, show an "Update channel plugins" button that stops CPA,
   replaces only the outdated DLLs (with rollback on failure and other channels untouched), and
-  reloads after CPA starts; with no updates it says "up to date" and shows no button. Trae's old
-  upstream repository is gone and is called out separately; an unreachable upstream is never
+  reloads after CPA starts; with no updates it says "up to date" and shows no button. Trae's panel update source still points at the dead
+  bundle repository and is called out separately (omc-trae-oauth needs manual updates); an unreachable upstream is never
   reported as "up to date"
 - **Process hosting**: CPA starts with DSH (an already-running instance is reused) and stops with it
 - **Says why it will not start**: a taken port, a config-generation mismatch and a bad config each
@@ -136,7 +135,7 @@ Per-item detail (config fields, channel differences, thinking levels, failure no
 
 The five managed channels — WorkBuddy, Trae, iFlytek Loomy, MiniMax and SenseTime Raccoon — each
 get their own tab, in that order, and share the same account cards. Adding an account opens CPA's
-browser OAuth for WorkBuddy, Trae and MiniMax (MiniMax's login provider is `minimax-code`), and
+browser OAuth for WorkBuddy, Trae and MiniMax (MiniMax's login provider is `minimax-code`, Trae uses the `trae-cn` entry), and
 starts freetier's Raccoon OAuth directly for SenseTime Raccoon — no FreeTier 2API console in
 between. iFlytek Loomy signs in through a native DSH dialog with an SMS code or password. Models
 are grouped by channel in the picker. Balance fields and capabilities differ by channel: fields
@@ -184,9 +183,10 @@ guards in [Architecture](docs/ARCHITECTURE.md).
 - **Windows only**: CPA currently ships as a Windows executable plus DLL plugins.
 - **Downloading needs access to GitHub Releases**: a proxy is required where a direct connection
   does not work.
-- **Trae cannot be installed on a fresh machine**: its old bundle repository is gone and there is
-  no independent upstream; fresh installs get WorkBuddy / iFlytek Loomy / MiniMax / freetier, while
-  Trae needs an existing DLL or an offline archive.
+- **Trae needs a manual plugin install**: its old bundle repository is gone; Trae now uses
+  [omc-trae-oauth](https://github.com/omc-community/omc-trae-oauth) v0.1.4+ (Trae CN v5/generate channel).
+  This panel's auto-install/update does not cover it yet, so fresh machines need `omc-trae-oauth.dll`
+  placed manually (or installed from its GitHub release); auto-installs cover WorkBuddy / iFlytek Loomy / MiniMax / freetier.
 - **Raccoon account risk**: see the warning under "Supported channels"; it is an unofficial
   integration and upstream may restrict or reject it at any time.
 - **freetier is a shared multi-vendor plugin**: updating `freetier` also affects its other
@@ -213,17 +213,17 @@ How to use it, how to change it and why it is designed this way each have their 
 
 This project stands on the following open-source work, and thanks go to all of them:
 
-| Part                                                                                                                                                                                                                                                                                                                                 | Source                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Engineering skeleton and plugin mechanics**: tsdown dual-target build, dual tsconfig, vitest / eslint / prettier, Cordis integration, config schema, React panel UI, lifecycle patterns                                                                                                                                            | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                                                                          |
-| **The managed host**: multi-channel proxy ProxyAPI, plus its account-file and routing management APIs (upstream code)                                                                                                                                                                                                                | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                                                                                     |
-| **Channel protocols and capability surface**: the WorkBuddy / Trae / iFlytek Loomy / MiniMax channel plugins (`workbuddy` / `cpa-workbuddy`, `trae`, `loomy`, `cpa-minimax-oauth`), plus their account aggregation, check-in, task and balance protocols — the panel's capability surface follows what these plugins actually expose | The respective maintainers and upstream projects of the channel plugins · [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source) (WorkBuddy channel protocol reference) |
-| **Raccoon channel protocol**: Raccoon OAuth login, model catalog, quota and daily-credits task (reusing the `freetier` plugin, only its `raccoon` vendor)                                                                                                                                                                            | [CLIProxyAPI-freetier2api-plugin](https://github.com/cxy2730/CLIProxyAPI-freetier2api-plugin)                                                                                                                   |
-| **Host platform**                                                                                                                                                                                                                                                                                                                    | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                                                                             |
+| Part                                                                                                                                                                                                                                                                                                                                                             | Source                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Engineering skeleton and plugin mechanics**: tsdown dual-target build, dual tsconfig, vitest / eslint / prettier, Cordis integration, config schema, React panel UI, lifecycle patterns                                                                                                                                                                        | [dsh-workbuddy-bridge](https://github.com/zlZayn/dsh-workbuddy-bridge)                                                                                                                                          |
+| **The managed host**: multi-channel proxy ProxyAPI, plus its account-file and routing management APIs (upstream code)                                                                                                                                                                                                                                            | [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)                                                                                                                                                     |
+| **Channel protocols and capability surface**: the WorkBuddy / Trae / iFlytek Loomy / MiniMax channel plugins (`workbuddy` / `cpa-workbuddy`, `omc-trae-oauth` (provider `trae`), `loomy`, `cpa-minimax-oauth`), plus their account aggregation, check-in, task and balance protocols — the panel's capability surface follows what these plugins actually expose | The respective maintainers and upstream projects of the channel plugins · [workbuddy-bridge-0.1.2-source](https://github.com/ki11a-Conton/workbuddy-bridge-0.1.2-source) (WorkBuddy channel protocol reference) |
+| **Raccoon channel protocol**: Raccoon OAuth login, model catalog, quota and daily-credits task (reusing the `freetier` plugin, only its `raccoon` vendor)                                                                                                                                                                                                        | [CLIProxyAPI-freetier2api-plugin](https://github.com/cxy2730/CLIProxyAPI-freetier2api-plugin)                                                                                                                   |
+| **Host platform**                                                                                                                                                                                                                                                                                                                                                | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)                                                                                                                                             |
 
 > The CLIProxyAPI runtime artifact is taken directly from the official upstream [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) release; development and research additionally reference [zlZayn/CLIProxyAPI](https://github.com/zlZayn/CLIProxyAPI) (`local-autobrowser` branch). Earlier versions pulled from the `release-windows` workflow of [cslkkl/CLIProxyAPI](https://github.com/cslkkl/CLIProxyAPI), but that workflow is **manually triggered** and, measured on 2026-12-09, was two months behind upstream (v8.0.13 vs v8.1.18) — enough for an "update" to _downgrade_ the runtime, so the source was switched back to official.
 
-> ⚠️ **Channel-plugin sources**: the GitHub account behind the old bundle `mmqz/cpa-multi-plugins` was suspended on 2026-11-09 and the repository now 404s (the codeberg mirror carries source only). Environment setup now tries the old source/offline archive first, then installs missing plugins per channel from their own upstreams (WorkBuddy → `ygq-future/cpa-workbuddy`, Loomy → `MYSTERY2019/Loomy2api-CPAMC`, MiniMax → `enihsyou/cpa-minimax-oauth`, Raccoon → `cxy2730/CLIProxyAPI-freetier2api-plugin`'s `freetier`); Trae has no independent upstream yet, so fresh machines cannot install it and need an existing DLL or offline archive. The panel's "Update channel plugins" likewise replaces one DLL per channel without clearing the others; both startup self-healing and updates add `enabled: true` to channels that have a DLL on disk but no `enabled` entry in the config (an explicit false stays untouched). The 2026-12-09 re-check of successors to the old bundle and the reasoning are recorded in the `plugins.mirrors` comment in `src/setup/paths.ts`.
+> ⚠️ **Channel-plugin sources**: the GitHub account behind the old bundle `mmqz/cpa-multi-plugins` was suspended on 2026-11-09 and the repository now 404s (the codeberg mirror carries source only). Environment setup now tries the old source/offline archive first, then installs missing plugins per channel from their own upstreams (WorkBuddy → `ygq-future/cpa-workbuddy`, Loomy → `MYSTERY2019/Loomy2api-CPAMC`, MiniMax → `enihsyou/cpa-minimax-oauth`, Raccoon → `cxy2730/CLIProxyAPI-freetier2api-plugin`'s `freetier`); Trae now uses the independent [omc-trae-oauth](https://github.com/omc-community/omc-trae-oauth) plugin (v0.1.4+, Trae CN v5/generate channel), which this panel's auto-install/update does not cover yet, so it needs a manual install or an existing DLL. The panel's "Update channel plugins" likewise replaces one DLL per channel without clearing the others; both startup self-healing and updates add `enabled: true` to channels that have a DLL on disk but no `enabled` entry in the config (an explicit false stays untouched). The 2026-12-09 re-check of successors to the old bundle and the reasoning are recorded in the `plugins.mirrors` comment in `src/setup/paths.ts`.
 
 ## Disclaimer
 
