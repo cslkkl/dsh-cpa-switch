@@ -146,6 +146,17 @@ git push origin v<版本>        # 这一下触发发布
 npm 与 registry 都有 CDN 传播延迟：发布成功后头几分钟可能仍报旧版本、甚至对新版本报 `E404`。
 **那不是失败** —— 判据是 workflow 日志里的 `+ dsh-cpa-switch@<版本>`，别据此重发（版本号不可撤销）。
 
+⚠️ **0.32.0 起包内含渠道 DLL（约 28 MB tarball），必须手动触发 npmmirror 同步** ——
+国内用户的 DSH 默认安装源是 `registry.npmmirror.com`，镜像自然同步大包可能滞后数小时；
+期间用户点「更新」会看到「检查 ✓ → 从默认安装源安装 ✗ → 回滚旧版」（镜像还没有该版本）。
+
+```powershell
+# 触发（返回 {ok:true, id, state:waiting} 即已排队）
+Invoke-RestMethod -Uri 'https://registry.npmmirror.com/-/package/dsh-cpa-switch/syncs' -Method Put -ContentType 'application/json' -Body '{}'
+# 轮询到 latest 变成新版本号
+(Invoke-RestMethod 'https://registry.npmmirror.com/dsh-cpa-switch').'dist-tags'.latest
+```
+
 ⚠️ **顺手核一下正文来源**：`publish.yml` 会打一条 `::notice::`，带**首行指纹** ——
 草稿是 `## 修复` 这类分类标题，回落是 `## What's Changed`。一眼分得出走了哪条路。
 注解里出现 `::warning::cannot read the Release Drafter draft` 就说明**草稿没读到**
