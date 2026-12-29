@@ -8,7 +8,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { channelUpdatesResultLine, channelUpdatesView } from '../src/client/channel-update-text.ts'
+import {
+  channelRepairResultLine,
+  channelUpdatesResultLine,
+  channelUpdatesView,
+} from '../src/client/channel-update-text.ts'
 import { makeTranslate, zh } from '../src/client/locales.ts'
 
 const t = makeTranslate((key) => zh[key])
@@ -216,5 +220,39 @@ describe('channelUpdatesResultLine', () => {
     const line = channelUpdatesResultLine({ ok: false, error: 'foreign-instance' }, t)
     expect(line).toContain('更新失败')
     expect(line).toContain('foreign-instance')
+  })
+})
+
+/**
+ * 「修复」按钮的结果话术（2026-12-29 实机：对方机器 GitHub 下载不通，
+ * 连点两次修复都「没反馈但页签照旧 404」）。
+ */
+describe('channelRepairResultLine', () => {
+  it('⚠️ ok 但部分渠道没修好 → 点名渠道与原因（不把无信息成功留给界面）', () => {
+    const line = channelRepairResultLine(
+      {
+        ok: true,
+        started: true,
+        updated: [],
+        failed: [{ label: 'WorkBuddy', error: '下载失败：connect timeout' }],
+      },
+      t,
+    )
+    expect(line).toContain('没修好')
+    expect(line).toContain('WorkBuddy（下载失败：connect timeout）')
+  })
+
+  it('全部修好 → 空串（调用方不显示）', () => {
+    expect(
+      channelRepairResultLine(
+        { ok: true, started: true, updated: [{ label: 'WorkBuddy', tag: 'v0.2.3' }], failed: [] },
+        t,
+      ),
+    ).toBe('')
+  })
+
+  it('整笔失败与 null → 空串（走调用方 reason 路径，不重复）', () => {
+    expect(channelRepairResultLine({ ok: false, error: '停不掉正在运行的 CPA' }, t)).toBe('')
+    expect(channelRepairResultLine(null, t)).toBe('')
   })
 })

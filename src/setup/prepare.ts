@@ -180,6 +180,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
       name: outcome.name,
       tag: outcome.tag,
       verified: outcome.verified,
+      ...(outcome.offline === true ? { offline: true } : {}),
     }
   }
 

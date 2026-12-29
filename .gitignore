@@ -6,6 +6,10 @@ lib/
 dist/
 *.tgz
 
+# 包内置渠道 DLL：发布前由 scripts/fetch-vendor-dlls.mjs 拉取注入（prepack），
+# 约 67 MB 二进制不进 git 历史；npm 包由 files 字段带上它们
+vendor/
+
 # 调研与规划归档：本地保留、不进版本库，不属文档网络
 调研报告归档/
 

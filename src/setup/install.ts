@@ -28,12 +28,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { rememberInstall } from '../state.ts'
 import {
@@ -102,6 +104,14 @@ export interface InstallDeps {
   readonly findAsset?: typeof findAsset
   readonly download?: typeof download
   readonly extract?: typeof extract
+  /**
+   * 包内置渠道 DLL 目录的注入点（判据用）。默认 {@link bundledPluginsDir}。
+   *
+   * ⚠️ **判据必须显式传空串**：开发机上 `vendor/plugins/` 是真实存在的（发布前
+   * 跑过 `fetch-vendor-dlls`），不隔离的话「上游全失败」的用例会静默回退到
+   * 真实内置件 —— 本机绿、CI 红（CI 没有 vendor）反过来的形态同样危险。
+   */
+  readonly bundleDir?: string | undefined
 }
 
 /** 备份落点。 */
@@ -344,12 +354,85 @@ export interface ChannelPluginInstallOutcome {
   readonly name?: string
   readonly verified?: boolean
   readonly error?: string
+  /**
+   * 装的是**包内置**的 DLL（GitHub 拿不到时的兜底），不是刚从上游下的。
+   * 界面必须据此说明「内置版本、可能比上游旧」—— 与 {@link InstallOutcome.offline}
+   * 同一条口径：把内置件报成普通更新，就是替不存在的上游撒谎。
+   */
+  readonly offline?: boolean
 }
 
 /** 单插件更新的选项（复用安装注入点；可传入已经查到的资产，避免重复打 GitHub）。 */
 export interface ChannelPluginInstallOptions extends InstallDeps {
   readonly asset?: Asset | undefined
   readonly onStep?: (step: SetupStep) => void
+}
+
+/**
+ * 包内置渠道 DLL 的目录（`<包根>/vendor/plugins`，随 npm 包发布）。
+ *
+ * 为什么存在（2026-12-29 实机）：受限网络下 `api.github.com` 查询通、release 二进制
+ * 下载不通 —— 全新机器装得上 npm 包、装不上任何渠道插件，所有页签 404，而
+ * 「修复 / 更新」同样要下载、同样失败。npm（含国内镜像）通而 GitHub 不通是这类
+ * 机器的常态，所以把 dll 随包发布就能兜住。
+ *
+ * 包根从模块目录**向上找 package.json** 定：开发态（vitest 跑 `src/`）与产物
+ * （宿主加载 `lib/index.js`、或 profile 里 symlink 回仓库）的相对深度不同，
+ * 写死 `..` 会在其中一种形态下静默找不到内置件。
+ */
+export function bundledPluginsDir(): string {
+  let dir = import.meta.dirname
+  for (let depth = 0; depth < 8; depth += 1) {
+    try {
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+        name?: unknown
+      }
+      if (pkg.name === 'dsh-cpa-switch') return join(dir, 'vendor', 'plugins')
+    } catch {
+      /* 该层没有 package.json，继续向上 */
+    }
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return ''
+}
+
+/** 内置件的一条记录（manifest 缺失时 tag 为空、不校验 —— 仍然可装，如实报未校验）。 */
+interface BundledDll {
+  readonly path: string
+  readonly tag: string
+  readonly sha256: string | undefined
+}
+
+function readBundledDll(bundleDir: string, pluginId: string): BundledDll | undefined {
+  if (bundleDir === '') return undefined
+  const dll = join(bundleDir, `${pluginId}.dll`)
+  if (!existsSync(dll)) return undefined
+  let entry: { tag?: unknown; sha256?: unknown } = {}
+  try {
+    const manifest = JSON.parse(readFileSync(join(bundleDir, 'manifest.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >
+    const raw = manifest[pluginId]
+    if (raw !== null && typeof raw === 'object') entry = raw as typeof entry
+  } catch {
+    /* 没有 manifest：内置件仍在，只是没有版本与校验值 */
+  }
+  const sha256 =
+    typeof entry.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(entry.sha256)
+      ? entry.sha256
+      : undefined
+  return {
+    path: dll,
+    tag: typeof entry.tag === 'string' ? entry.tag : '',
+    sha256,
+  }
+}
+
+function sha256File(file: string): string {
+  return createHash('sha256').update(readFileSync(file)).digest('hex')
 }
 
 /**
@@ -373,8 +456,47 @@ export async function installChannelPlugin(
   const query = options.findAsset ?? findAsset
   const fetchTo = options.download ?? download
   const unzip = options.extract ?? extract
+  const bundleDir = options.bundleDir ?? bundledPluginsDir()
   const step = (phase: string, detail: Record<string, unknown> = {}): void => {
     options.onStep?.({ phase, key: source.pluginId, ...detail })
+  }
+
+  /**
+   * 上游拿不到时的**包内置兜底**：复制随 npm 包发布的 DLL。
+   *
+   * - 只在上游侧失败（查询 / 下载）时调用；校验不过不兜（那是包损坏，要报出来）；
+   * - manifest 有 sha256 就验（防包被截断 / 篡改），没有就装但如实 `verified: false`；
+   * - 成功必须标 `offline: true` —— 内置版本可能比上游旧，界面要说清。
+   * 没有内置件时返回 `undefined`，由调用方给出原来的上游失败原因。
+   */
+  function installFromBundle(upstreamError: string): ChannelPluginInstallOutcome | undefined {
+    const bundled = readBundledDll(bundleDir, source.pluginId)
+    if (bundled === undefined) return undefined
+    step('bundled', { tag: bundled.tag, upstream: upstreamError })
+    if (bundled.sha256 !== undefined && sha256File(bundled.path) !== bundled.sha256) {
+      return {
+        ok: false,
+        error: `内置 ${source.pluginId}.dll 校验失败（上游也拿不到：${upstreamError}）—— 包可能损坏`,
+      }
+    }
+    const destDir = managedPluginsDir()
+    mkdirSync(destDir, { recursive: true })
+    const dest = join(destDir, `${source.pluginId}.dll`)
+    try {
+      copyFileSync(bundled.path, dest)
+    } catch (error) {
+      return {
+        ok: false,
+        error: `内置 dll 写入失败：${error instanceof Error ? error.message : String(error)}`,
+      }
+    }
+    return {
+      ok: true,
+      tag: bundled.tag,
+      name: `${source.pluginId}.dll（内置）`,
+      verified: bundled.sha256 !== undefined,
+      offline: true,
+    }
   }
 
   let asset: Asset
@@ -385,10 +507,8 @@ export async function installChannelPlugin(
     try {
       asset = await query(source)
     } catch (error) {
-      return {
-        ok: false,
-        error: `release 查询失败：${error instanceof Error ? error.message : String(error)}`,
-      }
+      const upstreamError = `release 查询失败：${error instanceof Error ? error.message : String(error)}`
+      return installFromBundle(upstreamError) ?? { ok: false, error: upstreamError }
     }
   }
   step('download', { name: asset.name, size: asset.size })
@@ -397,10 +517,8 @@ export async function installChannelPlugin(
   try {
     downloaded = await fetchTo(asset)
   } catch (error) {
-    return {
-      ok: false,
-      error: `下载失败：${error instanceof Error ? error.message : String(error)}`,
-    }
+    const upstreamError = `下载失败：${error instanceof Error ? error.message : String(error)}`
+    return installFromBundle(upstreamError) ?? { ok: false, error: upstreamError }
   }
 
   const check = verify(downloaded, asset.digest)

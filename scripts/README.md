@@ -13,6 +13,18 @@
 | `snapshot-catalog.mjs`  | **只读观测探针**：把宿主侧模型目录打成快照（切语言前后对比用）；不进门禁，由 agent 在本机跑                                 | 排查模型路由 / 选择器问题时                                    |
 | `audit-model-caps.mjs`  | **校准表体检**：渠道目录里有、`model-caps.ts` 里没有的模型（**窗口 + 看图能力**）；给可粘贴的补丁行。不发模型请求、不烧额度 | 新模型出现时 / 更新渠道插件之后                                |
 | `probe-cpa-stream.mjs`  | **输出链路探针**：对本地 CPA 直发 chat 请求，原样抓 SSE / 原始响应并做帧级判读；**发真实请求、消耗渠道额度**，不进门禁      | 排查「思考去了哪 / DSML 泄漏 / 回放 400」类问题时              |
+| `fetch-vendor-dlls.mjs` | **内置件生成**：按渠道上游拉 DLL 写进 `vendor/plugins/`（+ manifest），供 GitHub 不可达时安装兜底；幂等，`--force` 重下     | `prepack` 自动跑（`npm pack` / `publish` 前）；手动补内置件时  |
+
+### fetch-vendor-dlls.mjs
+
+把各托管渠道的上游 DLL 打进包内（`vendor/plugins/`，随 npm 发布、**不进 git**）。
+运行时 `installChannelPlugin` 的顺序是「磁盘已有 → 复用 → 上游最新 → 下载 →
+上游拿不到 → 内置件」；内置件必须标 `offline`，界面点名「（内置版本）」。
+为什么需要、替代方案与代价 → [决策记录](../.agents/notes/2026-12-29-bundled-channel-dlls.md)。
+
+```powershell
+node scripts/fetch-vendor-dlls.mjs   # 幂等；一个内置件都没生成时退出码非 0（阻断发布）
+```
 
 ### check-layering.cjs
 

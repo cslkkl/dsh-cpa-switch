@@ -282,6 +282,8 @@ export const zh = {
   channelPluginsRunDone: '渠道插件已更新到 {tags}',
   channelPluginsRunDoneStopped: '渠道插件已更新到 {tags}。CPA 已停止，需要时手动重新启动',
   channelPluginsRunPartial: '部分渠道插件更新失败：{detail}',
+  channelPluginsRepairPartial: '部分渠道插件没修好：{detail}',
+  channelPluginsBundledTag: '（内置版本）',
   channelPluginsRunFailed: '渠道插件更新失败：{reason}',
   exhausted: '已耗尽',
   remain: '可用',
@@ -308,7 +310,7 @@ export const zh = {
   checkinMechanismTrae:
     'Trae 由 omc-trae-oauth 插件提供（Trae CN 的 v5 通道）：余额来自其配额接口（剩余 / 总额 / 已用），模型走 CPA 的 auth-files。本插件不提供签到与自动签到，请在 Trae 官方客户端或网页签到。',
   checkinMechanismLoomy:
-    '签到：默认每天 00:10 后自动签到，领 5000 每日额度（每天发放、先扣这里、用不完不结转，约 00:05 清零）。\n永久积分 = 初始 5000 + 新手任务 10000 + 邀请码双方各 5000（每号限填一次），不清零、不过期、用完即止；当日池用完才扣永久积分；当前 prefer_daily 开启时，每日额度用完的号暂停到次日。\n`days_left` 是短信登录会话剩余（14 天硬过期），与积分无关；存了密码的账号自动续期。',
+    '签到：默认每天 00:10 后自动签到，领取当日每日额度（每天发放、先扣这里、用不完不结转，约 00:05 清零）。每日额度按上游账号的注册政策分档：较早注册的号 5000/天，2026 年 12 月 11 日之后注册的新号 2000/天。\n永久积分 = 初始永久（同样按注册政策分档：老号 5000、12 月 11 日后的新号 2000）+ 新手任务 10000 + 邀请码双方各 5000（每号限填一次），不清零、不过期、用完即止；当日池用完才扣永久积分；当前 prefer_daily 开启时，每日额度用完的号暂停到次日。\n`days_left` 是短信登录会话剩余（14 天硬过期），与积分无关；存了密码的账号自动续期。',
   checkinMechanismMinimax:
     '签到：默认每天北京时间 00:00 自动签到，+400 积分/天（免费积分），按批次 30 天有效；无手动签到、不参与启动补签。DeepSeek-Flash 即 DeepSeek-Flash-1214（DeepSeek V4.1 Flash 1214）。',
   loading: '读取中…',
@@ -641,6 +643,8 @@ export const en: Record<LocaleKey, string> = {
   channelPluginsRunDoneStopped:
     'Channel plugins updated to {tags}. CPA is stopped — start it again when you need it',
   channelPluginsRunPartial: 'Some channel plugins failed to update: {detail}',
+  channelPluginsRepairPartial: 'Some channel plugins were not repaired: {detail}',
+  channelPluginsBundledTag: ' (bundled)',
   channelPluginsRunFailed: 'Channel plugin update failed: {reason}',
   exhausted: 'Exhausted',
   remain: 'Available',

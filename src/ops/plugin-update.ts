@@ -113,6 +113,8 @@ export interface ChannelPluginUpdateDone {
   readonly label: string
   readonly pluginId: string
   readonly tag: string
+  /** 装的是包内置 DLL（上游拿不到的兜底），界面要说明「内置版本、可能比上游旧」。 */
+  readonly offline?: boolean
 }
 
 /** 更新失败的一个渠道插件。 */
@@ -510,6 +512,7 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
           label: target.label,
           pluginId: target.pluginId,
           tag: outcome.tag ?? '',
+          ...(outcome.offline === true ? { offline: true } : {}),
         })
       } else {
         failed.push({
@@ -584,6 +587,23 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
 
     const updated: ChannelPluginUpdateDone[] = []
     const failed: ChannelPluginUpdateFailed[] = []
+    /**
+     * prepare 阶段就失败的渠道（全新机器 GitHub 下载不通时 `evaluated` 常常是
+     * undefined —— 这里是失败原因的唯一出处）。不接住的话，「修复」把下载失败
+     * 吞成一次无信息的成功：用户看到流程跑完、页签照旧 404，却不知道为什么
+     * （2026-12-29 实机：对方机器 WorkBuddy / MiniMax 都没装上、点修复无反馈）。
+     */
+    const prepareFailed = new Map<string, string>()
+    const downloaded = prepared.downloaded ?? {}
+    for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+      const row = downloaded[source.channel] as { failed?: unknown; error?: unknown } | undefined
+      if (row?.failed === true) {
+        prepareFailed.set(
+          source.channel,
+          typeof row.error === 'string' && row.error !== '' ? row.error : 'unknown',
+        )
+      }
+    }
     if (evaluated !== undefined) {
       for (const entry of evaluated.entries) {
         if (entry.unavailable === true) continue
@@ -611,8 +631,11 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
             label: entry.label,
             pluginId: entry.pluginId,
             tag: outcome.tag ?? '',
+            ...(outcome.offline === true ? { offline: true } : {}),
           })
         } else {
+          /** 重装尝试的失败更具体，同渠道只报它这一次。 */
+          prepareFailed.delete(entry.channel)
           failed.push({
             channel: entry.channel,
             label: entry.label,
@@ -621,6 +644,16 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
           })
         }
       }
+    }
+    for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+      const error = prepareFailed.get(source.channel)
+      if (error === undefined) continue
+      failed.push({
+        channel: source.channel,
+        label: channelLabel(source.channel),
+        pluginId: source.pluginId,
+        error,
+      })
     }
 
     const ensured = await deps.runtime.ensure()

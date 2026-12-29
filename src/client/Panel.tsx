@@ -27,6 +27,7 @@ import type { StatusInput, StatusView } from './status-text.ts'
 import {
   channelUpdatesResultLine,
   channelUpdatesView,
+  channelRepairResultLine,
   type ChannelPluginsUpdateInfo,
   type ChannelPluginsUpdateOutcome,
 } from './channel-update-text.ts'
@@ -340,7 +341,14 @@ export function Panel(props: PanelProps): ReactNode {
       statusResource.reload({ force: true }),
       updateResource.reload({ force: true }),
     ])
-    if (result.ok) return undefined
+    if (result.ok) {
+      /**
+       * ⚠️ `ok: true` 只说明「流程跑完、CPA 已重启」—— 单个渠道没装上挂在
+       * `failed` 里，不读它就是「修复成功但页签照旧 404」的无反馈死循环。
+       */
+      const partial = channelRepairResultLine(result, t)
+      return partial === '' ? undefined : partial
+    }
     const reason = typeof result.error === 'string' ? result.error : ''
     return reason === ''
       ? t('loadFailed')

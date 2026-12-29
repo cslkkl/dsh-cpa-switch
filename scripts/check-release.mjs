@@ -185,6 +185,37 @@ export function checkRelease(root = process.cwd()) {
     'package.json 声明了 MIT，仓库就必须带这个文件。',
   )
 
+  // --- 渠道 DLL 内置件（GitHub 不可达时的安装兜底；vendor/ 不进 git，prepack 生成）------
+  // 开发态没有 vendor 是常态 —— 断言只在「已生成」时查一致性，防的是
+  // 「prepack 跑了一半 / manifest 与 dll 对不上」发出去的包。
+  require_(
+    'files 含 vendor/plugins/*.dll',
+    Array.isArray(pkg.files) && published('vendor/plugins/cpa-workbuddy.dll', pkg.files),
+    '受限网络下渠道插件全靠内置件；files 漏了它，发出去的包就没有兜底。',
+  )
+  const vendorManifestPath = join(root, 'vendor', 'plugins', 'manifest.json')
+  if (existsSync(vendorManifestPath)) {
+    let vendorManifest
+    try {
+      vendorManifest = JSON.parse(readFileSync(vendorManifestPath, 'utf8'))
+    } catch (error) {
+      failures.push(`vendor/plugins/manifest.json — 读不到或不是合法 JSON：${String(error)}`)
+    }
+    if (vendorManifest !== undefined && vendorManifest !== null) {
+      for (const [pluginId, entry] of Object.entries(vendorManifest)) {
+        require_(
+          `vendor 内置件 ${pluginId}`,
+          entry !== null &&
+            typeof entry === 'object' &&
+            isText(entry.tag) &&
+            /^[a-f0-9]{64}$/.test(String(entry.sha256 ?? '')) &&
+            existsSync(join(root, 'vendor', 'plugins', `${pluginId}.dll`)),
+          'manifest 有记录、tag 非空、sha256 合法、dll 在盘上 —— 缺一，内置兜底就是空话。',
+        )
+      }
+    }
+  }
+
   // --- 展示元数据 -----------------------------------------------------------------------
 
   const LOCALE_DIR = 'locale'

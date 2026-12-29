@@ -38,7 +38,24 @@ export interface ChannelPluginsUpdateInfo {
 export interface ChannelPluginsUpdateOutcome {
   readonly ok?: boolean
   readonly stopped?: unknown
-  readonly updated?: readonly { readonly label?: unknown; readonly tag?: unknown }[]
+  readonly updated?: readonly {
+    readonly label?: unknown
+    readonly tag?: unknown
+    readonly offline?: unknown
+  }[]
+  readonly failed?: readonly { readonly label?: unknown; readonly error?: unknown }[]
+  readonly error?: unknown
+}
+
+/** 渠道自愈的结果（POST `{action:'repair'}` 返回）。 */
+export interface ChannelPluginsRepairOutcome {
+  readonly ok?: boolean
+  readonly started?: unknown
+  readonly updated?: readonly {
+    readonly label?: unknown
+    readonly tag?: unknown
+    readonly offline?: unknown
+  }[]
   readonly failed?: readonly { readonly label?: unknown; readonly error?: unknown }[]
   readonly error?: unknown
 }
@@ -138,7 +155,11 @@ export function channelUpdatesResultLine(
   const updated = Array.isArray(outcome.updated) ? outcome.updated : []
   const failed = Array.isArray(outcome.failed) ? outcome.failed : []
   const tags = updated
-    .map((item) => [text(item.label), text(item.tag)].filter((part) => part !== '').join(' '))
+    .map((item) => {
+      const base = [text(item.label), text(item.tag)].filter((part) => part !== '').join(' ')
+      /** 内置兜底件必须点名：它可能是打包时的旧版，不是刚从上游拿的。 */
+      return item.offline === true ? `${base}${t('channelPluginsBundledTag')}` : base
+    })
     .filter((part) => part !== '')
     .join(' · ')
   let line = ''
@@ -158,4 +179,28 @@ export function channelUpdatesResultLine(
     line = line === '' ? partial : `${line}；${partial}`
   }
   return line
+}
+
+/**
+ * 渠道自愈跑完后那一行话（修复按钮）。
+ *
+ * ⚠️ **`ok: true` 不等于「都修好了」**：单个渠道下载失败时宿主仍回 ok（CPA 已重启、
+ * 其余渠道已就位），失败挂在 `failed` 里。不读它，用户看到的就是「修复完成」而
+ * 页签照旧 404 —— 2026-12-29 实机：对方机器 GitHub 下载不通，连点两次修复都没有
+ * 任何一句原因。整笔失败（`ok: false`）走调用方原有的 reason 路径，这里不重复。
+ */
+export function channelRepairResultLine(
+  outcome: ChannelPluginsRepairOutcome | null,
+  t: Translate,
+): string {
+  if (outcome === null || outcome.ok !== true) return ''
+  const failed = Array.isArray(outcome.failed) ? outcome.failed : []
+  if (failed.length === 0) return ''
+  const detail = failed
+    .map((item) => {
+      const label = text(item.label) || 'plugin'
+      return `${label}（${text(item.error) || 'unknown'}）`
+    })
+    .join(' · ')
+  return t('channelPluginsRepairPartial', { detail })
 }

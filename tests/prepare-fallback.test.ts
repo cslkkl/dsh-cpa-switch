@@ -33,6 +33,8 @@ function fakeInstall(
   options: { failRepo?: string; failFreetier?: boolean; failChannels?: boolean } = {},
 ): InstallDeps {
   return {
+    /** 隔离开发机的真实 `vendor/`（见 `InstallDeps.bundleDir`）。 */
+    bundleDir: '',
     findAsset: async (source) => {
       if (source.latestApi.includes('mmqz')) throw new Error('404 Not Found')
       if (

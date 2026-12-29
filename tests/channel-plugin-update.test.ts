@@ -90,6 +90,8 @@ function dllForZip(name: string): string | undefined {
 /** 假下载 + 假解压：解压时只把对应的 DLL 写进 staging（模拟真实 zip 里的 `*.dll`）。 */
 function fakeInstall(overrides: InstallDeps = {}): InstallDeps {
   return {
+    /** 隔离开发机的真实 `vendor/`（见 `InstallDeps.bundleDir`）。 */
+    bundleDir: '',
     findAsset: async (source: { latestApi: string }) => {
       const byRepo: Record<string, { tag: string; name: string }> = {
         'ygq-future': {
@@ -550,6 +552,72 @@ describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DL
     expect(result.updated.map((item) => item.channel)).toContain('loomy')
     expect(readFileSync(join(pluginsDir, 'loomy.dll'), 'utf8')).toBe('new-loomy')
     expect(order).toEqual(['stop', 'setup.run', 'ensure'])
+  })
+
+  it('⚠️ CPA 没跑 + prepare 里渠道下载失败：failed 带出原因（不把无信息成功留给界面）', async () => {
+    // 全新机器 GitHub 下载不通正是这个形状：exe 在、渠道 dll 一个都没装上，
+    // evaluated 读不到（CPA 没跑）—— prepare 的 downloaded 是失败原因的唯一出处。
+    const order: string[] = []
+    const ops = makeOps({
+      runtime: {
+        status: async () => ({ running: false, owned: false, foreign: false }),
+        stop: async () => {
+          order.push('stop')
+          return { stopped: true }
+        },
+        ensure: async () => {
+          order.push('ensure')
+          return { running: true, owned: true }
+        },
+      } as unknown as CpaRuntime,
+      setup: {
+        run: async () => ({
+          ok: true,
+          downloaded: {
+            cpa: { reused: true },
+            plugins: { fallback: 'per-channel' },
+            workbuddy: { failed: true, error: '下载失败：connect timeout' },
+            'minimax-oauth': { failed: true, error: 'release 查询失败：503' },
+            loomy: { reused: true },
+            raccoon: { reused: true },
+            trae: { skipped: 'unavailable' },
+          },
+        }),
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(true)
+    if (result.ok !== true) throw new Error('unreachable')
+    expect(order).toEqual(['ensure'])
+    expect(result.updated).toEqual([])
+    expect(result.failed.map((item) => [item.channel, item.error])).toEqual([
+      ['workbuddy', '下载失败：connect timeout'],
+      ['minimax-oauth', 'release 查询失败：503'],
+    ])
+  })
+
+  it('CPA 在跑且重装也失败：同渠道只报重装那条，不重复', async () => {
+    const order: string[] = []
+    const ops = makeOps({
+      runtime: runtimeWith(order),
+      install: fakeInstall({
+        download: async () => {
+          throw new Error('下载失败：EOF')
+        },
+      }),
+      setup: {
+        run: async () => ({
+          ok: true,
+          downloaded: { workbuddy: { failed: true, error: '下载失败：prepare-timeout' } },
+        }),
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(true)
+    if (result.ok !== true) throw new Error('unreachable')
+    const workbuddy = result.failed.filter((item) => item.channel === 'workbuddy')
+    expect(workbuddy).toHaveLength(1)
+    expect(String(workbuddy[0]?.error)).toContain('EOF')
   })
 
   it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
