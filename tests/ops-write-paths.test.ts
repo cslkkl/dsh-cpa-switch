@@ -631,11 +631,11 @@ describe('签到记账本', () => {
 
   it('别的渠道的签到不记到本渠道', async () => {
     const cpa = makeCpa()
-    cpa.reply('/v0/management/plugins/trae/checkin', { summary: {} })
+    cpa.reply('/v0/management/plugins/loomy/checkin', { summary: {} })
     const ops = opsFor(cpa.gateway)
-    await ops.actions.run('trae', 'checkin', '0')
+    await ops.actions.run('loomy', 'checkin', '0')
 
-    expect(recorded('trae', '0')).toBe(true)
+    expect(recorded('loomy', '0')).toBe(true)
     expect(recorded('workbuddy', '0')).toBe(false)
   })
 })

@@ -247,6 +247,14 @@ export interface ChannelSpec {
   /** 模型目录从 auth-files/models 逐凭据读取（插件没有自己的模型管理路由时用）。 */
   readonly modelsFromCredentials?: boolean
   /**
+   * 逐凭据模型目录读完后，对 id 列表再收一道（可选）。
+   *
+   * 用在「同一个模型上游同时列两个 id」的渠道：omc-trae-oauth 的
+   * `auth-files/models` 对每个模型都给裸名与 `Trae/` 前缀两份，Trae 的适配在这里
+   * 只留裸名一份（见 `channels/trae.ts` 的 `mapModelIds`）。省略 = 只按字符串去重。
+   */
+  readonly mapModelIds?: (ids: readonly string[]) => readonly string[]
+  /**
    * 渠道插件的模型能力目录（响应 `{models:[…]}`，每条可带 `context_length` /
    * `max_output_tokens` / `supports_images`）。
    *

@@ -79,7 +79,12 @@ describe('能力与路径必须对得上', () => {
       const paths = [
         ...(channel.creditsPath === undefined ? [] : [channel.creditsPath]),
         ...(channel.configPath === undefined ? [] : [channel.configPath]),
-        channel.modelsPath,
+        /**
+         * `modelsFromCredentials` 的渠道走 CPA 的 `auth-files/models` 逐凭据接口
+         * （trae 的 omc 插件没有自己的模型路由），`modelsPath` 只是契约必填占位、
+         * 不会被打到 —— 不拿它来判定渠道名，否则只能填一个假的插件路径。
+         */
+        ...(channel.modelsFromCredentials === true ? [] : [channel.modelsPath]),
         ...Object.values(channel.actions),
         ...(channel.autoCheckin === undefined
           ? []

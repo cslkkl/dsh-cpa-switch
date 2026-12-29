@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { normalizeAccounts } from '../src/channels/normalize.ts'
+import { TRAE } from '../src/channels/trae.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { planText } from '../src/client/plan-text.ts'
 
@@ -83,78 +84,81 @@ describe('normalizeAccounts', () => {
     expect(account?.credits?.daily).toBeUndefined()
   })
 
-  it('解析 trae 的 credits_pool 结构，并带上可靠签到信号', () => {
+  it('Trae（omc-trae-oauth）从配额 bucket 的 description 读剩余与总额：2,445.28 / 2,450', () => {
     const payload = {
-      results: [
+      subscription: { plan: 'Credits', tierName: 'Trae CN' },
+      summary: [{ key: 'credits', label: 'Credits', value: 2445.2804, unit: 'credits' }],
+      groups: [
         {
-          auth_index: '7',
-          credits_pool_remain: 55,
-          credits_pool_known: true,
-          checked_in: true,
+          displayName: 'Trae CN',
+          buckets: [
+            {
+              window: 'Credits',
+              remainingFraction: 0.9980736326530613,
+              description: '2,445.28 / 2,450 credits left',
+            },
+          ],
         },
       ],
     }
-    const [account] = normalizeAccounts('trae', { results: [{ auth_index: '7' }] }, payload)
-    expect(account?.credits?.remain).toBe(55)
-    expect(account?.credits?.known).toBe(true)
-    expect(account?.checkin?.checkedToday).toBe(true)
+    const entry = TRAE.parseAccountCredits?.(payload, {})
+    expect(entry?.remain).toBe(2445.28)
+    expect(entry?.size).toBe(2450)
+    expect(entry?.used).toBeCloseTo(4.72, 5)
+    expect(entry?.known).toBe(true)
+    expect(entry?.packages).toEqual([])
   })
 
-  /**
-   * ⚠️ 这组是这个文件里**最重要**的判据。
-   *
-   * trae 实测**不给** `total_used` 与 `total_size`（2026-10-05 直连 CPA 核实：
-   * 只有 `credits_pool_remain`）。曾经这里填 `used: 0` + `size: remain`，
-   * 界面上就出现一个上游从没说过的「已用 0」，以及一条恒为 0% 的进度条。
-   *
-   * 判据钉在行为上：**缺失就是 `undefined`，不是 0**。
-   * 谁要是又把默认值填回去，这里立刻红。
-   */
-  it('trae 的 used 与 size 是 undefined —— 上游不给就不许编', () => {
-    const payload = {
-      results: [{ auth_index: '7', credits_pool_remain: 633, credits_pool_known: true }],
-    }
-    const [account] = normalizeAccounts('trae', { results: [{ auth_index: '7' }] }, payload)
-    expect(account?.credits?.remain).toBe(633)
-    expect(account?.credits?.used).toBeUndefined()
-    expect(account?.credits?.size).toBeUndefined()
-    expect(account?.credits?.packages).toEqual([])
+  it('Trae 配额没有可解析的 bucket 时退回 summary 的 credits 值，不编 size/used', () => {
+    const entry = TRAE.parseAccountCredits?.({ summary: [{ key: 'credits', value: 2350 }] }, {})
+    expect(entry?.remain).toBe(2350)
+    expect(entry?.size).toBeUndefined()
+    expect(entry?.used).toBeUndefined()
+    expect(entry?.known).toBe(true)
   })
 
-  it('trae 的 remain_known 与 credits_pool_known 是两条轴，不互相覆盖', () => {
-    // 实测形状：池子已知 true，但 fast/basic 那条 remain_known 是 false
-    const payload = {
-      results: [
-        {
-          auth_index: '7',
-          credits_pool_remain: 633,
-          credits_pool_known: true,
-          remain_known: false,
-          total_remain: null,
-          usage_model: 'unknown',
-        },
-      ],
-    }
-    const [account] = normalizeAccounts('trae', { results: [{ auth_index: '7' }] }, payload)
-    // 池子那条轴才是模型调用真正扣的钱 —— 它是 known
-    expect(account?.credits?.known).toBe(true)
-    // 剩余照常是真实值，没有被 remain_known=false 抹掉
-    expect(account?.credits?.remain).toBe(633)
+  it('Trae 配额读不懂时返回 undefined（界面显示 —，不编 0）', () => {
+    expect(TRAE.parseAccountCredits?.(undefined, {})).toBeUndefined()
+    expect(TRAE.parseAccountCredits?.({ groups: [{ buckets: [{}] }] }, {})).toBeUndefined()
   })
 
-  it('trae 无限量标记透传', () => {
-    const payload = {
-      results: [
-        {
-          auth_index: '7',
-          credits_pool_remain: 0,
-          credits_pool_known: true,
-          credits_pool_unlimited: true,
-        },
-      ],
-    }
-    const [account] = normalizeAccounts('trae', { results: [{ auth_index: '7' }] }, payload)
-    expect(account?.credits?.unlimited).toBe(true)
+  it('Trae 换到 omc 插件后没有签到 / 自动签到 / 旧管理动作', async () => {
+    const { channelOf } = await import('../src/channels/registry.ts')
+    const trae = channelOf('trae')
+    expect(trae?.capabilities.checkin).toBe(false)
+    expect(trae?.capabilities.autoCheckin).toBe(false)
+    expect(trae?.autoCheckin).toBeUndefined()
+    expect(trae?.actions).toEqual({})
+    // 凭据在 CPA auth-files 里，额度逐账号问 omc 的 quota 接口
+    expect(trae?.accountsPath).toBe('/v0/management/auth-files')
+    expect(trae?.creditsPerAccount).toBe(true)
+    expect(trae?.creditsPath).toContain('/plugins/omc-trae-oauth/quota')
+    // OAuth 登录条目必须是 CN 站（trae 会打开国际站）
+    expect(trae?.oauthProvider).toBe('trae-cn')
+  })
+
+  it('Trae 账号在 auth-files 里：auth_id 用文件名、昵称用 label、只留 Trae 自己的凭据', () => {
+    const [account] = normalizeAccounts(
+      'trae',
+      {
+        files: [
+          {
+            name: 'trae-1224230946215722.json',
+            provider: 'trae',
+            type: 'trae',
+            auth_index: 'idx-1',
+            label: '用户96518310932',
+            disabled: false,
+          },
+          { name: '.trae-device-identity-cn.json', provider: 'unknown', type: 'unknown' },
+        ],
+      },
+      undefined,
+    )
+    expect(account?.authId).toBe('trae-1224230946215722.json')
+    expect(account?.authIndex).toBe('idx-1')
+    expect(account?.nickname).toBe('用户96518310932')
+    expect(account?.checkin).toBeUndefined()
   })
 
   it('无 credits 数据时 credits 为 null', () => {
@@ -203,7 +207,8 @@ describe('normalizeAccounts', () => {
  */
 describe('账号显示名', () => {
   const one = (account: Record<string, unknown>): string | undefined =>
-    normalizeAccounts('trae', { accounts: [account] }, undefined)[0]?.nickname
+    normalizeAccounts('trae', { accounts: [{ provider: 'trae', ...account }] }, undefined)[0]
+      ?.nickname
 
   it('有 nickname 就用它', () => {
     expect(one({ auth_index: 'i', nickname: 'Zayn' })).toBe('Zayn')

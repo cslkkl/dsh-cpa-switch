@@ -185,66 +185,16 @@ describe('WorkBuddy 自动签到开关', () => {
   })
 })
 
-describe('Trae 自动签到开关', () => {
-  const CONFIG = '/v0/management/plugins/trae/config'
-
-  it('配置缺 checkin_auto 时默认开启；写 PATCH checkin_auto 并回读', async () => {
-    let cfg: Record<string, unknown> = { enabled: true }
+describe('Trae 已迁到 omc-trae-oauth：不再有自动签到', () => {
+  it('getAutoCheckin / setAutoCheckin 都如实回 unsupported（不向旧插件端点写）', async () => {
     const cpa = makeCpa()
-    cpa.reply(CONFIG, (init: CpaRequestInit | undefined) => {
-      if (init?.method === 'PATCH') {
-        cfg = { ...cfg, ...(JSON.parse(String(init.body)) as Record<string, unknown>) }
-        return { status: 'ok' }
-      }
-      return cfg
-    })
-
     const ops = opsFor(cpa.gateway)
-    expect(await ops.scheduling.getAutoCheckin('trae')).toEqual({ ok: true, enabled: true })
 
-    const off = await ops.scheduling.setAutoCheckin('trae', false)
-    expect(off).toEqual({ ok: true, enabled: false })
-    const write = cpa.calls.find((call) => call.path === CONFIG && call.init?.method === 'PATCH')
-    expect(write?.init?.method).toBe('PATCH')
-    expect(JSON.parse(String(write?.init?.body))).toEqual({ checkin_auto: false })
-    expect(await ops.scheduling.getAutoCheckin('trae')).toEqual({ ok: true, enabled: false })
-  })
-
-  it('账号列表在配置没有该键时也回传 autoCheckin=true', async () => {
-    const cpa = makeCpa()
-    cpa.reply('/v0/management/plugins/trae/accounts', {
-      accounts: [
-        {
-          auth_index: 'idx-trae',
-          auth_id: 'trae-1.json',
-          nickname: 'Trae甲',
-          status: 'active',
-          disabled: false,
-        },
-      ],
+    expect(await ops.scheduling.getAutoCheckin('trae')).toEqual({ ok: false, error: 'unsupported' })
+    expect(await ops.scheduling.setAutoCheckin('trae', true)).toEqual({
+      ok: false,
+      error: 'unsupported',
     })
-    cpa.reply('/v0/management/plugins/trae/credits', {
-      results: [
-        {
-          auth_index: 'idx-trae',
-          credits_pool_remain: 100,
-          credits_pool_known: true,
-          checked_in: true,
-        },
-      ],
-    })
-    cpa.reply('/v0/management/auth-files', { files: [] })
-    cpa.reply(CONFIG, { enabled: true })
-
-    const result = await opsFor(cpa.gateway).accounts.list('trae')
-    expect(result.ok).toBe(true)
-    const data = (
-      result as {
-        data?: { autoCheckin?: unknown; accounts?: { credits?: { remain?: number } }[] }
-      }
-    ).data
-    expect(data?.autoCheckin).toBe(true)
-    expect(data?.accounts?.[0]?.credits?.remain).toBe(100)
   })
 })
 

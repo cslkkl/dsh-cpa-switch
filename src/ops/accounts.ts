@@ -342,7 +342,13 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
               .filter((id) => id !== '')
           }),
         )
-        const ids = [...new Set(lists.flat())]
+        const rawIds = [...new Set(lists.flat())]
+        /**
+         * 同模型可能有两个 id（裸名 + 带前缀形态）；去重口径由 spec 的
+         * `mapModelIds` 给 —— 省略时只按字符串去重（见 `channels/trae.ts`）。
+         */
+        const ids =
+          channel.mapModelIds === undefined ? rawIds : [...new Set(channel.mapModelIds(rawIds))]
         return {
           ok: true,
           groups: [

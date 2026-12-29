@@ -87,16 +87,6 @@ export function createActionsOps(deps: ActionsDeps): ActionsOps {
           : JSON.stringify({ auth_index: authIndex })
     try {
       const data = await deps.gateway.fetch(path, { method: 'POST', body })
-      /**
-       * Trae 的签到响应常是「今日已签到」，且 CPA 的 credits 读有内部缓存：
-       * 立即重读会拿到签到前的余额。签到后强制刷新一次 credits，等新余额
-       * 落到 CPA，再返回给前端触发的重读，避免界面停留在旧积分。
-       */
-      if (plugin === 'trae' && kind === 'checkin') {
-        await deps.gateway
-          .fetch('/v0/management/plugins/trae/credits?refresh=1')
-          .catch(() => undefined)
-      }
       // 签到 / 任务会改余额与签到态：写完必须作废，否则紧接着的 `load()` 读到旧值
       deps.gateway.invalidateChannel(plugin)
       /**

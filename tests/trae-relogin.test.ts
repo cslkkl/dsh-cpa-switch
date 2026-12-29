@@ -1,70 +1,91 @@
+/**
+ * Trae（omc-trae-oauth）的「需重新登录」接线判据。
+ *
+ * 旧插件把 session dead 放在 credits 的 `results[].error` 里（旧判据见 git 历史）；
+ * 换到 omc 后 Trae 的额度走逐账号 quota 接口、没有 `results[]`，这条信号只剩
+ * CPA `/auth-files` 的 `note`。这里钉住：note 判死 → 按 `auth_id`（凭据文件名）
+ * 归到那个号，另一个号不受影响；即使被判死，额度仍照常读。
+ */
+
 import { describe, expect, it } from 'vitest'
 
-import { normalizeAccounts } from '../src/channels/normalize.ts'
+import type { CpaRequestInit } from '../src/cpa.ts'
+import type { CpaGateway } from '../src/gateway.ts'
+import { opsFor } from './ops-deps.ts'
 
-describe('Trae 登录态失效 → 需重新登录', () => {
-  it('credits 的 results[] 里 error 含 session_dead / 401 → needsRelogin=true', () => {
-    const payload = {
-      provider: 'trae',
-      results: [
-        {
-          auth_index: 'i-dead',
-          error:
-            'ent_usage: upstream session_dead (http 401): {"code":1001,"message":"not able to authenticate you"}（若 refresh 报 code 20101 则凭证链已被服务端轮换，需退出账号重新登录）',
-          nickname: '用户74288669119',
-          token_expired: true,
-        },
-        { auth_index: 'i-live', credits_pool_remain: 2400, credits_pool_known: true },
-      ],
-    }
-    const out = normalizeAccounts(
-      'trae',
-      {
-        results: [
-          { auth_index: 'i-dead', auth_id: 'trae-dead.json', nickname: 'dead' },
-          { auth_index: 'i-live', auth_id: 'trae-live.json', nickname: 'live' },
-        ],
-      },
-      payload,
-    )
-    expect(out[0]?.needsRelogin).toBe(true)
-    expect(out[1]?.needsRelogin).toBeUndefined()
-    expect(out[1]?.credits?.remain).toBe(2400)
-  })
+const AUTH_FILES = '/v0/management/auth-files'
+const QUOTA = '/v0/management/plugins/omc-trae-oauth/quota?auth_index='
 
-  it('token_expired:true 也算（哪怕 error 文案换了个说法）', () => {
-    const out = normalizeAccounts(
-      'trae',
-      { results: [{ auth_index: 'i1', auth_id: 't.json' }] },
-      { results: [{ auth_index: 'i1', token_expired: true, error: 'some other wording' }] },
-    )
-    expect(out[0]?.needsRelogin).toBe(true)
-  })
+/** 只回固定响应的假通道。 */
+function gatewayOf(replies: Readonly<Record<string, unknown>>): CpaGateway {
+  return {
+    async fetch(path: string, _init?: CpaRequestInit): Promise<unknown> {
+      return replies[path] ?? {}
+    },
+    async read<T>(_key: string, produce: () => Promise<T>): Promise<T> {
+      return await produce()
+    },
+    invalidateChannel(): void {},
+    async requireRunning(): Promise<undefined> {
+      return undefined
+    },
+    async requireReady(): Promise<undefined> {
+      return undefined
+    },
+    hasAdminKey: (): boolean => true,
+    cacheStats: (): { hits: number; misses: number } => ({ hits: 0, misses: 0 }),
+    port: 8317,
+  } as unknown as CpaGateway
+}
 
-  it('20101 只在独立词边界命中：requestId 1201017 不算登录态失效', () => {
-    const out = normalizeAccounts(
-      'trae',
-      { results: [{ auth_index: 'i1', auth_id: 't.json' }] },
-      {
-        results: [
+describe('Trae（omc-trae-oauth）需重新登录', () => {
+  it('auth-files 的 note 判死 → needsRelogin=true（按 auth_id 归到那条凭据）；额度照常读', async () => {
+    const gateway = gatewayOf({
+      [AUTH_FILES]: {
+        files: [
           {
-            auth_index: 'i1',
-            credits_pool_remain: 100,
-            error: 'HTTP 500; requestId 1201017; upstream busy',
+            name: 'trae-dead.json',
+            provider: 'trae',
+            type: 'trae',
+            auth_index: 'idx-dead',
+            label: 'dead',
+            note: 'CN · Session dead (401): re-login required',
+          },
+          {
+            name: 'trae-live.json',
+            provider: 'trae',
+            type: 'trae',
+            auth_index: 'idx-live',
+            label: 'live',
+            note: 'CN',
           },
         ],
       },
-    )
-    expect(out[0]?.needsRelogin).toBeUndefined()
-    expect(out[0]?.credits?.remain).toBe(100)
-  })
+      [`${QUOTA}idx-dead`]: { summary: [{ key: 'credits', value: 100 }] },
+      [`${QUOTA}idx-live`]: { summary: [{ key: 'credits', value: 200 }] },
+    })
 
-  it('独立的 20101 仍判为需重新登录', () => {
-    const out = normalizeAccounts(
-      'trae',
-      { results: [{ auth_index: 'i1', auth_id: 't.json' }] },
-      { results: [{ auth_index: 'i1', error: 'refresh failed: code 20101' }] },
-    )
-    expect(out[0]?.needsRelogin).toBe(true)
+    const result = await opsFor(gateway).accounts.list('trae')
+    expect(result.ok).toBe(true)
+    const accounts =
+      (
+        result as {
+          data?: {
+            accounts?: {
+              authId?: string
+              needsRelogin?: boolean
+              credits?: { remain?: number } | null
+            }[]
+          }
+        }
+      ).data?.accounts ?? []
+    const dead = accounts.find((account) => account.authId === 'trae-dead.json')
+    const live = accounts.find((account) => account.authId === 'trae-live.json')
+
+    expect(dead?.needsRelogin).toBe(true)
+    // 逐账号额度读的是 omc 的 quota 端点（每号一条）。
+    expect(dead?.credits?.remain).toBe(100)
+    expect(live?.needsRelogin).not.toBe(true)
+    expect(live?.credits?.remain).toBe(200)
   })
 })

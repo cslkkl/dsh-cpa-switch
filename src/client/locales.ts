@@ -306,7 +306,7 @@ export const zh = {
   checkinMechanismWorkbuddy:
     '签到：默认每天 09:00（本机时区）±3 小时随机错开；CN 每号 +100 积分，国际站 Free 25 / Pro 50 / Pro+ 100 / Ultra 200。套餐额度按周期重置，额外积分包按各自到期日失效。',
   checkinMechanismTrae:
-    '签到：每天 09:00（本机时区）自动签到；当前免费套餐 +50 积分/天，奖励入积分池、调用从同一池子扣。上游只给剩余，不显示总额与已用。',
+    'Trae 由 omc-trae-oauth 插件提供（Trae CN 的 v5 通道）：余额来自其配额接口（剩余 / 总额 / 已用），模型走 CPA 的 auth-files。本插件不提供签到与自动签到，请在 Trae 官方客户端或网页签到。',
   checkinMechanismLoomy:
     '签到：默认每天 00:10 后自动签到，领 5000 每日额度（每天发放、先扣这里、用不完不结转，约 00:05 清零）。\n永久积分 = 初始 5000 + 新手任务 10000 + 邀请码双方各 5000（每号限填一次），不清零、不过期、用完即止；当日池用完才扣永久积分；当前 prefer_daily 开启时，每日额度用完的号暂停到次日。\n`days_left` 是短信登录会话剩余（14 天硬过期），与积分无关；存了密码的账号自动续期。',
   checkinMechanismMinimax:
@@ -661,7 +661,7 @@ export const en: Record<LocaleKey, string> = {
   checkinMechanismWorkbuddy:
     'Check-in: daily around 09:00 local time, randomized within ±3h per account; CN +100 credits per account, international Free 25 / Pro 50 / Pro+ 100 / Ultra 200. Plan credits reset per cycle; extra credit packs expire on their own dates.',
   checkinMechanismTrae:
-    'Check-in: automatic daily at 09:00 local time; currently +50 credits/day on the free plan, added to and spent from the same credits pool. Upstream only reports remaining credits.',
+    'Trae is served by the omc-trae-oauth plugin (Trae CN v5 channel): credits come from its quota API (remaining / total / used) and models from CPA auth-files. This plugin offers no manual or automatic check-in — check in from the official Trae app or website.',
   checkinMechanismLoomy:
     'Check-in: automatic after 00:10 daily for a 5,000 daily pool (granted daily, spent first, no roll-over, reset around 00:05).\nPermanent credits = 5,000 initial + 10,000 one-time starter tasks + 5,000 from each side of an invite code (one use per account); they never expire and are used only after the daily pool. With prefer_daily on, an account whose daily pool is spent is parked until the next day.\n`days_left` is the SMS login session lifetime, not credits; password accounts auto-renew.',
   checkinMechanismMinimax:
