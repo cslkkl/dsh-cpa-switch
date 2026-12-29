@@ -317,6 +317,16 @@ export const zh = {
   loadFailedWith: '读取失败：{reason}',
   cannotConnect: '无法连接',
   /**
+   * 渠道插件未就绪（CPA 回 404）—— 这不是「读取失败」，是**能修好的环境缺件**。
+   *
+   * 文案只说事实 + 给动作：为什么 404 是猜不出来的（插件没装 / 没启用 / 版本旧），
+   * 所以不写「插件坏了」，写「这个渠道的插件没就绪」，并把修复按钮摆在旁边。
+   */
+  channelPluginMissing: '这个渠道的插件还没就绪（CPA 找不到该渠道的接口）',
+  channelPluginMissingHint:
+    '通常是渠道插件没装好、没启用，或版本太旧。点「修复」会重新准备环境并启动 CPA，修好后刷新页面即可。',
+  channelPluginFix: '修复',
+  /**
    * 汇总三格在**额度读不到**时的那两句话。
    *
    * ⚠️ **不说原因** —— 我们并不知道为什么（网络 / 凭据 / 上游抖动都可能），
@@ -363,6 +373,8 @@ export const zh = {
    */
   modelsHealth: '探测一下',
   modelsHealthHint: '给每个模型真发一句「hi」，看回的是不是空壳。会消耗少量额度。',
+  modelsHealthDisabled:
+    '这个渠道对批量请求敏感（非官方接入容易被上游判为异常调用），所以不提供「探测一下」。要验证模型，请在一次对话里单独发一句。',
   modelsHealthRunning: '正在探测…',
   modelsHealthSummary: '正常 {healthy} · 空回复 {empty} · 失败 {failed}',
   modelsHealthEmpty: '回了 200，但正文和思考都是空的 —— 用户选它只会得到一片空白',
@@ -477,7 +489,7 @@ export const zh = {
   quotaNoticeFreetierPlugin:
     '「免费模型（Free Tier）」额度机制（不是积分）：\n· Kilo 免费池（kilo-auto/free、openrouter/free、nvidia/*:free 等）：匿名免登录，按出口 IP 共享请求额度；官方没公布具体次数或剩余次数查询接口，第三方提到的约 200 请求/小时/IP 仅作参考；以实际返回 429 为准。\n· OpenCode Zen 免费模型（*-free 等）：按网络限免，用尽返回 429 FreeUsageLimitError。\n· OmniRush 那批（gpt-6-sol / gpt-6-astra 等）：需要先在控制台配置可用的 OmniRush 账号；能不能用取决于你的账号与上游本次响应。\n· 免费池可能记录 prompt 用于改进服务，别发敏感内容。这些模型花费恒为 ¥0。',
   quotaNoticeRaccoon:
-    '「商汤小浣熊」非官方接入说明（请先读完再登录）：\n· 账号风险：本渠道由第三方 CPA 插件 freetier 模拟官方客户端调用，并非商汤官方支持。商汤可能把外部调用判为异常：轻则临时限制（HTTP 429 / 200109，通常数小时后自行解除），重则账号所有对话被拒（403 / 200114，连官方桌面端与网页也一样）。请使用可承受风险的账号，不要用主号或重要账号；每个用户各自登录自己的账号，不要共享凭据，风险由使用者自行承担。\n· 添加账号：点「添加账号」会直接拉起小浣熊的 OAuth 授权页，在浏览器完成授权即可（不经过 FreeTier 2API 控制台）；登录成功后才会有账号与模型。\n· 每日积分：每天 00:00 发放（免费版 300 积分/天，Pro 500，企业 1000/人/天；以账号套餐与上游当日实际发放为准）；需在当天 24:00 前到官方网页（xiaohuanxiong.com/work）或官方客户端的「资源用量 › 积分明细」点「每日积分领取」，并完成阿里云验证码。领取后到账，有效期 7 天；当天未领取的额度在 24:00 作废。面板下方的「去官方领取每日积分」只打开官方网页，领取和验证码仍需你手动完成。freetier 的「小浣熊每日积分」任务（默认开、每天 08:00）只会读取 setting_info 尝试触发并检查 point_grant_popups；实测当前账号只返回可领取 300 积分、弹窗为空，不会自动入账，不能代替官方端手动领取和验证码。\n· 一次性登录奖励：桌面端登录奖励每号只能领一次，不是每日积分也不是每日签到；本面板不代领，可由 freetier 自己的任务流程处理。\n· 本面板不提供签到/一键任务，也没有自动签到开关：freetier 对小浣熊没有每日签到（/checkin 会跳过）。\n· 调用消耗账号积分；可用模型与额度以上游实际返回为准。',
+    '「商汤小浣熊」非官方接入说明（请先读完再登录）：\n· 账号风险：本渠道由第三方 CPA 插件 freetier 模拟官方客户端调用，并非商汤官方支持。商汤可能把外部调用判为异常：轻则临时限制（HTTP 429 / 200109，通常数小时后自行解除），重则账号所有对话被拒（403 / 200114，连官方桌面端与网页也一样）。请使用可承受风险的账号，不要用主号或重要账号；每个用户各自登录自己的账号，不要共享凭据，风险由使用者自行承担。\n· 添加账号：点「添加账号」会直接拉起小浣熊的 OAuth 授权页，在浏览器完成授权即可（不经过 FreeTier 2API 控制台）；登录成功后才会有账号与模型。\n· 每日积分：每天 00:00 发放（免费版 300 积分/天，Pro 500，企业 1000/人/天；以账号套餐与上游当日实际发放为准）；需在当天 24:00 前到官方网页（xiaohuanxiong.com/work）或官方客户端的「资源用量 › 积分明细」点「每日积分领取」，并完成阿里云验证码。领取后到账，有效期 7 天；当天未领取的额度在 24:00 作废。面板下方的「去官方领取每日积分」只打开官方网页，领取和验证码仍需你手动完成。freetier 的「小浣熊每日积分」任务（默认开、每天 08:00）只会读取 setting_info 尝试触发并检查 point_grant_popups；实测当前账号只返回可领取 300 积分、弹窗为空，不会自动入账，不能代替官方端手动领取和验证码。\n· 一次性登录奖励：桌面端登录奖励每号只能领一次，不是每日积分也不是每日签到；本面板不代领，可由 freetier 自己的任务流程处理。\n· 本面板不提供签到/一键任务，也没有自动签到开关：freetier 对小浣熊没有每日签到（/checkin 会跳过）。\n· 防风控：不要用脚本或并发任务同时点名多个小浣熊模型（2026-12-29 一次并发点名 10 个模型即被 429 / 200109 临时限制）；本渠道已关闭批量「探测一下」，其余使用也请尽量一次只用一个模型、串行低频。\n· 调用消耗账号积分；可用模型与额度以上游实际返回为准。',
   claimDailyOfficial: '去官方领取每日积分',
   claimDailyOfficialHint:
     '打开官方网页 xiaohuanxiong.com/work；登录后在「资源用量 › 积分明细」点「每日积分领取」，并完成验证码（本面板不会自动领取）。',
@@ -659,6 +671,10 @@ export const en: Record<LocaleKey, string> = {
   loadFailed: 'Could not load',
   loadFailedWith: 'Could not load: {reason}',
   cannotConnect: 'Unable to connect',
+  channelPluginMissing: 'This channel’s plugin isn’t ready yet (CPA has no endpoint for it)',
+  channelPluginMissingHint:
+    'Usually the channel plugin is missing, disabled, or too old. “Fix” re-prepares the environment and starts CPA; refresh the page when it finishes.',
+  channelPluginFix: 'Fix',
   creditsUnreadable: 'Credits unavailable',
   creditsUnreadableHint:
     'Click "{action}" in the toolbar to retry; if it keeps happening, check the account status for this channel in CPA',
@@ -680,6 +696,8 @@ export const en: Record<LocaleKey, string> = {
   modelsHealth: 'Probe models',
   modelsHealthHint:
     'Sends one "hi" to every model to see whether it answers with an empty shell. Uses a little credit.',
+  modelsHealthDisabled:
+    'This channel is sensitive to batch requests (unofficial access can be flagged as abnormal usage), so “Probe models” is unavailable. To verify a model, send a single message in a chat instead.',
   modelsHealthRunning: 'Probing…',
   modelsHealthSummary: '{healthy} healthy · {empty} empty · {failed} failed',
   modelsHealthEmpty:
@@ -735,7 +753,7 @@ export const en: Record<LocaleKey, string> = {
   quotaNoticeFreetierPlugin:
     'Free Tier quota rules (not credits):\n· Kilo free pool (kilo-auto/free, openrouter/free, nvidia/*:free, etc.): anonymous, no sign-in; the request allowance is shared per egress IP. No official request limit or remaining-quota endpoint is published. Third-party figures around 200 requests/hour/IP are only a reference; an actual 429 is authoritative.\n· OpenCode Zen free models (*-free, etc.): allowance depends on the network; exhaustion returns 429 FreeUsageLimitError.\n· OmniRush models (gpt-6-sol, gpt-6-astra, etc.): configure a working OmniRush account in the console first; availability depends on your account and the current upstream response.\n· Free pools may log prompts to improve their service; do not send sensitive content. These models cost ¥0.',
   quotaNoticeRaccoon:
-    'SenseTime Raccoon (商汤小浣熊) — unofficial integration, read before signing in:\n· Account risk: this channel uses the third-party CPA plugin freetier to call Raccoon while pretending to be the official client. It is not supported by SenseTime. Raccoon may treat external calls as abuse: a temporary restriction (HTTP 429 / 200109, usually lifted within hours) or, worse, all conversations rejected (403 / 200114, including in the official desktop and web clients). Use an account you can afford to lose, never your main or important account; each user must sign in with their own account and must not share credentials. You bear the risk.\n· Adding an account: “Add account” launches Raccoon’s OAuth authorization page directly in your browser (no FreeTier 2API console needed); accounts and models appear only after sign-in succeeds.\n· Daily credits: issued daily at 00:00 (free: 300 credits/day, Pro: 500, enterprise: 1,000/user/day; the account plan and the amount actually returned by upstream that day prevail). Claim them before 24:00 the same day under “Usage › Credit details” → “Claim daily credits” in the official client or at xiaohuanxiong.com/work, passing the Aliyun CAPTCHA. Claimed credits arrive immediately and remain valid for 7 days; unclaimed credits expire at the end of the day. The “Claim daily credits on the official site” button below only opens the official page; claiming and the CAPTCHA still require you to act there. freetier’s “Raccoon daily credits” task (on by default, runs at 08:00) only reads setting_info and checks point_grant_popups; on this account it returned 300 claimable credits with no grant popup, so it does not auto-credit and cannot replace the manual claim and CAPTCHA in the official client.\n· One-off sign-in reward: the desktop sign-in reward can be claimed only once per account; it is neither daily credits nor a daily check-in. This panel does not claim it for you; freetier’s own task flow may handle the one-off reward.\n· This panel has no check-in or run-tasks button for Raccoon, and no auto check-in switch: freetier has no daily check-in for Raccoon (/checkin skips it).\n· Calls spend the account’s credits; available models and balances depend on the upstream response.',
+    'SenseTime Raccoon (商汤小浣熊) — unofficial integration, read before signing in:\n· Account risk: this channel uses the third-party CPA plugin freetier to call Raccoon while pretending to be the official client. It is not supported by SenseTime. Raccoon may treat external calls as abuse: a temporary restriction (HTTP 429 / 200109, usually lifted within hours) or, worse, all conversations rejected (403 / 200114, including in the official desktop and web clients). Use an account you can afford to lose, never your main or important account; each user must sign in with their own account and must not share credentials. You bear the risk.\n· Adding an account: “Add account” launches Raccoon’s OAuth authorization page directly in your browser (no FreeTier 2API console needed); accounts and models appear only after sign-in succeeds.\n· Daily credits: issued daily at 00:00 (free: 300 credits/day, Pro: 500, enterprise: 1,000/user/day; the account plan and the amount actually returned by upstream that day prevail). Claim them before 24:00 the same day under “Usage › Credit details” → “Claim daily credits” in the official client or at xiaohuanxiong.com/work, passing the Aliyun CAPTCHA. Claimed credits arrive immediately and remain valid for 7 days; unclaimed credits expire at the end of the day. The “Claim daily credits on the official site” button below only opens the official page; claiming and the CAPTCHA still require you to act there. freetier’s “Raccoon daily credits” task (on by default, runs at 08:00) only reads setting_info and checks point_grant_popups; on this account it returned 300 claimable credits with no grant popup, so it does not auto-credit and cannot replace the manual claim and CAPTCHA in the official client.\n· One-off sign-in reward: the desktop sign-in reward can be claimed only once per account; it is neither daily credits nor a daily check-in. This panel does not claim it for you; freetier’s own task flow may handle the one-off reward.\n· This panel has no check-in or run-tasks button for Raccoon, and no auto check-in switch: freetier has no daily check-in for Raccoon (/checkin skips it).\n· Anti-throttling: do not use scripts or parallel tasks to hit multiple Raccoon models at once (on 2026-12-29, 10 models probed concurrently were all rejected with 429 / 200109 and the account was temporarily restricted). Batch “Probe models” is disabled for this channel; otherwise use one model at a time, serially, and at a low rate.\n· Calls spend the account’s credits; available models and balances depend on the upstream response.',
   claimDailyOfficial: 'Claim daily credits on the official site',
   claimDailyOfficialHint:
     'Opens xiaohuanxiong.com/work; after signing in, click “Claim daily credits” under Usage › Credit details and pass the CAPTCHA (this panel does not claim automatically).',

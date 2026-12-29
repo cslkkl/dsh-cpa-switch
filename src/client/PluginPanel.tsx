@@ -139,6 +139,14 @@ export interface PluginPanelProps {
    * 两者只在 boot 时相遇。值一律取后端回读 —— 不取请求值、不取意图文件。
    */
   readonly onAccountDisabled: (authIndex: string, disabled: boolean) => void
+  /**
+   * 这个渠道的插件没就绪（CPA 回 404 一类的「接口不存在」）时，让父级去修环境。
+   *
+   * 为什么把动作交回父级：准备环境那条路（`startCpa` / `runSetup`）只有
+   * `Panel` 有 `statusResource` / `setupResource`；在这里另起一套会让两处
+   * 各存一份「在装」的状态，互相不知道对方在跑。
+   */
+  readonly onChannelPluginMissing?: () => void | Promise<string | undefined>
 }
 
 /** 一个渠道的面板。 */
@@ -287,8 +295,14 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
    * 而且**不报错**。切渠道即清空，写入完成后也清空 —— 之后一律以回读为准。
    */
   const [switchDraft, setSwitchDraft] = useState<SwitchDraft | null>(null)
+  /** 「修复渠道插件」进行中：按钮禁用，避免重复触发下载/重启。 */
+  const [fixing, setFixing] = useState(false)
+  /** 「修复」失败时的原因（成功时为 undefined）。 */
+  const [fixError, setFixError] = useState<string | undefined>(undefined)
   useEffect(() => {
     setSwitchDraft(null)
+    // 切渠道后上一页的「修复失败原因」不该留在新渠道上
+    setFixError(undefined)
   }, [plugin])
 
   /**
@@ -739,7 +753,16 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
          * 收在账号网格下面展开的 `<details>` 里他会找不到（第一版就是这么做的）。
          * 勾选清单在它自己的弹窗里，见 `ModelVisibility.tsx`。
          */}
-        <ModelVisibility plugin={plugin} t={t} />
+        <ModelVisibility
+          plugin={plugin}
+          t={t}
+          /*
+           * 缺这个字段 = 旧宿主的响应（还没下发 modelProbe）。按允许处理，
+           * 避免「只刷新页面没重启 DSH」时所有渠道的探测按钮一起消失；
+           * 小浣熊由新宿主显式回 false 关门。
+           */
+          probeAllowed={capabilities.modelProbe !== false}
+        />
         {/* 刷新排**末尾**：它是「重看一遍」，不是对号做事（理由见上面那段注释） */}
         <Button
           variant="outline"
@@ -923,9 +946,43 @@ export function PluginPanel(props: PluginPanelProps): ReactNode {
 
       {accountsResource.error !== undefined && (
         <div className={css.failed}>
-          {accountsResource.error === 'cpa-unavailable'
-            ? t('cannotConnect')
-            : t('loadFailedWith', { reason: accountsResource.error })}
+          {accountsResource.error === 'cpa-unavailable' ? (
+            t('cannotConnect')
+          ) : accountsResource.error === 'channel-plugin-missing' ||
+            /^HTTP 404$/u.test(accountsResource.error) ? (
+            <>
+              <span>{t('channelPluginMissing')}</span>
+              <span>{t('channelPluginMissingHint')}</span>
+              {props.onChannelPluginMissing !== undefined && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={fixing}
+                  onClick={() => {
+                    if (fixing) return
+                    setFixing(true)
+                    setFixError(undefined)
+                    void (async () => {
+                      try {
+                        const error = await props.onChannelPluginMissing?.()
+                        if (typeof error === 'string' && error !== '') setFixError(error)
+                        await reload({ force: true })
+                      } catch (caught) {
+                        setFixError(caught instanceof Error ? caught.message : String(caught))
+                      } finally {
+                        setFixing(false)
+                      }
+                    })()
+                  }}
+                >
+                  {fixing ? t('refreshing') : t('channelPluginFix')}
+                </Button>
+              )}
+              {fixError !== undefined && <span className={css.error}>{fixError}</span>}
+            </>
+          ) : (
+            t('loadFailedWith', { reason: accountsResource.error })
+          )}
         </div>
       )}
 

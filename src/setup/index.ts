@@ -56,11 +56,12 @@ export {
   patchServerHost,
   patchStreamHeadTimeout,
   readConfigVersion,
+  readPluginEnabled,
   readSecretKeyFromConfig,
   renderConfig,
   writeConfig,
 } from './config.ts'
-export { prepare } from './prepare.ts'
-export type { PrepareInput, PrepareResult } from './prepare.ts'
+export { inspectChannelPlugins, prepare } from './prepare.ts'
+export type { ChannelEnvGaps, PrepareInput, PrepareResult } from './prepare.ts'
 export { SetupSession } from './session.ts'
 export type { SetupRunResult, SetupSessionDeps } from './session.ts'

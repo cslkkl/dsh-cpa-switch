@@ -136,6 +136,22 @@ describe('runBoot', () => {
   }
 
   /**
+   * **启动自愈**：只要 CPA 没在跑且生命周期开着，就调一次 `autoInstall()` ——
+   * 即使 `inspect().missing` 为空（exe / 某个 dll / config 都在）。
+   *
+   * 为什么：升级后新加的渠道在旧机器上缺的是「单个渠道的 DLL / enabled」，
+   * `inspect` 看不到这个缺口；不调 autoInstall 就会一直 404。
+   * 「齐不齐」由 `autoInstall` 自己判，它在全齐时不下载任何东西。
+   */
+  it('CPA 没在跑时总会调 autoInstall 做渠道自愈（哪怕整体环境看起来齐）', async () => {
+    seedConfig()
+    seed('cli-proxy-api.exe')
+    seed('plugins/cpa-workbuddy.dll')
+    await runBoot(depsOf(false))
+    expect(calls).toContain('autoInstall')
+  })
+
+  /**
    * ⚠️ **核心判据**：CPA 没起来（`start-timeout`）时也**必须**推一次清单。
    *
    * 旧写法在这一支只 warn 一句 —— 而 `refresh` 里本来就有兜底（回推上一份
@@ -261,6 +277,13 @@ describe('runBoot', () => {
     expect(readFileSync(configPath(), 'utf8')).not.toContain('api-keys:')
     expect(logs.some((line) => line.level === 'warn' && line.text.includes('鉴权'))).toBe(true)
   })
+
+  /** 种一个文件到托管 CPA 目录（`exec` 相对路径）。 */
+  function seed(relative: string): void {
+    const full = join(home, 'cpa-panel', 'runtime', 'cpa', relative)
+    mkdirSync(join(full, '..'), { recursive: true })
+    writeFileSync(full, 'stub', 'utf8')
+  }
 
   /** 种一份最小托管配置，返回种下的内容（好断言「一个字节没动」）。 */
   function seedConfig(): string {

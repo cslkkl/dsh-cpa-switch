@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { patchPluginEnabled } from '../src/setup/config.ts'
+import { patchPluginEnabled, readPluginEnabled } from '../src/setup/config.ts'
 
 let home = ''
 let previousHome: string | undefined
@@ -116,5 +116,58 @@ describe('patchPluginEnabled', () => {
     writeConfig(['plugins:', '  configs:', '    loomy:', '      enabled: true'].join('\n'))
     expect(patchPluginEnabled('x:\n  evil: true')).toBe(false)
     expect(patchPluginEnabled('')).toBe(false)
+  })
+})
+
+describe('readPluginEnabled', () => {
+  it('读得出显式 true / false；没写过这个插件块或没表过态 → undefined', () => {
+    writeConfig(
+      [
+        'plugins:',
+        '  enabled: true',
+        '  configs:',
+        '    loomy:',
+        '      enabled: true',
+        '    cpa-workbuddy:',
+        '      enabled: false',
+        '    freetier:',
+        '      priority: 1',
+        '',
+      ].join('\n'),
+    )
+    expect(readPluginEnabled('loomy')).toBe(true)
+    expect(readPluginEnabled('cpa-workbuddy')).toBe(false)
+    // 有块但没写 enabled：等于没表态
+    expect(readPluginEnabled('freetier')).toBeUndefined()
+    // 整块不存在：没表态
+    expect(readPluginEnabled('cpa-minimax-oauth')).toBeUndefined()
+  })
+
+  it('缩进不同（CPA 回写后的 4 空格）照样读对；段落外的同名键不算', () => {
+    writeConfig(
+      [
+        'config-version: 8',
+        'plugins:',
+        '  enabled: true',
+        '  dir: plugins',
+        '  configs:',
+        '    loomy:',
+        '      enabled: true',
+        '      auto_checkin: true',
+        'server:',
+        '  loomy:',
+        '    enabled: false',
+        '',
+      ].join('\n'),
+    )
+    expect(readPluginEnabled('loomy')).toBe(true)
+  })
+
+  it('文件不存在 / 没有 plugins 段 / 非法 id 一律 undefined（不猜）', () => {
+    expect(readPluginEnabled('loomy')).toBeUndefined()
+    writeConfig(['config-version: 8', 'server:', '  port: 8317', ''].join('\n'))
+    expect(readPluginEnabled('loomy')).toBeUndefined()
+    expect(readPluginEnabled('x:\n  evil: true')).toBeUndefined()
+    expect(readPluginEnabled('')).toBeUndefined()
   })
 })

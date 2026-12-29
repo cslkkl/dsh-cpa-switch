@@ -18,7 +18,51 @@ import { SOURCE_KEYS, managedCpaDir, managedConfigPath, managedPluginsDir } from
 import { countDlls, inspect, listPluginIds } from './download.ts'
 import { installChannelPlugin, installSource } from './install.ts'
 import type { InstallDeps, SetupStep } from './install.ts'
-import { patchPluginEnabled, renderConfig, writeConfig } from './config.ts'
+import { patchPluginEnabled, readPluginEnabled, renderConfig, writeConfig } from './config.ts'
+
+/** `DSH_CPA_SWITCH_DISABLED_CHANNELS` 声明的停用渠道集合（每次现读，不缓存）。 */
+function disabledChannelIds(): ReadonlySet<string> {
+  return new Set(
+    (process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id !== ''),
+  )
+}
+
+/** 渠道插件环境的缺口：缺 DLL 的渠道、DLL 在但配置里没表态的渠道。 */
+export interface ChannelEnvGaps {
+  /** 有可用上游、但 `plugins/` 下没有对应 DLL 的渠道 id。 */
+  readonly missing: readonly string[]
+  /** DLL 在磁盘上、但 `config.yaml` 里没有 `enabled:` 表态的渠道 id。 */
+  readonly unconfigured: readonly string[]
+}
+
+/**
+ * 查各托管渠道的插件环境是否齐（**启动自愈的判据**）。
+ *
+ * 为什么单列出来：`inspect()` 只看「有没有 exe / 有没有任意一个 dll / 有没有 config」，
+ * 它回答不了「Loomy 这个渠道的 dll 在不在、启没启用」。升级后新加的渠道
+ * （如 0.29.0 的小浣熊）在旧机器上正是这种缺口：整体 `ok: true`，点进该页签却 404。
+ *
+ * 只报**有可用上游**的渠道：Trae 的旧合集仓库已 404，缺它的 DLL 修不了，不算缺口。
+ */
+export function inspectChannelPlugins(): ChannelEnvGaps {
+  const disabled = disabledChannelIds()
+  const dir = managedPluginsDir()
+  const missing: string[] = []
+  const unconfigured: string[] = []
+  for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
+    if (source.unavailable === true) continue
+    if (disabled.has(source.channel)) continue
+    if (!existsSync(join(dir, `${source.pluginId}.dll`))) {
+      missing.push(source.channel)
+      continue
+    }
+    if (readPluginEnabled(source.pluginId) === undefined) unconfigured.push(source.channel)
+  }
+  return { missing, unconfigured }
+}
 
 /** `prepare` 的入参。 */
 export interface PrepareInput {
@@ -60,18 +104,11 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   /* 单机可选的停用渠道：`DSH_CPA_SWITCH_DISABLED_CHANNELS=qoder,zcode`。
      被停用的渠道即使 dll 还躺在 plugins/ 里，也**不会写进 config 的 enabled 清单** ——
      否则每次「重新准备环境」的 renderConfig 都会把用户删掉的渠道又启用回来。 */
-  const disabledChannels = new Set(
-    (process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter((id) => id !== ''),
-  )
+  const disabledChannels = disabledChannelIds()
 
   mkdirSync(managedCpaDir(), { recursive: true })
   const done: Record<string, unknown> = {}
   const hadConfig = existsSync(managedConfigPath())
-  /** 本次准备之前就有的 DLL —— 已有的启用/停用决定不动，只给**新装**的补 enabled。 */
-  const preexistingIds = new Set(listPluginIds(managedPluginsDir()))
 
   /**
    * 顺序即依赖：渠道插件解压进 `cpa/plugins/`，先有目录再谈别的；
@@ -168,14 +205,23 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   /**
    * 老机器补装新插件时，DLL 有了但已有 `config.yaml` 里的 `plugins.configs` 没有
    * 这一项 —— CPA 对未列出的插件默认 `enabled: false`，表现为「装好了却 404」。
-   * 只给**本次新出现**的 DLL 补 enabled；原本就在磁盘上的插件（用户可能故意没启用）
-   * 一个字节不动。
+   *
+   * ⚠️ **只给「磁盘上确实有 DLL、且配置里没表过态」的渠道补 enabled**：
+   * - DLL 不在（本次没装上 / 上游不可用）→ 不写 enabled —— 写了也只是让 CPA 去加载一个
+   *   不存在的插件，反而看不出「这个渠道根本没装」；
+   * - 配置里已有同名块（含用户显式 `enabled: false`）→ 一字节不动，那是用户的决定。
+   *
+   * 不按「本次是否新出现」过滤：配置与 DLL 可能不是同一次写进磁盘的（换过配置、
+   * 或只更新了 DLL），只认新出现会让这类机器永远 404。
    */
   if (hadConfig) {
-    const newlyPresent = listPluginIds(managedPluginsDir()).filter((id) => !preexistingIds.has(id))
+    const pluginsDir = managedPluginsDir()
     for (const source of CHANNEL_PLUGIN_UPDATE_SOURCES) {
       if (source.unavailable === true) continue
-      if (newlyPresent.includes(source.pluginId)) patchPluginEnabled(source.pluginId)
+      if (disabledChannels.has(source.channel)) continue
+      if (!existsSync(join(pluginsDir, `${source.pluginId}.dll`))) continue
+      if (readPluginEnabled(source.pluginId) === true) continue
+      patchPluginEnabled(source.pluginId)
     }
   }
 

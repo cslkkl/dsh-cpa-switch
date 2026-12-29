@@ -22,6 +22,7 @@ export const MINIMAXOAUTH = {
     school: false,
     import: false,
     login: true,
+    modelProbe: true,
   },
   aliasPrefix: 'minimax-oauth',
   /**

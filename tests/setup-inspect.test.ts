@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { inspect } from '../src/setup/download.ts'
 import { CONFIG_VERSION } from '../src/setup/config.ts'
+import { inspectChannelPlugins } from '../src/setup/prepare.ts'
 
 /**
  * 就位探测（`inspect()`）——**引导页与「配置代际不符」提示的唯一数据源**。
@@ -171,5 +172,83 @@ describe('inspect 的配置代际判据', () => {
   it('配置里读不到代际（缺那行）→ 按 CONFIG_VERSION 处理，不误报', () => {
     envWith(`config-version: ${String(CONFIG_VERSION)}\n`, 'server:\n  port: 8317\n')
     expect(inspect({}).configVersionMismatch).toBeUndefined()
+  })
+})
+
+/**
+ * 启动自愈的判据：每个托管渠道的 DLL 在不在、配置里有没有 enabled 表态。
+ *
+ * `inspect()` 的 `missing` 只看「整体空不空」；它报不出「只缺 Loomy 一个渠道」
+ * 这种升级后的常态缺口（那个缺口正好就是页签 404）。
+ */
+describe('inspectChannelPlugins 的渠道缺口判据', () => {
+  let home: string
+  const cpaDir = (): string => join(home, 'cpa-panel', 'runtime', 'cpa')
+  const seed = (relative: string, content = ''): void => {
+    const full = join(cpaDir(), relative)
+    mkdirSync(join(full, '..'), { recursive: true })
+    writeFileSync(full, content, 'utf8')
+  }
+  let previousDisabled: string | undefined
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'cpa-inspect-channels-'))
+    process.env.DSH_HOME = home
+    previousDisabled = process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS
+    delete process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS
+    mkdirSync(cpaDir(), { recursive: true })
+  })
+
+  afterEach(() => {
+    if (previousDisabled === undefined) delete process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS
+    else process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS = previousDisabled
+    delete process.env.DSH_HOME
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  it('什么 DLL 都没有：所有有上游的渠道都算 missing（无上游的 Trae 不算缺口）', () => {
+    const gaps = inspectChannelPlugins()
+    expect(gaps.missing).toEqual(['workbuddy', 'loomy', 'minimax-oauth', 'raccoon'])
+    expect(gaps.unconfigured).toEqual([])
+  })
+
+  it('只缺 Loomy 一个 DLL：missing 只点名 loomy（整体环境可以仍是 ok）', () => {
+    seed('cli-proxy-api.exe')
+    seed('plugins/cpa-workbuddy.dll')
+    seed('config.yaml', 'config-version: 8\n')
+    const gaps = inspectChannelPlugins()
+    expect(gaps.missing).toContain('loomy')
+    expect(gaps.missing).not.toContain('workbuddy')
+  })
+
+  it('DLL 在但配置里没表态 → unconfigured 点名；显式 true / false 都不算缺口', () => {
+    seed('plugins/cpa-workbuddy.dll')
+    seed('plugins/loomy.dll')
+    seed('plugins/cpa-minimax-oauth.dll')
+    seed('plugins/freetier.dll')
+    seed(
+      'config.yaml',
+      [
+        'plugins:',
+        '  enabled: true',
+        '  configs:',
+        '    cpa-workbuddy:',
+        '      enabled: true',
+        '    loomy:',
+        '      enabled: false',
+        '',
+      ].join('\n'),
+    )
+    const gaps = inspectChannelPlugins()
+    expect(gaps.missing).toEqual([])
+    // loomy 显式关掉 = 用户决定，不算缺口；MiniMax 与小浣熊没表态 → 要补
+    expect(gaps.unconfigured).toEqual(['minimax-oauth', 'raccoon'])
+  })
+
+  it('DSH_CPA_SWITCH_DISABLED_CHANNELS 里的渠道不算缺口（不替用户装回来）', () => {
+    process.env.DSH_CPA_SWITCH_DISABLED_CHANNELS = 'loomy,workbuddy'
+    const gaps = inspectChannelPlugins()
+    expect(gaps.missing).not.toContain('loomy')
+    expect(gaps.missing).not.toContain('workbuddy')
   })
 })

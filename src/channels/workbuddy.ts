@@ -19,6 +19,7 @@ export const WORKBUDDY = {
     school: true,
     import: true,
     login: true,
+    modelProbe: true,
   },
   aliasPrefix: 'wb',
   /** 浏览器 OAuth 登录的 WorkBuddy 凭据由 cpa-workbuddy 插件接管。 */

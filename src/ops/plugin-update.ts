@@ -143,7 +143,23 @@ export interface PluginUpdateOps {
   checkChannels(): Promise<ChannelPluginsCheckResult>
   /** 按渠道更新：只装当前有更新的插件；`channels` 可限定范围（空 = 全部）。 */
   updateChannels(channels?: unknown): Promise<ChannelPluginsUpdateOutcome>
+  /**
+   * 渠道插件**自愈**（页签 404 的修复）：停 CPA → 补缺的 DLL / 缺的 enabled /
+   * 过旧的 DLL → 重新启动 CPA。详见实现处的说明。
+   */
+  repairChannels(): Promise<ChannelPluginsRepairOutcome>
 }
+
+/** 渠道插件自愈的结果。 */
+export type ChannelPluginsRepairOutcome =
+  | {
+      readonly ok: true
+      /** 修复后 CPA 是否已经重新跑起来。 */
+      readonly started: boolean
+      readonly updated: readonly ChannelPluginUpdateDone[]
+      readonly failed: readonly ChannelPluginUpdateFailed[]
+    }
+  | OpsFailure
 
 /** 把路由传来的字符串收窄成来源类别；不认识时 `undefined`。 */
 function asSourceKey(value: string): SourceKey | undefined {
@@ -515,5 +531,108 @@ export function createPluginUpdateOps(deps: PluginUpdateDeps): PluginUpdateOps {
     return { ok: true, stopped, updated, failed }
   }
 
-  return { check, update, checkChannels, updateChannels }
+  /**
+   * 渠道插件自愈：用户看到某渠道页签「读取失败：HTTP 404」时点「修复」走这里。
+   *
+   * 顺序与理由：
+   * 1. **先趁 CPA 还跑着读出各插件版本**（停掉后 `/v0/management/plugins` 就调不到了）；
+   * 2. 停掉本插件拉起的 CPA（外部实例不能动，如实拒绝）；
+   * 3. `setup.run()` 重跑准备：补缺失的 DLL、给「磁盘有 DLL 但配置没 enabled」的渠道
+   *    补 enabled、补其它缺件（此时 CPA 已停，写配置不会和它抢写）；
+   * 4. 把「已装但落后上游」的 DLL 换新（`updateChannels` 的老逻辑）；
+   * 5. 把 CPA **重新拉起来** —— 这是与 {@link updateChannels}「保持停止」的区别：
+   *    用户点的是「修复」，修完就该能直接登录账号。
+   */
+  async function repairChannels(): Promise<ChannelPluginsRepairOutcome> {
+    const status = await deps.runtime.status()
+    if (status.foreign) {
+      return {
+        ok: false,
+        reason: 'foreign-instance',
+        error: '端口上的 CPA 不是本插件启动的（外部实例），不能自动停止它来修复',
+      }
+    }
+
+    let evaluated: EvaluatedChannels | undefined
+    if (status.running) {
+      const result = await evaluateChannels()
+      if (result.ok === true) evaluated = result
+    }
+
+    if (status.running) {
+      const stop = await deps.runtime.stop()
+      if (!stop.stopped) {
+        return {
+          ok: false,
+          reason: stop.reason ?? 'stop-failed',
+          error: '停不掉正在运行的 CPA —— 无法修复渠道插件',
+        }
+      }
+    }
+
+    const prepared = await deps.setup.run().catch((error: unknown) => ({
+      ok: false as const,
+      error: messageOf(error),
+    }))
+    if (prepared.ok !== true) {
+      return {
+        ok: false,
+        reason: 'prepare-failed',
+        error: `准备环境失败：${prepared.error ?? 'unknown'}`,
+      }
+    }
+
+    const updated: ChannelPluginUpdateDone[] = []
+    const failed: ChannelPluginUpdateFailed[] = []
+    if (evaluated !== undefined) {
+      for (const entry of evaluated.entries) {
+        if (entry.unavailable === true) continue
+        /**
+         * 换 DLL 的两种情况：
+         * - **已装版本落后上游**（`hasUpdate === true`）→ 换新；
+         * - **CPA 插件清单里没有它**（`installed === null` ⇒ `hasUpdate` 缺失）→
+         *   说明 DLL 没被加载 / 没被认出来（缺件已由 `setup.run()` 补过，这里再按上游
+         *   重装一次最新的），否则会停在「文件在、插件没注册」的 404 上。
+         * `hasUpdate === false`（明确已是最新）才跳过。
+         */
+        if (entry.hasUpdate === false) continue
+        const source = CHANNEL_PLUGIN_UPDATE_SOURCES.find(
+          (item) => item.channel === entry.channel,
+        ) as ChannelPluginUpdateSource
+        const asset = evaluated.assets.get(entry.channel)
+        const outcome = await installChannelPlugin(source, {
+          ...(deps.install ?? {}),
+          ...(asset === undefined ? {} : { asset }),
+        })
+        if (outcome.ok) {
+          patchPluginEnabled(entry.pluginId)
+          updated.push({
+            channel: entry.channel,
+            label: entry.label,
+            pluginId: entry.pluginId,
+            tag: outcome.tag ?? '',
+          })
+        } else {
+          failed.push({
+            channel: entry.channel,
+            label: entry.label,
+            pluginId: entry.pluginId,
+            error: outcome.error ?? 'unknown',
+          })
+        }
+      }
+    }
+
+    const ensured = await deps.runtime.ensure()
+    if (!ensured.running) {
+      return {
+        ok: false,
+        reason: ensured.reason ?? 'start-failed',
+        error: `环境已修复，但 CPA 没能启动（${ensured.reason ?? 'unknown'}）`,
+      }
+    }
+    return { ok: true, started: true, updated, failed }
+  }
+
+  return { check, update, checkChannels, updateChannels, repairChannels }
 }

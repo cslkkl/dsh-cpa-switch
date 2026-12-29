@@ -141,10 +141,11 @@ function makeOps(options: {
   gateway?: CpaGateway
   install?: InstallDeps
   runtime?: CpaRuntime
+  setup?: SetupSession
 }): ReturnType<typeof createPluginUpdateOps> {
   return createPluginUpdateOps({
     runtime: options.runtime ?? fakeRuntime({ running: false, owned: false, foreign: false }),
-    setup: {} as SetupSession,
+    setup: options.setup ?? ({} as SetupSession),
     gateway: options.gateway ?? fakeGateway(),
     install: options.install ?? fakeInstall(),
   })
@@ -448,6 +449,154 @@ describe('installChannelPlugin：单插件替换的失败边界', () => {
     expect(outcome.ok).toBe(false)
     expect(outcome.error).toContain('cpa-workbuddy.dll')
     expect(readFileSync(join(pluginsDir, 'cpa-workbuddy.dll'), 'utf8')).toBe('old')
+  })
+})
+
+describe('repairChannels：404 的渠道自愈（停 CPA → 补环境/换旧 DLL → 重启 CPA）', () => {
+  const configPath = (): string => join(home, '.dsh', 'cpa-panel', 'runtime', 'cpa', 'config.yaml')
+
+  beforeEach(() => {
+    for (const dll of [
+      'cpa-workbuddy.dll',
+      'loomy.dll',
+      'cpa-minimax-oauth.dll',
+      'trae.dll',
+      'freetier.dll',
+    ]) {
+      writeFileSync(join(pluginsDir, dll), `old-${dll}`, 'utf8')
+    }
+  })
+
+  function runtimeWith(order: string[]): CpaRuntime {
+    return {
+      status: async () => ({ running: true, owned: true, foreign: false }),
+      stop: async () => {
+        order.push('stop')
+        return { stopped: true }
+      },
+      ensure: async () => {
+        order.push('ensure')
+        return { running: true, owned: true }
+      },
+    } as unknown as CpaRuntime
+  }
+
+  it('停 CPA → setup.run 补环境 → 换过旧 DLL 并补 enabled → 重新拉起 CPA', async () => {
+    writeFileSync(
+      configPath(),
+      [
+        'config-version: 8',
+        'plugins:',
+        '  enabled: true',
+        '  dir: plugins',
+        '  configs:',
+        '    cpa-workbuddy:',
+        '      enabled: true',
+        '    loomy:',
+        '      enabled: true',
+        '    cpa-minimax-oauth:',
+        '      enabled: true',
+        '',
+      ].join('\n'),
+      'utf8',
+    )
+    const order: string[] = []
+    const ops = makeOps({
+      runtime: runtimeWith(order),
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(true)
+    if (result.ok !== true) throw new Error('unreachable')
+    expect(result.started).toBe(true)
+    expect(order).toEqual(['stop', 'setup.run', 'ensure'])
+    expect(result.updated.map((item) => item.channel).sort()).toEqual([
+      'minimax-oauth',
+      'raccoon',
+      'workbuddy',
+    ])
+    expect(result.failed).toEqual([])
+    expect(readFileSync(join(pluginsDir, 'cpa-workbuddy.dll'), 'utf8')).toBe('new-cpa-workbuddy')
+    expect(readFileSync(join(pluginsDir, 'freetier.dll'), 'utf8')).toBe('new-freetier')
+    // 已最新的 Loomy 与无上游的 Trae 不动
+    expect(readFileSync(join(pluginsDir, 'loomy.dll'), 'utf8')).toBe('old-loomy.dll')
+    expect(readFileSync(join(pluginsDir, 'trae.dll'), 'utf8')).toBe('old-trae.dll')
+    // 新装/更新的 freetier 补上了 enabled（否则 CPA 不加载它，继续 404）
+    expect(readFileSync(configPath(), 'utf8')).toContain('    freetier:\n      enabled: true')
+  })
+
+  it('CPA 清单里没有该插件（DLL 在但没被加载/认出）：按上游重装最新版，不停在 404', async () => {
+    const order: string[] = []
+    const ops = makeOps({
+      gateway: fakeGateway({
+        plugins: PLUGINS_PAYLOAD.plugins.filter((plugin) => plugin.id !== 'loomy'),
+      }),
+      runtime: runtimeWith(order),
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(true)
+    if (result.ok !== true) throw new Error('unreachable')
+    expect(result.updated.map((item) => item.channel)).toContain('loomy')
+    expect(readFileSync(join(pluginsDir, 'loomy.dll'), 'utf8')).toBe('new-loomy')
+    expect(order).toEqual(['stop', 'setup.run', 'ensure'])
+  })
+
+  it('外部 CPA 实例：拒绝自愈，不停它、不跑 setup、不拉进程', async () => {
+    const order: string[] = []
+    const ops = makeOps({
+      runtime: {
+        status: async () => ({ running: true, owned: false, foreign: true }),
+        stop: async () => {
+          order.push('stop')
+          return { stopped: true }
+        },
+        ensure: async () => {
+          order.push('ensure')
+          return { running: true, owned: false }
+        },
+      } as unknown as CpaRuntime,
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: true }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(false)
+    if (result.ok !== false) throw new Error('unreachable')
+    expect(result.reason).toBe('foreign-instance')
+    expect(order).toEqual([])
+  })
+
+  it('准备环境失败：如实报原因，不再去启动 CPA', async () => {
+    const order: string[] = []
+    const ops = makeOps({
+      runtime: runtimeWith(order),
+      setup: {
+        run: async () => {
+          order.push('setup.run')
+          return { ok: false, error: '下载失败：HTTP 503' }
+        },
+      } as unknown as SetupSession,
+    })
+    const result = await ops.repairChannels()
+    expect(result.ok).toBe(false)
+    if (result.ok !== false) throw new Error('unreachable')
+    expect(result.reason).toBe('prepare-failed')
+    expect(result.error).toContain('HTTP 503')
+    expect(order).toEqual(['stop', 'setup.run'])
   })
 })
 

@@ -431,6 +431,77 @@ export function patchStreamHeadTimeout(): boolean {
 }
 
 /**
+ * 读**已有**配置里 `plugins.configs.<pluginId>.enabled` 的当前值。
+ *
+ * 三种答案（与 {@link patchPluginEnabled} 的「已有块不动」是同一条边界）：
+ * - `true` / `false` —— 配置里**明确写了**这个布尔；
+ * - `undefined` —— 配置里没有这个插件块（或没有 `plugins.configs`），
+ *   等于「没表态」，只有这时才允许 {@link patchPluginEnabled} 补一行。
+ *
+ * ⚠️ 判据是「有没有显式写」，不是「跑起来有没有生效」—— 后者要问 CPA，
+ * 那是 ops 层的事；这里只回答「配置文件里有没有写死」。
+ */
+export function readPluginEnabled(pluginId: string): boolean | undefined {
+  if (!/^[A-Za-z0-9._-]+$/u.test(pluginId)) return undefined
+  let content: string
+  try {
+    content = readFileSync(managedConfigPath(), 'utf8')
+  } catch {
+    return undefined
+  }
+  const lines = content.split(/\r?\n/u)
+  const pluginsHead = lines.findIndex((line) => /^plugins:[ \t]*$/u.test(line))
+  if (pluginsHead < 0) return undefined
+  let pluginsEnd = lines.length
+  for (let i = pluginsHead + 1; i < lines.length; i++) {
+    if (/^[^\s#]/u.test(lines[i] ?? '')) {
+      pluginsEnd = i
+      break
+    }
+  }
+  let configsHead = -1
+  let configsIndent = ''
+  for (let i = pluginsHead + 1; i < pluginsEnd; i++) {
+    const match = /^([ \t]+)configs:[ \t]*$/u.exec(lines[i] ?? '')
+    if (match !== null) {
+      configsHead = i
+      configsIndent = match[1] ?? ''
+      break
+    }
+  }
+  if (configsHead < 0) return undefined
+
+  let configsEnd = pluginsEnd
+  for (let i = configsHead + 1; i < pluginsEnd; i++) {
+    const line = lines[i] ?? ''
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue
+    const indent = /^([ \t]*)/u.exec(line)?.[1] ?? ''
+    if (indent.length <= configsIndent.length) {
+      configsEnd = i
+      break
+    }
+  }
+
+  /** 找到 `<pluginId>:` 子块，再在它内部找 `enabled:`（缩进比插件名更深）。 */
+  for (let i = configsHead + 1; i < configsEnd; i++) {
+    const match = /^([ \t]+)([A-Za-z0-9._-]+):[ \t]*(?:#.*)?$/u.exec(lines[i] ?? '')
+    if (match === null || match[2] !== pluginId) continue
+    const pluginIndent = (match[1] ?? '').length
+    if (pluginIndent <= configsIndent.length) continue
+    for (let j = i + 1; j < configsEnd; j++) {
+      const line = lines[j] ?? ''
+      if (line.trim() === '' || line.trimStart().startsWith('#')) continue
+      const indent = /^([ \t]*)/u.exec(line)?.[1] ?? ''
+      if (indent.length <= pluginIndent) break
+      const value = /^[ \t]+enabled:[ \t]*(true|false)\b/u.exec(line)
+      if (value !== null) return value[1] === 'true'
+    }
+    return undefined
+  }
+  return undefined
+}
+
+/**
  * 把新装的渠道插件补进**已有**配置的 `plugins.configs.<pluginId>.enabled: true`。
  *
  * 为什么需要：`renderConfig` 只在配置文件不存在时写；老机器上新增一个渠道插件

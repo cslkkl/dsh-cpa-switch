@@ -137,6 +137,7 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       handle: async (request) => {
         if (request.method === 'POST') {
           const body = await readBody(request)
+          if (body.action === 'repair') return json(await ops.pluginUpdate.repairChannels())
           return json(await ops.pluginUpdate.updateChannels(body.channels))
         }
         return json(await ops.pluginUpdate.checkChannels())

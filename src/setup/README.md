@@ -54,23 +54,30 @@
     放 `overrides/` 则官方更新照常跑、补丁自动叠回。**退役 = 删 override 文件 +
     面板点一次「更新」**（只删文件不会变回官方版 —— 补丁已盖在 `plugins/` 里）
 - **`prepare.ts`** —— 环境准备的主流程：逐来源安装 → 写配置 → 探一次就位情况。
-  - 导出：`prepare` / 类型 `PrepareInput` / `PrepareResult`
+  - 导出：`prepare` / `inspectChannelPlugins` / 类型 `ChannelEnvGaps` / `PrepareInput` / `PrepareResult`
   - ⚠️ **「已有就跳过」不在这里** —— 它在 `install.ts` 里（见上）；本文件只管顺序与配置
   - ⚠️ 配置只在**文件不存在**时写 —— 用户手改过的不能被覆盖
   - 旧 `plugins` 合集包（`mmqz`，已 404）失败后**按渠道补装缺失的 DLL**（上游列表是
     `src/channel-plugin-updates.ts`；含 `freetier` → 小浣熊）；Trae 无独立上游，跳过不算失败。
     全新机器因此能装上 WorkBuddy / Loomy / MiniMax / freetier，旧来源失败不再让首次安装整体失败
-  - 已有 `config.yaml` 时，只给**本次新出现**的 DLL 补 `plugins.configs.<id>.enabled: true`
-    （`patchPluginEnabled`）；原本就在磁盘上的插件不动，避免撤销用户显式停用
+  - 已有 `config.yaml` 时，给**磁盘上有 DLL、但配置里没表过 `enabled`** 的渠道补
+    `plugins.configs.<id>.enabled: true`（`readPluginEnabled` 判表态 → `patchPluginEnabled`）；
+    已有同名块（含用户显式 `enabled: false`）一字节不动，`DSH_CPA_SWITCH_DISABLED_CHANNELS`
+    里的渠道跳过。不按「本次是否新出现」过滤 —— 配置与 DLL 可能不是同一次写进磁盘的
+  - `inspectChannelPlugins()` 查**每个托管渠道**的 DLL 在不在、`enabled` 表没表态
+    （`missing` / `unconfigured`）；`inspect()` 的 `missing` 只看整体空不空，报不出
+    「只缺 Loomy 一个渠道」这种升级后的 404 缺口
 - **`session.ts`** —— 环境准备的**运行态**：谁在跑、跑到哪了。
   - 导出：`SetupSession` / 类型 `SetupRunResult` / `SetupSessionDeps`
   - 三条语义：`inspect`（只读）/ `run`（一键准备）/ `autoInstall`（开机补装、失败不冒泡），
     第四条 `update`（换某个来源到上游最新版）与 `run` **共用同一把运行态锁**
+  - `autoInstall` 的动手判据是「`inspect().ok` 为假 **或** `inspectChannelPlugins()` 有缺口」：
+    缺单个渠道 DLL / 配置里没表态也算缺口（`boot` 在 CPA 未运行时总会调它一次）
   - ⚠️ 换版本**只能由用户显式触发**：上游随时可能改行为，静默升级等于把上游的风险灌给用户（F5）
 - **`config.ts`** —— `config.yaml` 生成与密钥派生。
   - 导出：`CONFIG_VERSION` / `STREAM_HEAD_TIMEOUT` / `readConfigVersion` / `renderConfig` /
     `patchModelAlias` / `patchServerHost` / `patchStreamHeadTimeout` /
-    `patchPluginEnabled` / `patchAccessApiKeys` / `writeConfig` / `generateSecretKey` /
+    `patchPluginEnabled` / `readPluginEnabled` / `patchAccessApiKeys` / `writeConfig` / `generateSecretKey` /
     `generateApiKey` / `looksLikeBcrypt` / `readSecretKeyFromConfig`
   - ⚠️ `CONFIG_VERSION` 是上游的**硬校验**值（不是 `8` 就拒绝启动，没有降级兼容）。
     它与 CPA 的**软件版本号没有映射关系** —— 上游不存在「版本 → 代际」的表，
@@ -80,7 +87,8 @@
     不再是一份会漂的手写常量
   - ⚠️ `readSecretKeyFromConfig` **必须挡掉 bcrypt 哈希** —— 那是校验用的，拿去当 Bearer 必然 401
   - `patchPluginEnabled(pluginId)`：给已有配置的 `plugins.configs` 补新插件的 `enabled: true`；
-    已有同名块（含显式 `enabled: false`）一字节不动，缩进跟随既有子键，找不到 `configs:` 就放弃
+    已有同名块（含显式 `enabled: false`）一字节不动，缩进跟随既有子键，找不到 `configs:` 就放弃。
+    `readPluginEnabled(pluginId)` 读当前表态：`true` / `false` / `undefined`（没写过或没表态）
   - ⚠️ 别名表只能在 **CPA 起来之后**才算得出，所以 `renderConfig` 写的那份没有别名；
     `patchModelAlias` 是起来之后补写的那条路（只追加、找不到 `oauth:` 段就放弃）
   - ⚠️ `patchServerHost` 是**老机器安全默认**的补齐路（`boot` 在 CPA 未运行时调）：

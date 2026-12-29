@@ -284,6 +284,16 @@ describe('GET /plugins 的响应体形状', () => {
       expect(plugin.dailyCreditsUrl).toBeUndefined()
     }
   })
+
+  it('批量模型探测能力随 /plugins 下发：小浣熊关闭，其余渠道开启', async () => {
+    const body = await pluginsBody()
+    const plugins = body.plugins ?? []
+    expect(plugins.length).toBeGreaterThan(0)
+    for (const plugin of plugins) {
+      const capabilities = plugin.capabilities as { modelProbe?: unknown } | undefined
+      expect(capabilities?.modelProbe, String(plugin.id)).toBe(plugin.id !== 'raccoon')
+    }
+  })
 })
 
 describe('README 的路由索引与代码一致', () => {

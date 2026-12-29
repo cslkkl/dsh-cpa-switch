@@ -163,6 +163,21 @@ export function runChannelPluginsUpdate(): Promise<ApiResult> {
   })
 }
 
+/**
+ * 渠道插件自愈：补缺的 DLL / enabled、换掉过旧的 DLL，并把 CPA 重新拉起来。
+ * 渠道页签报 404 时「修复」按钮走这里。
+ */
+export function repairChannelPlugins(): Promise<ApiResult> {
+  return post(paths.channelPluginsUpdate, { action: 'repair' }).then((result) => {
+    if (result.ok) {
+      invalidateReads(cacheKeys.pluginUpdate('channels'))
+      invalidateReads(cacheKeys.status)
+      invalidateReads(cacheKeys.accounts(''))
+    }
+    return result
+  })
+}
+
 /** 查 CPA 运行状态。 */
 export function fetchStatus(): Promise<ApiResult> {
   return api(paths.status)

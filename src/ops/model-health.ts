@@ -20,6 +20,11 @@
  * 3. **一次探测只回「这一轮看到什么」，不缓存、不落盘**：上游恢复得比我们的
  *    记录快，把结论写进状态文件只会变成新的腐烂源（见 `model-caps.ts` 的教训）。
  *
+ * ⚠️ **有上限仍然不够**：小浣熊这类非官方接入渠道，同一账号被并发点名多个模型
+ * 就会被上游判为异常调用（2026-12-29 实测 10 个 `sn-*` 模型同秒 429 / 200109）。
+ * 所以渠道 spec 可以声明 `capabilities.modelProbe: false` —— 本域对这类渠道
+ * **两种请求都拒绝**（`candidates` 与 `probe`），不发任何推理请求。
+ *
  * ## 「两把钥匙」——第一条真机事故（2026-11-18）
  *
  * 探测发的是 `/v1/chat/completions`，而本插件对 CPA 的**默认通道带的是管理密钥**
@@ -39,6 +44,7 @@
  */
 
 import { emptyCompletionOf } from '../health-probe.ts'
+import { channelOf as channelSpecOf } from '../channels/registry.ts'
 import { messageOf, type OpsResult } from './result.ts'
 
 /** 探测用的那一条消息 —— 固定、最短，尽量少烧 token。 */
@@ -111,6 +117,22 @@ function channelOf(value: unknown): string | undefined {
   return id === '' ? undefined : id
 }
 
+/**
+ * 这个渠道不允许批量探测时给的理由（`undefined` = 允许）。
+ *
+ * 判据只认渠道 spec 的 `capabilities.modelProbe`，不在这里按渠道名分叉 ——
+ * 非官方接入渠道由渠道自己声明，新增同类渠道只需在 spec 里写 false。
+ */
+function probeRefusalOf(id: string): OpsResult | undefined {
+  const spec = channelSpecOf(id)
+  if (spec === undefined || spec.capabilities.modelProbe) return undefined
+  return {
+    ok: false,
+    reason: 'probe-disabled',
+    error: `「${spec.label}」不提供模型健康探测：批量请求会被上游判为异常调用（429 / 200109）；要验证模型，请在一次对话里单独发一句。`,
+  }
+}
+
 /** 把一个数组切成 `size` 条一路，供并发跑。 */
 function lanes<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = Array.from({ length: Math.max(1, size) }, () => [])
@@ -148,6 +170,8 @@ export function createModelHealthOps(deps: ModelHealthDeps = {}): ModelHealthOps
   function candidates(channel: unknown): OpsResult {
     const id = channelOf(channel)
     if (id === undefined) return { ok: false, error: '缺少渠道。', reason: 'bad-shape' }
+    const blocked = probeRefusalOf(id)
+    if (blocked !== undefined) return blocked
     const rows = deps.candidateRows?.(id) ?? []
     return { ok: true, channel: id, rows: rows.map((row) => ({ id: row.id, bare: row.bare })) }
   }
@@ -208,6 +232,8 @@ export function createModelHealthOps(deps: ModelHealthDeps = {}): ModelHealthOps
      */
     const id = channelOf(channel)
     if (id === undefined) return { ok: false, error: '缺少渠道。', reason: 'bad-shape' }
+    const blocked = probeRefusalOf(id)
+    if (blocked !== undefined) return blocked
     const rows = deps.candidateRows?.(id) ?? []
 
     /** 每轮独立：并发的两次探测不许互相把对方「已经失败」传染过来。 */

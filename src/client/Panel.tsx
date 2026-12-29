@@ -8,7 +8,13 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Button, Pill, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { cacheKeys } from './cache-keys.ts'
-import { paths, runChannelPluginsUpdate, runSetup, startCpa } from './endpoints.ts'
+import {
+  paths,
+  repairChannelPlugins,
+  runChannelPluginsUpdate,
+  runSetup,
+  startCpa,
+} from './endpoints.ts'
 import { prefetch } from './read-cache.ts'
 import { PluginPanel } from './PluginPanel.tsx'
 import { progressLine } from './progress-text.ts'
@@ -168,7 +174,17 @@ export function Panel(props: PanelProps): ReactNode {
     setSetupAction(result.ok ? null : { phase: 'error', error: String(result.error ?? 'failed') })
     // 服务端已经落地了新状态，重读一次拿真值（不拿 POST 的返回猜）
     await setupResource.reload({ force: true })
-  }, [setupResource])
+    /**
+     * 准备完顺手把 CPA 拉起来。
+     *
+     * 为什么：环境齐了但进程没起，面板会停在「未运行」——用户还得再点一次
+     * 「启动」。而 `prepare` 只写磁盘（[src/setup/README.md](../../setup/README.md)），
+     * 拉起进程是 ops 层的事（`start` 走 `runtime.ensure()`）。
+     * 失败不阻断：状态条会如实显示没起来的原因，与「准备失败」是两条独立的反馈。
+     */
+    await startCpa().catch(() => undefined)
+    await statusResource.reload({ force: true })
+  }, [setupResource, statusResource])
 
   /**
    * 各渠道插件（WorkBuddy / Trae / Loomy / MiniMax）的上游版本查询。
@@ -251,6 +267,7 @@ export function Panel(props: PanelProps): ReactNode {
         school: false,
         import: false,
         login: false,
+        modelProbe: false,
       }
       return [
         ...base,
@@ -309,6 +326,26 @@ export function Panel(props: PanelProps): ReactNode {
     // `active` 在依赖里：用陈旧的闭包会导致「点完页签又被拉回去」
     if (!list.some((p) => p.id === active)) setActive(list[0]?.id ?? 'workbuddy')
   }, [pluginsResource.data, active])
+
+  /**
+   * 渠道页签 404 时的「修复」：宿主停 CPA → 重跑准备（补 DLL / enabled）→
+   * 换掉过旧 DLL → 重启 CPA。随后三处读数一起刷新。
+   *
+   * @returns 失败时给人看的原因；成功返回 undefined。
+   */
+  const repairChannel = useCallback(async (): Promise<string | undefined> => {
+    const result = await repairChannelPlugins()
+    await Promise.all([
+      setupResource.reload({ force: true }),
+      statusResource.reload({ force: true }),
+      updateResource.reload({ force: true }),
+    ])
+    if (result.ok) return undefined
+    const reason = typeof result.error === 'string' ? result.error : ''
+    return reason === ''
+      ? t('loadFailed')
+      : t('failedWith', { action: t('channelPluginFix'), reason })
+  }, [statusResource, setupResource, updateResource, t])
 
   /** 手动拉起 CPA；成功与否都**回读**状态，不拿 POST 的 `ok` 当运行态。 */
   const start = async (): Promise<void> => {
@@ -720,6 +757,11 @@ export function Panel(props: PanelProps): ReactNode {
              * 卡片不直接改父级的 props。
              */
             onAccountDisabled={() => {}}
+            /*
+             * 404 的「修复」：走宿主自愈（停 CPA → 重跑准备/换旧 DLL → 重启 CPA），
+             * 不在这里另拼一条安装流程。
+             */
+            onChannelPluginMissing={repairChannel}
           />
         )}
 

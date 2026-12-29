@@ -208,6 +208,17 @@ describe('模型可见性 · 真机事故回归', () => {
     expect(view).not.toContain('return null')
   })
 
+  /**
+   * ⚠️ **批量探测按钮由宿主下发的 `probeAllowed` 控制**（2026-12-29 小浣熊 429 教训）：
+   * 浏览器不许按渠道名分叉（那样新渠道漏一处就静默失效）；关闭的渠道要换成一句说明，
+   * 不能静默不画让人以为功能坏了。
+   */
+  it('探测按钮由宿主下发的 probeAllowed 控制，并说明为什么禁用', () => {
+    expect(view).toContain('probeAllowed')
+    expect(view).toContain("t('modelsHealthDisabled')")
+    expect(view + hook).not.toContain("'raccoon'")
+  })
+
   it('节的四种状态：失败优先于空（别把「读不到」说成「没有」）', () => {
     expect(sectionStateOf({ loading: true, error: undefined, count: 0 })).toBe('loading')
     expect(sectionStateOf({ loading: false, error: undefined, count: 0 })).toBe('empty')

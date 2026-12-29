@@ -240,6 +240,10 @@
     零报错）。这个名字由宿主按**推送侧同一份口径**给（`displayNameOf`），
     两侧逐字相同；2026-10-17 根修后它是裸名，渠道只在分组标题上（见根
     [AGENTS.md](../../AGENTS.md) 的活跃坑与[决策记录](../../.agents/notes/2026-10-17-model-name-root-fix.md)）
+  - ⚠️ **「探测一下」按钮由宿主下发的 `capabilities.modelProbe` 控制**（`probeAllowed`）：
+    小浣熊是非官方接入，批量点名多个模型会触发上游 429 / 200109（2026-12-29 实测 10 个模型同秒
+    被限），所以禁用时**不画按钮、改显示 `modelsHealthDisabled` 说明**（不是静默消失）；
+    浏览器不按渠道名分叉。宿主 `/api/v1/cpa/model-health` 对这类渠道也整笔拒绝，防旧页面直连
   - ⚠️ **入口按钮永远在**（哪怕读不到 / 读到 0 个）：状态在弹窗里说
     （加载中 / 读失败 + 原因 / 还没有模型）。第一版写成「读不到就 `return null`」，
     于是**任何接线错误都长成「这个功能不存在」**（2026-10-13 真机实踩，
@@ -594,6 +598,8 @@ ghost 是无边框文字样式，混在按钮行里像一句普通说明。
 **范围**：只盖**还没到的数据**。「添加账号」是真按钮、网格始终渲染，它不占位、也不参与卡数。
 
 **CPA 明确不可达时不摆骨架**（2026-12-29）：`/status` 已返回但 `running !== true`，或 `/status` 自身读取失败时，数据区直接显示「无法连接」；不挂账号面板 / 路由区，也不预取账号。宿主 `/accounts` 会走 `runtime.ensure()` 并等满启动超时，CPA 起不来时骨架会一直挂着；判定在 `status-text.ts` 的 `connectionUnavailableOf`，判据 `tests/status-text.test.ts` 与 `tests/skeleton.test.ts`。
+
+**渠道插件未就绪（404）不再只丢裸错误码**（2026-12-29）：宿主 `accounts` 读把 CPA 的 404 归一成 `channel-plugin-missing`（`reason: 'http-404'`）；`PluginPanel` 的 `accountsResource.error` 为它（或旧宿主的 `HTTP 404` 文案）时渲染「渠道插件未就绪」+ 说明 + 「修复」按钮；按钮调 `endpoints.repairChannelPlugins()`（POST `/api/v1/cpa/channel-plugins-update` `{action:'repair'}`），父级 `Panel.repairChannel` 负责刷新 `/setup` `/status` 与渠道版本三处读数，失败原因回传给面板显示。
 
 **扫光挂在「块」上，不在骨头上**（2026-10-07 维护者指出「同一张卡片里两种截然不同的动效同时播放」）：
 

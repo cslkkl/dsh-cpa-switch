@@ -37,7 +37,7 @@
 
 **1M 上下文（可选）**：把某渠道 id 填进 `context1mChannels`（如 `minimax-oauth`），插件会给该渠道推给宿主的 provider 带上 `anthropic-beta: context-1m-2025-08-07`，并把该渠道里 `model-caps` 声明了 `supportedContextWindows` 的模型窗口取到上限（如 MiniMax 的 `DeepSeek-Flash` / `MiniMax-M4` 从默认 400K → 1M）。⚠️ **默认关闭**：1M 更费额度，且要真正生效还依赖 CPA 打开 `passthrough-headers`（把请求头透传给渠道插件）与渠道插件本身透传 `anthropic-beta`——MiniMax 见上游 PR [enihsyou/cpa-minimax-oauth#1](https://github.com/enihsyou/cpa-minimax-oauth/pull/1)，未满足时开了也只是 DSH 侧压缩阈值放宽，上游仍按默认窗口处理。
 
-**停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=loomy,minimax-oauth`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。同一个变量也会让面板的渠道页签里不显示这些渠道（`/api/v1/cpa/plugins` 过滤）。只作用于「重新准备环境」的生成与渠道清单，不改已写好的 `config.yaml`。
+**停用某个渠道（可选）**：启动 DSH 前设环境变量 `DSH_CPA_SWITCH_DISABLED_CHANNELS=loomy,minimax-oauth`（逗号分隔的渠道 id）。`重新准备环境` 生成 `config.yaml` 的 `plugins.configs.<id>.enabled` 清单时会跳过这些 id —— 即使 `plugins/` 下还留着该渠道的 dll 也不会被启用（不会出现「删了又被 renderConfig 写回」）。启动自愈的渠道缺口检查与「补 enabled」同样跳过这些渠道。同一个变量也会让面板的渠道页签里不显示这些渠道（`/api/v1/cpa/plugins` 过滤）。只作用于生成、启动自愈与渠道清单，不会把已写好的 `enabled: true` 改成 false。
 
 **模型请求走本地代理（可选）**：启动 DSH 前设 `DSH_CPA_SWITCH_ROUTE_BASE_URL`（完整 URL，如 `http://127.0.0.1:8787/v1`），全部 CPA 渠道的模型请求会先经过它，再转发回 CPA 的 `/v1`；默认不设则直连 CPA。代理要提供 OpenAI 兼容入口并把请求转发到 CPA。改值或撤掉后下一次推送即生效，启动/重载的缓存快路径与读失败后的回推同样使用当前值；改回直连时端口不变即可。
 
@@ -121,6 +121,8 @@ freetier 的 `/quotas`，通常只有剩余积分、没有总额与已用，所�
   不勾只是不在下拉里，模型本身照常能调通。
 - **探测一下模型能不能用**：同一个「模型」弹窗里可以点「探测一下」，给每个模型真发一句
   「hi」，看上游回的是正常、空回复还是失败。探测会消耗少量额度，需要手动点。
+  小浣熊（非官方接入）不提供这一项：批量点名多个模型会被上游判为异常调用（429 / 200109），
+  弹窗里会显示原因而不是按钮；要验证模型，请在对话里单独发一句。
 
 加了新账号、删了账号，模型清单自动跟着变。机制与设计见[架构说明](ARCHITECTURE.md)。
 
@@ -220,6 +222,11 @@ MiniMax 发 `off`；Trae 的原生档位 `light` / `extra_high` 由插件在发 
   插件会重新生成一份。
 - 端口被占：先停掉那个外部实例，或把 `exePath` 指过去并填上它的管理密钥（面板会说明
   插件停不掉它、也用不上它的密钥）。
+- **某个渠道页签「读取失败：HTTP 404」**：说明 CPA 在跑，但这个渠道的插件没就绪
+  （缺 DLL、`config.yaml` 里没 `enabled`、或 DLL 太旧）。正常安装 / 升级时启动自愈会
+  自动补齐这些缺口；若仍出现，面板会显示「渠道插件未就绪」并给「修复」按钮 ——
+  点它会停 CPA → 补 DLL / 补 `enabled` / 换旧 DLL → 重新启动 CPA（外部实例拒绝）。
+  其它页签也 404 时多半是连到了另一个 CPA 实例（查端口 / `exePath`）。
 
 原因判定的实现与「认不出就不报原因」的口径见[架构说明](ARCHITECTURE.md)的防错清单（F46）。
 

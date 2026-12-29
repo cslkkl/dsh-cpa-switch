@@ -102,7 +102,10 @@ WorkBuddy 侧 id 叫 `kimi-k2.7`、name 是 `Kimi-K2.7-Code`）。**归属表必
     均支持图像），模型弹窗逐行标出上下文。余额 `POST /quotas` 只取 `vendor_id === 'raccoon'` 且
     `ok: true` 的条目，缺失 `remain` 不编 0。`capabilities` 里 `checkin` / `tasks` / `autoCheckin`
     都是 **false**：freetier 对小浣熊没有每日签到（`/checkin` 会跳过），本面板不代领一次性桌面
-    登录奖励，也避免「全部任务」误触同插件其它厂商。每日积分每天 00:00 发放（免费版 300、Pro 500、
+    登录奖励，也避免「全部任务」误触同插件其它厂商。`modelProbe` 同样为 **false**：面板不提供
+    「探测一下」、宿主对它的 `candidates` / `probe` 都回 `probe-disabled`（2026-12-29 并发点名
+    10 个 `sn-*` 模型被 429 / 200109，账号被临时限制；见
+    [决策记录](../../.agents/notes/2026-12-29-raccoon-no-batch-probe.md)）。每日积分每天 00:00 发放（免费版 300、Pro 500、
     企业 1000/人/天；以账号套餐与上游实际发放为准），需当天 24:00 前在官方端「资源用量 › 积分明细」
     点「每日积分领取」并过阿里云验证码（领取后 7 天有效）；`dailyCreditsUrl` 是面板机制说明下方的
     官方领取外链（只打开官方网页，不自动领取）；freetier 的 `raccoon_daily_grant` 任务（默认开、

@@ -24,6 +24,7 @@ export const LOOMY = {
     school: false,
     import: false,
     login: true,
+    modelProbe: true,
   },
   aliasPrefix: 'loomy',
   /** 原生弹窗：密码或短信验证码直连 CPA 的 Loomy 登录接口。 */

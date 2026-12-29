@@ -23,7 +23,7 @@ import { managedExePath } from './paths.ts'
 import type { SourceKey } from './paths.ts'
 import { installSource } from './install.ts'
 import type { InstallDeps, InstallOutcome, SetupStep } from './install.ts'
-import { prepare } from './prepare.ts'
+import { inspectChannelPlugins, prepare } from './prepare.ts'
 import type { PrepareResult } from './prepare.ts'
 
 /** 一键准备的结果：成功给 `PrepareResult`，抛出物收敛成 `{ok:false, error}`。 */
@@ -162,9 +162,20 @@ export class SetupSession {
   async autoInstall(): Promise<boolean> {
     try {
       const state = this.inspect()
-      if (state.ok) return false
+      /**
+       * 除了 exe / 任意 dll / config，还要看**每个托管渠道**齐不齐：
+       * 缺某个渠道的 DLL，或 DLL 在配置里没 enabled —— 这两种「整体 ok」的缺口
+       * 会让该渠道页签静默 404（`inspect()` 的 missing 看不出来）。
+       */
+      const channels = inspectChannelPlugins()
+      const channelGaps = channels.missing.length > 0 || channels.unconfigured.length > 0
+      if (state.ok && !channelGaps) return false
 
-      this.#deps.logger?.info?.('cpa-panel: auto install starting (missing: %o)', state.missing)
+      this.#deps.logger?.info?.(
+        'cpa-panel: auto install starting (missing: %o, channels: %o)',
+        state.missing,
+        channels,
+      )
       const result = await this.#prepare()
       this.#deps.logger?.info?.(
         'cpa-panel: auto install %s',

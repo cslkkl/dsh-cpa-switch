@@ -39,11 +39,18 @@ export interface ModelVisibilityProps {
   /** 渠道 id（模型清单按渠道读）。 */
   readonly plugin: string
   readonly t: Translate
+  /**
+   * 这个渠道允许面板批量探测模型吗（宿主下发 `capabilities.modelProbe`）。
+   *
+   * 小浣熊是非官方接入：一次并发点名多个模型会被上游判为异常调用，
+   * 所以宿主声明 false —— 这里不画探测按钮，改画一句说明。
+   */
+  readonly probeAllowed: boolean
 }
 
 /** 模型可见性入口：工具栏按钮 + 勾选弹窗。 */
 export function ModelVisibility(props: ModelVisibilityProps): ReactNode {
-  const { plugin, t } = props
+  const { plugin, t, probeAllowed } = props
   const models = useModelVisibility(plugin)
 
   return (
@@ -110,16 +117,25 @@ export function ModelVisibility(props: ModelVisibilityProps): ReactNode {
                * 且探测在飞时禁用 —— 连点两次就是两份额度。
                * `title` 挂 `modelsHealthHint`，把「会消耗少量额度」这件事讲在触发之前。
                */}
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={models.probing}
-                title={t('modelsHealthHint')}
-                onClick={models.probe}
-              >
-                {models.probing ? t('modelsHealthRunning') : t('modelsHealth')}
-              </Button>
+              {probeAllowed && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={models.probing}
+                  title={t('modelsHealthHint')}
+                  onClick={models.probe}
+                >
+                  {models.probing ? t('modelsHealthRunning') : t('modelsHealth')}
+                </Button>
+              )}
             </div>
+
+            {/*
+             * 非官方渠道不提供批量探测：一次并发点名多个模型会被上游判成异常调用
+             * （2026-12-29 小浣熊 10 个模型同秒 429 / 200109）。这不是「读不到」，
+             * 是**故意不给这个入口** —— 所以用 hint 说明原因，不画成错误。
+             */}
+            {!probeAllowed && <div className={css.hint}>{t('modelsHealthDisabled')}</div>}
 
             {/*
              * 探测结论一句话汇总。判据在 `modelHealthOf`（把计数算在纯函数里），

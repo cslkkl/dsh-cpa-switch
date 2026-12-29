@@ -39,6 +39,7 @@ export const TRAE = {
     school: false,
     import: false,
     login: true,
+    modelProbe: true,
   },
   aliasPrefix: 'trae',
   creditsPath: '/v0/management/plugins/trae/credits',

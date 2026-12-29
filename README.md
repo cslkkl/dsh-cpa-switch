@@ -24,7 +24,11 @@
 不用再开它的网页控制台。
 
 装完插件即可用：CPA 本体、仍能从上游获取的渠道插件（WorkBuddy / 讯飞 Loomy / MiniMax / freetier）、
-配置与密钥都由插件自动备好；新机器会按渠道补装缺失的插件（Trae 的旧合集仓库已 404，需要已有 DLL 或离线归档）。
+配置与密钥都由插件自动备好。启动时会补齐每个渠道缺的 DLL 与 `enabled` 标记，并把过旧的渠道插件换新；
+你只需要在渠道页签点「添加账号」登录，模型就会自动出现在选择器里
+（Trae 的旧合集仓库已 404，需要已有 DLL 或离线归档）。
+若某个渠道页签仍报「读取失败：HTTP 404」，面板会直接给出原因与「修复」按钮
+（停 CPA → 补齐/换新插件 → 重新启动）。
 你只需要 **DSH**；下载要能访问 GitHub Release（直连不通时配好代理）。
 
 > [!NOTE]
@@ -96,6 +100,10 @@
 > 连官方桌面端与网页也一样）。请使用可承受风险的账号，**不要用主号或重要账号**；每个用户
 > 各自登录自己的账号，不要共享凭据，风险由使用者自行承担。
 >
+> **防风控**：不要用脚本或并发任务同时探测/调用多个小浣熊模型（2026-12-29 一次并发点名 10 个
+> 模型，全部 429 / 200109，账号被临时限制）。面板已关闭该渠道的「探测一下」；其余使用也请尽量
+> 一次只用一个模型、串行低频。这只堵住本插件自身的批量探测，外部脚本直连 CPA 仍可能触发。
+>
 > **每日积分**：每天 00:00 发放（免费版 300 积分/天，Pro 500，企业 1000/人/天；以账号套餐
 > 与上游当日实际发放为准）。需在当天 24:00 前到官方客户端或网页（`xiaohuanxiong.com/work`）
 > 的「资源用量 › 积分明细」点「每日积分领取」，并完成阿里云验证码。领取后到账，有效期 7 天；
@@ -149,7 +157,7 @@
 
 > CLIProxyAPI 运行时产物直接取自上游官方 [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 的 Release；开发与调研另参考 [zlZayn/CLIProxyAPI](https://github.com/zlZayn/CLIProxyAPI)（`local-autobrowser` 分支）。早期版本曾改从 [cslkkl/CLIProxyAPI](https://github.com/cslkkl/CLIProxyAPI) 的 `release-windows` 工作流取件，但那是**手工触发**的，2026-12-09 实测已落后官方两个月（v8.0.13 vs v8.1.18），会让「更新」把运行时**降级**，故已切回官方源。
 
-> ⚠️ **渠道插件来源**：旧合集包 `mmqz/cpa-multi-plugins` 的 GitHub 账号 2026-11-09 被封、仓库 404，codeberg 镜像只有源码。现在准备环境会先试旧来源/离线归档，失败后按渠道从各自上游补装（WorkBuddy → `ygq-future/cpa-workbuddy`、Loomy → `MYSTERY2019/Loomy2api-CPAMC`、MiniMax → `enihsyou/cpa-minimax-oauth`、小浣熊 → `cxy2730/CLIProxyAPI-freetier2api-plugin` 的 `freetier`）；Trae 还没有独立上游，新机器装不上，只能复用已有 DLL 或离线归档。面板的「更新渠道插件」同样按渠道只替换单个 DLL，不会清空其它渠道，并会给已有配置中的新插件补 `enabled: true`。2026-12-09 对旧合集包候选继任者的复检与判断依据写在 `src/setup/paths.ts` 的 `plugins.mirrors` 注释里。
+> ⚠️ **渠道插件来源**：旧合集包 `mmqz/cpa-multi-plugins` 的 GitHub 账号 2026-11-09 被封、仓库 404，codeberg 镜像只有源码。现在准备环境会先试旧来源/离线归档，失败后按渠道从各自上游补装（WorkBuddy → `ygq-future/cpa-workbuddy`、Loomy → `MYSTERY2019/Loomy2api-CPAMC`、MiniMax → `enihsyou/cpa-minimax-oauth`、小浣熊 → `cxy2730/CLIProxyAPI-freetier2api-plugin` 的 `freetier`）；Trae 还没有独立上游，新机器装不上，只能复用已有 DLL 或离线归档。面板的「更新渠道插件」同样按渠道只替换单个 DLL，不会清空其它渠道；启动自愈与更新都会给「磁盘上有 DLL 但配置里没写过 `enabled`」的渠道补上 `enabled: true`（用户显式关掉的不动）。2026-12-09 对旧合集包候选继任者的复检与判断依据写在 `src/setup/paths.ts` 的 `plugins.mirrors` 注释里。
 
 ## 免责声明
 

@@ -297,6 +297,15 @@ export function createAccountsOps(deps: AccountsDeps): AccountsOps {
         },
       }
     } catch (error) {
+      /**
+       * CPA 管理接口回 404 = 这个渠道的插件没就绪（没装 / 没启用 / 太旧）。
+       *
+       * 翻成**稳定的错误码**交给面板：让界面按「渠道插件未就绪 + 修复按钮」渲染，
+       * 而不是猜 CPA 返回的原文（gin 的 404 是纯文本，换成 JSON 错误体时原文就变了）。
+       */
+      if ((error as { status?: unknown }).status === 404) {
+        return { ok: false, error: 'channel-plugin-missing', reason: 'http-404' }
+      }
       return { ok: false, error: messageOf(error) }
     }
   }

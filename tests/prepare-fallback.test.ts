@@ -170,6 +170,45 @@ describe('prepare：旧合集包 404 时按渠道补装', () => {
     expect(config.match(/loomy:/gu)).toHaveLength(1)
   })
 
+  it('已有 DLL 但配置里没写这个插件块：补上 enabled（不是本次新装也要补）；显式 false 不动', async () => {
+    mkdirSync(pluginsDir(), { recursive: true })
+    for (const dll of ['cpa-workbuddy.dll', 'loomy.dll', 'cpa-minimax-oauth.dll', 'freetier.dll']) {
+      writeFileSync(join(pluginsDir(), dll), 'existing', 'utf8')
+    }
+    mkdirSync(join(home, 'cpa-panel', 'runtime', 'cpa'), { recursive: true })
+    writeFileSync(
+      configPath(),
+      [
+        'config-version: 8',
+        'plugins:',
+        '  enabled: true',
+        '  dir: plugins',
+        '  configs:',
+        '    cpa-workbuddy:',
+        '      enabled: true',
+        // loomy 与 freetier 都没写 enabled（升级后才出现在配置里的渠道）
+        '    cpa-minimax-oauth:',
+        '      enabled: false',
+        '',
+      ].join('\n'),
+      'utf8',
+    )
+
+    const result = await prepare({
+      port: 8317,
+      secretKey: 'secret',
+      install: fakeInstall(),
+    })
+    expect(result.ok).toBe(true)
+    const config = readFileSync(configPath(), 'utf8')
+    expect(config).toContain('    loomy:\n      enabled: true')
+    expect(config).toContain('    freetier:\n      enabled: true')
+    // 用户显式关掉的渠道：不替用户打开
+    expect(config).toContain('    cpa-minimax-oauth:\n      enabled: false')
+    expect(config.match(/loomy:/gu)).toHaveLength(1)
+    expect(config.match(/freetier:/gu)).toHaveLength(1)
+  })
+
   it('已有配置但新装插件失败：不把整个准备拖垮（保留已有 DLL / 配置）', async () => {
     mkdirSync(pluginsDir(), { recursive: true })
     for (const dll of ['cpa-workbuddy.dll', 'loomy.dll', 'cpa-minimax-oauth.dll']) {

@@ -293,3 +293,42 @@ describe('模型健康探测：候选行', () => {
     })
   })
 })
+
+/**
+ * ⚠️ **非官方渠道禁用批量探测**（2026-12-29 实踩）。
+ *
+ * 16:06:27 同一账号被并发点名 10 个 `sn-*` 模型（外部脚本批量探测），全部返回
+ * 429 / 200109「检测到异常调用行为」，账号被商汤临时限制。那次不是本插件发的，
+ * 但面板的「探测一下」是同一个形态（默认并发 4、一轮覆盖全渠道模型）—— 所以
+ * 小浣熊渠道必须**两级都拒绝**：面板不画按钮，宿主也不允许发请求。
+ */
+describe('模型健康探测：小浣熊禁用批量探测', () => {
+  it('⚠️ probe 直接拒绝（probe-disabled），且**一发都不发**', async () => {
+    const { ops, sent } = makeOps(() => healthy())
+
+    const report = asReport(await ops.modelHealth.probe('raccoon'))
+
+    expect(report.ok).toBe(false)
+    expect(report.reason).toBe('probe-disabled')
+    expect(String(report.error)).toContain('商汤小浣熊')
+    expect(sent.length).toBe(0)
+  })
+
+  it('candidates 同样拒绝（「能探哪些」的答案是不能探）', () => {
+    const { ops } = makeOps(() => healthy())
+
+    const report = asReport(ops.modelHealth.candidates('raccoon'))
+
+    expect(report.ok).toBe(false)
+    expect(report.reason).toBe('probe-disabled')
+  })
+
+  it('其它允许探测的渠道照旧（不误伤）', async () => {
+    const { ops, sent } = makeOps(() => healthy())
+
+    const report = asReport(await ops.modelHealth.probe('trae'))
+
+    expect(report.ok).toBe(true)
+    expect(sent.length).toBe(ROWS.length)
+  })
+})

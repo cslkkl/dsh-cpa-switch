@@ -25,6 +25,11 @@
  * 重则账号所有对话被拒（403 / 200114，官方客户端同样受影响）。界面必须持续提示，
  * 不要把它描述成官方支持，也不要共享/复用他人的账号凭据。
  *
+ * ⚠️ 不做批量模型探测（`capabilities.modelProbe: false`）：2026-12-29 实测同一账号
+ * 在 16:06:27 同秒被点名 10 个 `sn-*` 模型（全部 429 / 200109「检测到异常调用行为」），
+ * 账号被临时限制。面板不提供「探测一下」，宿主也拒绝该渠道的探测请求；要验证模型，
+ * 请在一次对话里单独发一句。
+ *
  * @module dsh-cpa-switch/channels/raccoon
  */
 
@@ -71,6 +76,7 @@ export const RACCOON = {
     school: false,
     import: false,
     login: true,
+    modelProbe: false,
   },
   aliasPrefix: 'raccoon',
   /**

@@ -257,3 +257,23 @@ describe('判据本体的接线（不是重新实现一遍）', () => {
     expect((await listAccounts(ops))[0]?.needsRelogin).toBe(true)
   })
 })
+
+describe('渠道接口回 404：稳定错误码给面板画「修复」', () => {
+  it('CPA 回 404（不管原文是什么）→ channel-plugin-missing + reason http-404', async () => {
+    const notFound = Object.assign(new Error('404 page not found'), { status: 404 })
+    const ops = opsFor(makeCpa({ [CREDITS]: { accounts: [] } }, { [ACCOUNTS]: notFound }))
+
+    const result = await ops.accounts.list('workbuddy')
+    expect(result).toMatchObject({ ok: false, error: 'channel-plugin-missing' })
+    expect((result as { reason?: string }).reason).toBe('http-404')
+  })
+
+  it('其它错误（500 / 网络）不冒充插件没就绪，原样带出原因', async () => {
+    const boom = Object.assign(new Error('HTTP 503'), { status: 503 })
+    const ops = opsFor(makeCpa({ [CREDITS]: { accounts: [] } }, { [ACCOUNTS]: boom }))
+
+    const result = await ops.accounts.list('workbuddy')
+    expect(result).toMatchObject({ ok: false, error: 'HTTP 503' })
+    expect((result as { reason?: string }).reason).toBeUndefined()
+  })
+})

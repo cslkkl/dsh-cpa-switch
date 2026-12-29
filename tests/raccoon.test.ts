@@ -154,7 +154,15 @@ describe('注册表：小浣熊是追加的第五个托管渠道', () => {
       tasks: false,
       autoCheckin: false,
       login: true,
+      modelProbe: false,
     })
+  })
+
+  it('⚠️ 不提供批量模型探测（2026-12-29 并发点名 10 个模型被 429 / 200109）', () => {
+    expect(channelOf('raccoon')?.capabilities.modelProbe).toBe(false)
+    for (const id of CHANNEL_IDS.filter((channel) => channel !== 'raccoon')) {
+      expect(channelOf(id)?.capabilities.modelProbe, id).toBe(true)
+    }
   })
 
   it('模型能力目录只取小浣熊：上下文窗口/输出上限/图像能力从 freetier /models 解析', () => {

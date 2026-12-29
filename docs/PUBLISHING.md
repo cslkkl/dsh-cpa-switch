@@ -171,13 +171,13 @@ gh release edit v<真正的版本> --latest
 
 ## 装完之后出问题
 
-| 症状                                  | 先查                                                       |
-| ------------------------------------- | ---------------------------------------------------------- |
-| 插件卡片不出现                        | profile 的 `dsh.profile.bundles` 里有没有它；`lib/` 建过没 |
-| 面板空白、无报错                      | `lib/client.js` 里有没有 `exports.inject`                  |
-| 浏览器控制台 `process is not defined` | React 被内联进产物 —— 查 `tsdown.config.ts` 的 externals   |
-| 接口 401                              | 管理密钥取不到；查 DSH 凭据库里的凭据引用                  |
-| 接口 404                              | 渠道未启用（`config.yaml` 里逐个渠道要 `enabled: true`）   |
+| 症状                                  | 先查                                                                       |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| 插件卡片不出现                        | profile 的 `dsh.profile.bundles` 里有没有它；`lib/` 建过没                 |
+| 面板空白、无报错                      | `lib/client.js` 里有没有 `exports.inject`                                  |
+| 浏览器控制台 `process is not defined` | React 被内联进产物 —— 查 `tsdown.config.ts` 的 externals                   |
+| 接口 401                              | 管理密钥取不到；查 DSH 凭据库里的凭据引用                                  |
+| 接口 404                              | 渠道插件未就绪：缺 DLL / 未 `enabled` / 太旧；页面有「修复」，或启动自愈补 |
 
 前三条的机制在根 [AGENTS.md](../AGENTS.md) 活跃坑与 [ARCHITECTURE.md](ARCHITECTURE.md) 的防错清单里
 （`lib/` 不入库、`exports.inject` 缺失静默、React 内联）。

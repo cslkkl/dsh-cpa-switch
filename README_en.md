@@ -25,10 +25,13 @@ inside DSH, without opening its own web console.
 
 Install the plugin and you are done: the CPA binary, every channel plugin still available
 upstream (WorkBuddy / iFlytek Loomy / MiniMax / freetier), the config and the admin key are all
-prepared by the plugin itself; on a fresh machine it installs missing plugins per channel (Trae's
-old bundle repository is gone, so it needs an existing DLL or an offline archive). You only need
-**DSH**; downloading needs access to GitHub Releases (configure a proxy where a direct connection
-does not work).
+prepared by the plugin itself. At startup it fills in any missing channel DLL and `enabled` flag
+and refreshes outdated channel plugins; all you do is click "Add account" on a channel tab and sign
+in — the models show up in the picker by themselves. (Trae's old bundle repository is gone, so it
+needs an existing DLL or an offline archive.) If a channel tab still shows "Could not load: HTTP
+404", the panel explains why and offers a "Fix" button (stop CPA → fill in/refresh plugins → start
+CPA again). You only need **DSH**; downloading needs access to GitHub Releases (configure a proxy
+where a direct connection does not work).
 
 > [!NOTE]
 > **The key never leaves the host**: every action in the panel is performed by the plugin on
@@ -150,6 +153,12 @@ and each `ChannelSpec`; per-item usage detail → [docs/USAGE.md](docs/USAGE.md)
 > your main or important account; each user must sign in with their own account and must not share
 > credentials. You bear the risk.
 >
+> **Anti-throttling**: do not use scripts or parallel tasks to probe/call several Raccoon models at
+> once (on 2026-12-29, 10 models probed concurrently were all rejected with 429 / 200109 and the
+> account was temporarily restricted). The panel disables "Probe models" for this channel; otherwise
+> use one model at a time, serially, and at a low rate. This only stops this plugin's own batch
+> probing — external scripts calling CPA directly can still trigger Raccoon's throttle.
+>
 > **Daily credits**: issued daily at 00:00 (free: 300 credits/day, Pro: 500, enterprise:
 > 1,000/user/day; the account plan and the amount actually returned by upstream that day prevail).
 > Claim them before 24:00 the same day via "Claim daily credits" under Usage › Credit details in the
@@ -214,7 +223,7 @@ This project stands on the following open-source work, and thanks go to all of t
 
 > The CLIProxyAPI runtime artifact is taken directly from the official upstream [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) release; development and research additionally reference [zlZayn/CLIProxyAPI](https://github.com/zlZayn/CLIProxyAPI) (`local-autobrowser` branch). Earlier versions pulled from the `release-windows` workflow of [cslkkl/CLIProxyAPI](https://github.com/cslkkl/CLIProxyAPI), but that workflow is **manually triggered** and, measured on 2026-12-09, was two months behind upstream (v8.0.13 vs v8.1.18) — enough for an "update" to _downgrade_ the runtime, so the source was switched back to official.
 
-> ⚠️ **Channel-plugin sources**: the GitHub account behind the old bundle `mmqz/cpa-multi-plugins` was suspended on 2026-11-09 and the repository now 404s (the codeberg mirror carries source only). Environment setup now tries the old source/offline archive first, then installs missing plugins per channel from their own upstreams (WorkBuddy → `ygq-future/cpa-workbuddy`, Loomy → `MYSTERY2019/Loomy2api-CPAMC`, MiniMax → `enihsyou/cpa-minimax-oauth`, Raccoon → `cxy2730/CLIProxyAPI-freetier2api-plugin`'s `freetier`); Trae has no independent upstream yet, so fresh machines cannot install it and need an existing DLL or offline archive. The panel's "Update channel plugins" likewise replaces one DLL per channel without clearing the others and adds `enabled: true` for newly installed plugins in an existing config. The 2026-12-09 re-check of successors to the old bundle and the reasoning are recorded in the `plugins.mirrors` comment in `src/setup/paths.ts`.
+> ⚠️ **Channel-plugin sources**: the GitHub account behind the old bundle `mmqz/cpa-multi-plugins` was suspended on 2026-11-09 and the repository now 404s (the codeberg mirror carries source only). Environment setup now tries the old source/offline archive first, then installs missing plugins per channel from their own upstreams (WorkBuddy → `ygq-future/cpa-workbuddy`, Loomy → `MYSTERY2019/Loomy2api-CPAMC`, MiniMax → `enihsyou/cpa-minimax-oauth`, Raccoon → `cxy2730/CLIProxyAPI-freetier2api-plugin`'s `freetier`); Trae has no independent upstream yet, so fresh machines cannot install it and need an existing DLL or offline archive. The panel's "Update channel plugins" likewise replaces one DLL per channel without clearing the others; both startup self-healing and updates add `enabled: true` to channels that have a DLL on disk but no `enabled` entry in the config (an explicit false stays untouched). The 2026-12-09 re-check of successors to the old bundle and the reasoning are recorded in the `plugins.mirrors` comment in `src/setup/paths.ts`.
 
 ## Disclaimer
 

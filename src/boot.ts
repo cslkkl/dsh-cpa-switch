@@ -192,8 +192,17 @@ async function bootSequence(
   const { readConfig, runtime, ops, setup, ensureRoutesFresh } = deps
   const cancelled = (): boolean => deps.isCancelled()
 
-  if (!portBusy && readConfig().manageLifecycle && missing.length > 0) {
-    deps.logger?.info?.('cpa-panel: environment incomplete (%o), preparing before start', missing)
+  /**
+   * **只要 CPA 没在跑、生命周期开着的，就调一次 `autoInstall()` 做启动自愈。**
+   *
+   * 不再以「`missing.length > 0`」为门槛：那只覆盖「整个环境空掉」的情况，
+   * 盖不住「exe / 别的渠道都在，单单缺一个渠道的 DLL，或它在 config.yaml 里
+   * 没 enabled」—— 这种整体 `ok: true` 的缺口会让该渠道页签 404
+   * （升级后新加的渠道就是这种形态）。`autoInstall()` 自己会先判到底缺不缺，
+   * 齐了就直接返回、不下载任何东西。
+   */
+  if (!portBusy && readConfig().manageLifecycle) {
+    deps.logger?.info?.('cpa-panel: ensuring environment before start (missing: %o)', missing)
     await setup.autoInstall()
     if (cancelled()) return
   }
