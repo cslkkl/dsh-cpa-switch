@@ -41,6 +41,8 @@ export const cacheKeys = {
   autoCheckin: (plugin: string): string => `autockin:${plugin}:`,
   /** 渠道级布尔开关的独立读（面板主读已带值，这条留作诊断 / 兜底）。 */
   channelSwitch: (plugin: string, id: string): string => `switch:${plugin}:${id}:`,
+  /** 同一渠道**所有**开关读的公共前缀（写操作按它作废）。 */
+  channelSwitchPrefix: (plugin: string): string => `switch:${plugin}:`,
 } as const
 
 /** 前置不满足的原因。字段语义与业务层的失败形状一致，但不带 `ok`。 */
@@ -157,6 +159,12 @@ export class CpaGateway {
      */
     this.#cache.invalidate(cacheKeys.accounts(plugin))
     this.#cache.invalidate(cacheKeys.autoCheckin(plugin))
+    /**
+     * 渠道级开关的读按 `switch:<渠道>:<开关>:` 缓存（`scheduling.getSwitch`），
+     * 写开关走的也是 `invalidateChannel` —— 漏清就是「写完仍读到旧值」，
+     * 正是上面注释警告的那个形态（2026-12-30 审计发现）。
+     */
+    this.#cache.invalidate(cacheKeys.channelSwitchPrefix(plugin))
   }
 
   /** 按前缀作废（诊断与测试用；业务写入请走 {@link invalidateChannel}）。 */

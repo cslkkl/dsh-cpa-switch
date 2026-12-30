@@ -253,6 +253,26 @@ describe('模型健康探测：鉴权失败要中断整轮', () => {
     expect(asReport(await ops.modelHealth.probe('workbuddy')).reason).toBe('unauthorized')
   })
 
+  /**
+   * ⚠️ 429 是**渠道级限流**，不是「这个模型坏了」（2026-12-30 审计）。
+   * 继续跑等于把一次限流复制成 N 行结论、再白烧 N−1 次真实推理请求 ——
+   * 与 2026-11-18 那个「401 复制成 35 行」同形态，只是原因换成了限流。
+   */
+  it('⚠️ 429 → 中断整轮（rate-limited），不把一次限流刷成 N 行', async () => {
+    const { ops, sent } = makeOps(() => {
+      throw refusal(429, 'too many requests')
+    })
+
+    const report = asReport(await ops.modelHealth.probe('workbuddy'))
+
+    expect(report.ok).toBe(false)
+    expect(report.reason).toBe('rate-limited')
+    expect(String(report.error)).toContain('限流')
+    expect(report.rows).toBeUndefined()
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.length).toBeLessThan(ROWS.length)
+  })
+
   it('⚠️ 没配调用密钥时不退回管理密钥，直接报缺钥匙', async () => {
     const { ops, sent } = makeOps(() => healthy(), { apiKey: '', adminKey: 'sk-admin-key' })
 

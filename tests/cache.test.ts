@@ -226,6 +226,43 @@ describe('业务层读路径与作废覆盖', () => {
     expect(cpaFetch.mock.calls.length).toBe(before)
   })
 
+  /**
+   * ⚠️ 渠道级布尔开关的读（`switch:<渠道>:<开关>:`）也在作废范围内。
+   * 2026-12-30 审计发现 `invalidateChannel` 只清 accounts / autoCheckin 两把键 ——
+   * 写完开关后那条独立读会在 TTL 内继续返回旧值，而它**不报错**，
+   * 正是本文件头注释警告过的形态。
+   */
+  it('⚠️ 作废一个渠道同样清掉它的渠道级开关读', async () => {
+    const { ops, gateway, cpaFetch } = makeOps()
+    cpaFetch.mockImplementation(async (_options: unknown, path: string) => {
+      if (path.endsWith('/loomy/overview')) return { settings: { daily_only: true } }
+      if (path.endsWith('/accounts')) return { accounts: [], checkin_auto: false }
+      return {}
+    })
+
+    await ops.scheduling.getSwitch('loomy', 'dailyOnly')
+    gateway.invalidateChannel('loomy')
+
+    const before = cpaFetch.mock.calls.length
+    await ops.scheduling.getSwitch('loomy', 'dailyOnly')
+    expect(cpaFetch.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('作废一个渠道不影响另一个渠道的开关读', async () => {
+    const { ops, gateway, cpaFetch } = makeOps()
+    cpaFetch.mockImplementation(async (_options: unknown, path: string) => {
+      if (path.endsWith('/loomy/overview')) return { settings: { daily_only: true } }
+      if (path.endsWith('/accounts')) return { accounts: [], checkin_auto: false }
+      return {}
+    })
+    await ops.scheduling.getSwitch('loomy', 'dailyOnly')
+    gateway.invalidateChannel('workbuddy')
+    const before = cpaFetch.mock.calls.length
+    await ops.scheduling.getSwitch('loomy', 'dailyOnly')
+    // 按渠道前缀清：别的渠道的开关读不许被连带打掉
+    expect(cpaFetch.mock.calls.length).toBe(before)
+  })
+
   it('空串作废全部渠道', async () => {
     const { ops, gateway, cpaFetch } = makeOps()
     await ops.accounts.list('workbuddy')

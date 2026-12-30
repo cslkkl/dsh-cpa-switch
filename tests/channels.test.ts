@@ -276,6 +276,17 @@ describe('渠道能力表', () => {
     expect(channelOf('trae')?.capabilities.tasks).toBe(false)
     expect(channelOf('workbuddy')?.capabilities.tasks).toBe(true)
   })
+
+  /**
+   * 探测并发按渠道声明（2026-12-30 风控审计）：Loomy 上游高峰本就 429，
+   * 4 路并发真实推理会自己把渠道压挂，所以它必须串行；其余渠道省略 = 走域默认。
+   */
+  it('Loomy 声明探测串行，其余渠道不声明（走默认并发）', async () => {
+    const { channelOf } = await import('../src/channels/registry.ts')
+    expect(channelOf('loomy')?.probeConcurrency).toBe(1)
+    expect(channelOf('workbuddy')?.probeConcurrency).toBeUndefined()
+    expect(channelOf('trae')?.probeConcurrency).toBeUndefined()
+  })
 })
 
 /**

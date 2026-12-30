@@ -143,23 +143,30 @@ function lanes<T>(items: readonly T[], size: number): T[][] {
 }
 
 /**
- * 这次失败是不是**鉴权被拒**（而不是「这个模型答不出来」）。
+ * 这次失败是不是**整轮的前置不成立**（而不是「这个模型答不出来」）。
  *
  * 判据是 HTTP 状态码，不匹配上游那句话 —— 文案会变（`Invalid API key` /
- * `Unauthorized` / 中文改写），而 401/403 是契约。取 `status` 用**鸭子类型**：
+ * `Unauthorized` / 中文改写），而状态码是契约。取 `status` 用**鸭子类型**：
  * 本层不引传输层的错误类（`ops/` 不碰传输，见 [AGENTS.md](AGENTS.md)）。
  *
  * ⚠️ 只用于「要不要中断整轮」这一个决定，不参与任何模型结论：判错的代价是
  * 这一轮少探几个，而不是把健康模型标成坏的。
+ *
+ * **429 也算**（2026-12-30 审计）：渠道级限流时每个模型拿到的都是同一份 429，
+ * 继续跑等于把一次报错复制成 N 行、再白烧 N−1 次真实请求 —— 与 2026-11-18
+ * 那个 401 复制 35 行是同一形态，只是钥匙换成了限流。
  */
-function isAuthRefusal(error: unknown): boolean {
+function refusalKindOf(error: unknown): 'auth' | 'rate' | undefined {
   const status = (error as { status?: unknown } | undefined)?.status
-  return status === 401 || status === 403
+  if (status === 401 || status === 403) return 'auth'
+  if (status === 429) return 'rate'
+  return undefined
 }
 
 /** 一轮探测里「前置不成立」的记录位（由 `probeOne` 写、`probe` 读）。 */
 interface RefusalSink {
   message?: string
+  kind?: 'auth' | 'rate'
 }
 
 /** 组装模型健康探测域。 */
@@ -219,7 +226,11 @@ export function createModelHealthOps(deps: ModelHealthDeps = {}): ModelHealthOps
        * 免得把「钥匙不对」显示成「35 个模型全坏」，也免得白烧 34 次往返
        * （2026-11-18 实机：面板上一整列「请求失败」，detail 是 `Invalid API key`）。
        */
-      if (isAuthRefusal(error)) refusal.message ??= messageOf(error)
+      const kind = refusalKindOf(error)
+      if (kind !== undefined && refusal.kind === undefined) {
+        refusal.kind = kind
+        refusal.message = messageOf(error)
+      }
       return { id: row.id, bare: row.bare, verdict: 'failed', detail: messageOf(error) }
     }
   }
@@ -239,23 +250,34 @@ export function createModelHealthOps(deps: ModelHealthDeps = {}): ModelHealthOps
     /** 每轮独立：并发的两次探测不许互相把对方「已经失败」传染过来。 */
     const refusal: RefusalSink = {}
     const collected: ModelHealthRow[] = []
-    for (const lane of lanes(rows, concurrency)) {
+    /**
+     * 并发上限按渠道取（spec 的 `probeConcurrency` 优先于域默认）：
+     * Loomy 高峰时段上游本就 429，4 路并发探测会自己把渠道压挂。
+     */
+    const laneSize = Math.max(1, Math.min(8, channelSpecOf(id)?.probeConcurrency ?? concurrency))
+    for (const lane of lanes(rows, laneSize)) {
       // 逐路串行、路间并行：并发上限就是这样落实的（一口气全放会把渠道打挂）
       const done = await Promise.all(lane.map((row) => probeOne(row, refusal)))
       collected.push(...done)
       /**
-       * 前置不成立就**立刻停**：再跑几路只是用同一份 401 刷更多行。
+       * 前置不成立就**立刻停**：再跑几路只是用同一份错误刷更多行。
        * 剩下的模型**不写进结果**（不伪造「失败」）—— 整轮以一条可读的错误返回。
        */
       if (refusal.message !== undefined) break
     }
 
     if (refusal.message !== undefined) {
-      return {
-        ok: false,
-        error: `探测被 CPA 拒绝（${refusal.message}）：/v1 要调用密钥 CPA_API_KEY，管理密钥不被接受`,
-        reason: 'unauthorized',
-      }
+      return refusal.kind === 'rate'
+        ? {
+            ok: false,
+            reason: 'rate-limited',
+            error: `上游正在限流（${refusal.message}）—— 已中断整轮，不再逐个模型白烧请求；稍后再试，或先减少同渠道的并发使用。`,
+          }
+        : {
+            ok: false,
+            reason: 'unauthorized',
+            error: `探测被 CPA 拒绝（${refusal.message}）：/v1 要调用密钥 CPA_API_KEY，管理密钥不被接受`,
+          }
     }
 
     // 顺序按**名**稳定下来，别让并发完成顺序影响界面（同一份清单两轮长得不一样）

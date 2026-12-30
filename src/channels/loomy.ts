@@ -26,6 +26,12 @@ export const LOOMY = {
     login: true,
     modelProbe: true,
   },
+  /**
+   * 探测**串行**（域默认 4）：Loomy 上游在白天 / 高峰时段本就 429（见文件头），
+   * 并发点名全部模型会自己把渠道压挂 —— 探测是为了看「模型答不答」，
+   * 不该成为压测。
+   */
+  probeConcurrency: 1,
   aliasPrefix: 'loomy',
   /**
    * 白天 / 高峰上游可能繁忙（429），面板固定提示用户「不是账号或插件故障」。

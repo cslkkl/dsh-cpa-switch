@@ -291,6 +291,13 @@ export interface ChannelSpec {
   readonly actions: Readonly<Record<string, string>>
   /** 动作的请求体构造器（有的插件要 `{account_ids:[...]}` 而不是 `{auth_index}`）；省略 = 默认。 */
   readonly actionBody?: (kind: string, authIndex: string | undefined) => string
+  /**
+   * 该渠道批量模型探测的并发上限（域默认 4，封顶 8）。
+   *
+   * 为什么按渠道：上游的容忍度不同 —— Loomy 高峰时段本就返回 429（见 `loomy.ts`），
+   * 4 路并发真实推理会自己把渠道压挂，所以它声明 1。
+   */
+  readonly probeConcurrency?: number
   /** 自动签到开关；没有这个能力的渠道省略。 */
   readonly autoCheckin?: AutoCheckinPath
   /**
